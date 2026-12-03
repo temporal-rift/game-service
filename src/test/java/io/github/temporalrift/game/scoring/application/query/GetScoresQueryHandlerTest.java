@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +25,8 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerReposito
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.CurrentScoreRow;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 @ExtendWith(MockitoExtension.class)
@@ -84,6 +87,36 @@ class GetScoresQueryHandlerTest {
         assertThat(result.scores())
                 .extracting(GetScoresUseCase.PlayerScoreRow::faction)
                 .containsExactly(Faction.ERASERS, Faction.PROPHETS, Faction.WEAVERS);
+    }
+
+    @Test
+    @DisplayName("era placement — each row carries its match points, zero for a seat not yet placed")
+    void handle_eraPlacement_addsMatchPoints() {
+        authorize(PLAYER_1);
+        given(scoringReadRepository.findCurrentScores(GAME_ID)).willReturn(rows());
+        given(standingsRules.format()).willReturn(StandingsFormat.ERA_PLACEMENT);
+        given(eraStandingRepository.latestMatchPoints(GAME_ID))
+                .willReturn(Map.of(PLAYER_1, new MatchPoints(5, 2), PLAYER_2, MatchPoints.of(1)));
+
+        var result = handler.handle(new GetScoresUseCase.Query(GAME_ID, PLAYER_1));
+
+        assertThat(result.scores())
+                .extracting(GetScoresUseCase.PlayerScoreRow::matchPoints)
+                .containsExactly(new MatchPoints(5, 2), MatchPoints.of(1), MatchPoints.ZERO);
+    }
+
+    @Test
+    @DisplayName("total format — rows carry no match points")
+    void handle_total_omitsMatchPoints() {
+        authorize(PLAYER_1);
+        given(scoringReadRepository.findCurrentScores(GAME_ID)).willReturn(rows());
+        given(standingsRules.format()).willReturn(StandingsFormat.TOTAL);
+
+        var result = handler.handle(new GetScoresUseCase.Query(GAME_ID, PLAYER_1));
+
+        assertThat(result.scores())
+                .allSatisfy(row -> assertThat(row.matchPoints()).isNull());
+        then(eraStandingRepository).shouldHaveNoInteractions();
     }
 
     @Test
