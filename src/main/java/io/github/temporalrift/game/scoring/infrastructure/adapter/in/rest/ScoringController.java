@@ -60,6 +60,8 @@ class ScoringController implements ScoringApi {
         var eraHistory = new EraHistory(
                 era.eraNumber(),
                 era.deltas().stream().map(ScoringController::toScoreDelta).toList());
+        // The generated model starts with an empty list; null keeps the field absent under TOTAL.
+        eraHistory.standings(null);
         if (era.standings() != null) {
             eraHistory.standings(era.standings().stream()
                     .map(standing -> new EraStanding(
