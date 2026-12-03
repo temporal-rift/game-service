@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,6 +71,7 @@ import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 @ExtendWith(MockitoExtension.class)
 class EraSagaAdvancerTest {
@@ -129,6 +131,13 @@ class EraSagaAdvancerTest {
 
     boolean normalVictory = true;
 
+    /** The match points the placement returns; empty means the game ranks by total score. */
+    Map<UUID, MatchPoints> placedMatchPoints = Map.of();
+
+    final List<Placement> placements = new ArrayList<>();
+
+    record Placement(int eraNumber, Set<UUID> abandoned) {}
+
     @BeforeEach
     void setUp() {
         advancer = new EraSagaAdvancer(
@@ -157,6 +166,10 @@ class EraSagaAdvancerTest {
                     }
                 },
                 actionRoundRequests,
+                (gameId, eraNumber, abandoned) -> {
+                    placements.add(new Placement(eraNumber, abandoned));
+                    return placedMatchPoints;
+                },
                 clock);
         lenient()
                 .when(actionRoundRequests.open(any(), anyInt(), anyInt(), any()))
@@ -1175,6 +1188,33 @@ class EraSagaAdvancerTest {
         assertThat(stabilized.losers())
                 .extracting(TimelineStabilized.PlayerFactionResult::playerId)
                 .containsExactly(PLAYER_1);
+    }
+
+    @Test
+    @DisplayName("TimelineStabilized — under era placement the era is placed first and the most match points win")
+    void handleScoresUpdated_stabilization_eraPlacement_mostMatchPointsWin() {
+        givenFinalEraWithoutQualifier();
+        given(factionObjectives.evaluate(GAME_ID, MAX_ERAS))
+                .willReturn(List.of(
+                        new SessionFactionObjectivePort.ObjectiveProgress(PLAYER_1, Faction.PROPHETS, 2, 5, false),
+                        new SessionFactionObjectivePort.ObjectiveProgress(PLAYER_2, Faction.WEAVERS, 1, 3, false)));
+        placedMatchPoints = Map.of(PLAYER_1, new MatchPoints(5, 2), PLAYER_2, MatchPoints.of(1));
+        var su = new ScoresUpdated(
+                GAME_ID,
+                MAX_ERAS,
+                List.of(
+                        new ScoresUpdated.ScoreUpdate(PLAYER_1, Faction.PROPHETS, 2, "bonus", 9),
+                        new ScoresUpdated.ScoreUpdate(PLAYER_2, Faction.WEAVERS, 1, "bonus", 15)));
+
+        var stabilized = stabilizedFrom(su);
+
+        assertThat(placements).containsExactly(new Placement(MAX_ERAS, Set.of()));
+        assertThat(stabilized.winners())
+                .extracting(TimelineStabilized.PlayerFactionResult::playerId)
+                .containsExactly(PLAYER_1);
+        assertThat(stabilized.losers())
+                .extracting(TimelineStabilized.PlayerFactionResult::playerId)
+                .containsExactly(PLAYER_2);
     }
 
     private void givenFinalEraWithoutQualifier() {

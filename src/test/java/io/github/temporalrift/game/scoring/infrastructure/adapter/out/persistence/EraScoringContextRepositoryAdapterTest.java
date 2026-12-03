@@ -129,6 +129,12 @@ class EraScoringContextRepositoryAdapterTest {
     ScoringContextStabilizeJpaRepository stabilizeJpaRepository;
 
     @Mock
+    ScoringContextMimicCopyJpaRepository mimicCopyJpaRepository;
+
+    @Mock
+    ScoringContextClearedLinkJpaRepository clearedLinkJpaRepository;
+
+    @Mock
     ForesightRulesPort foresightRules;
 
     @Mock

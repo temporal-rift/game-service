@@ -1,9 +1,11 @@
 package io.github.temporalrift.game.scoring.application.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +29,13 @@ import io.github.temporalrift.game.scoring.domain.context.ParadoxCascadeScoringF
 import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompletion;
 import io.github.temporalrift.game.scoring.domain.context.PlayerFaction;
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
+import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
+import io.github.temporalrift.game.scoring.domain.event.MimicCopyResolved;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
+import io.github.temporalrift.game.scoring.domain.playerscore.ScoreEntry;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
@@ -54,6 +60,7 @@ class UpdateScoresCommandHandlerTest {
     static final int FINAL_ERA = 5;
 
     final List<DomainEventEnvelope> publishedEnvelopes = new ArrayList<>();
+    final RecordingEraScoreRepository eraScores = new RecordingEraScoreRepository();
     final List<Object> internalEvents = new ArrayList<>();
 
     ScoringEventPublisher scoringPublisher = publishedEnvelopes::add;
@@ -81,6 +88,7 @@ class UpdateScoresCommandHandlerTest {
                 gameRules,
                 scoreRules(),
                 scoringPublisher,
+                eraScores,
                 appPublisher,
                 Clock.systemUTC());
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
@@ -244,6 +252,7 @@ class UpdateScoresCommandHandlerTest {
                 gameRules,
                 scoreRules(),
                 scoringPublisher,
+                eraScores,
                 appPublisher,
                 Clock.systemUTC());
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
@@ -297,6 +306,16 @@ class UpdateScoresCommandHandlerTest {
             public boolean erasedOutcomeVoidsBets() {
                 return true;
             }
+
+            @Override
+            public List<List<ScoreReason>> creditGroups() {
+                return List.of();
+            }
+
+            @Override
+            public boolean mimicRequiresCopiedTransfer() {
+                return false;
+            }
         };
         var handler = handler(context, List.of(), scoreRules, savedScores);
 
@@ -308,6 +327,56 @@ class UpdateScoresCommandHandlerTest {
                     .singleElement()
                     .satisfies(entry -> assertThat(entry.pointsDelta()).isEqualTo(12));
         });
+    }
+
+    @Test
+    @DisplayName(
+            "a grouped reason repeated in the era is credited once and the repeat is a zero-point suppressed entry")
+    void exclusiveCreditGroupSuppressesTheRepeat() {
+        var activistId = UUID.randomUUID();
+        var idleId = UUID.randomUUID();
+        var context = new EraScoringContext(
+                GAME_ID,
+                ERA,
+                List.of(new PlayerFaction(activistId, Faction.ACTIVISTS), new PlayerFaction(idleId, Faction.WEAVERS)),
+                List.of(),
+                List.of(
+                        new ActionScoringFact(activistId, Faction.ACTIVISTS, ScoreReason.DECLARED_OUTCOME_WON),
+                        new ActionScoringFact(activistId, Faction.ACTIVISTS, ScoreReason.DECLARED_OUTCOME_WON)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                Set.of());
+        var savedScores = new ArrayList<PlayerScore>();
+        var rules = ScoreRulesTestValues.rules(Map.of(), List.of(List.of(ScoreReason.DECLARED_OUTCOME_WON)), false);
+
+        handler(context, List.of(), rules, savedScores).handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
+
+        var activist = savedScores.stream()
+                .filter(score -> score.playerId().equals(activistId))
+                .findFirst()
+                .orElseThrow();
+        assertThat(activist.totalScore()).isEqualTo(5);
+        assertThat(activist.history())
+                .extracting(ScoreEntry::reason, ScoreEntry::pointsDelta, ScoreEntry::suppressedBy)
+                .containsExactly(
+                        tuple(ScoreReason.DECLARED_OUTCOME_WON, 5, null),
+                        tuple(ScoreReason.DECLARED_OUTCOME_WON, 0, ScoreReason.DECLARED_OUTCOME_WON));
+
+        var updates = ((ScoresUpdated) internalEvents.getFirst())
+                .updates().stream()
+                        .filter(update -> update.playerId().equals(activistId))
+                        .toList();
+        assertThat(updates)
+                .extracting(
+                        ScoresUpdated.ScoreUpdate::pointsDelta,
+                        ScoresUpdated.ScoreUpdate::suppressedBy,
+                        ScoresUpdated.ScoreUpdate::newTotal)
+                .containsExactly(tuple(5, null, 5), tuple(0, "DECLARED_OUTCOME_WON", 5));
+
+        assertThat(eraScores.byEra.get(ERA)).containsExactlyInAnyOrderEntriesOf(Map.of(activistId, 5, idleId, 0));
     }
 
     @Test
@@ -343,6 +412,7 @@ class UpdateScoresCommandHandlerTest {
                 gameRules,
                 scoreRules(),
                 scoringPublisher,
+                eraScores,
                 appPublisher,
                 Clock.systemUTC());
         handler.handle(new UpdateEraScoresCommand(GAME_ID, scoringPassEra, List.of()));
@@ -494,6 +564,7 @@ class UpdateScoresCommandHandlerTest {
                 gameRules,
                 scoreRules,
                 scoringPublisher,
+                eraScores,
                 appPublisher,
                 Clock.systemUTC());
     }
@@ -739,6 +810,31 @@ class UpdateScoresCommandHandlerTest {
         public void confirmCorruptInversionForTarget(
                 UUID gameId, int eraNumber, UUID corruptingPlayerId, UUID targetEventId, boolean tookEffect) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
+        }
+
+        @Override
+        public void recordMimicCopy(MimicCopyResolved copy) {
+            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
+        }
+
+        @Override
+        public void recordClearedLink(ChainLinkInvalidated invalidation) {
+            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
+        }
+    }
+
+    static class RecordingEraScoreRepository implements EraScoreRepository {
+
+        final Map<Integer, Map<UUID, Integer>> byEra = new HashMap<>();
+
+        @Override
+        public void recordAll(UUID gameId, int eraNumber, Map<UUID, Integer> eraScores) {
+            byEra.put(eraNumber, Map.copyOf(eraScores));
+        }
+
+        @Override
+        public Map<UUID, Integer> findEraScores(UUID gameId, int eraNumber) {
+            return byEra.getOrDefault(eraNumber, Map.of());
         }
     }
 }

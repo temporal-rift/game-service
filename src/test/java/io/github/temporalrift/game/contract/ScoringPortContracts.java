@@ -3,6 +3,7 @@ package io.github.temporalrift.game.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -20,9 +21,12 @@ import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompl
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
+import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
@@ -33,6 +37,7 @@ import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxR
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 /** The scoring module's persisted driven ports, one contract each. */
@@ -450,6 +455,42 @@ public final class ScoringPortContracts {
         }
     }
 
+    public interface EraPlacementPortContract extends PortContract {
+
+        @Test
+        default void eraPlacement_keepsEraScoresAndStandingsPerEraInSeatOrder() {
+            var eraScores = port(EraScoreRepository.class);
+            var standings = port(EraStandingRepository.class);
+            var gameId = UUID.randomUUID();
+            var first = UUID.randomUUID();
+            var second = UUID.randomUUID();
+
+            eraScores.recordAll(gameId, 1, Map.of(first, 6, second, 0));
+            standings.saveEra(
+                    gameId,
+                    1,
+                    List.of(
+                            new EraStanding(second, 2, 0, false, MatchPoints.ZERO, MatchPoints.ZERO),
+                            new EraStanding(first, 1, 6, true, MatchPoints.of(2), MatchPoints.of(2))));
+            standings.saveEra(
+                    gameId,
+                    2,
+                    List.of(
+                            new EraStanding(first, 1, 3, true, new MatchPoints(1, 2), new MatchPoints(5, 2)),
+                            new EraStanding(second, 2, 3, true, new MatchPoints(1, 2), new MatchPoints(1, 2))));
+
+            assertThat(eraScores.findEraScores(gameId, 1)).containsOnly(Map.entry(first, 6), Map.entry(second, 0));
+            assertThat(eraScores.findEraScores(gameId, 2)).isEmpty();
+            assertThat(standings.findEra(gameId, 1))
+                    .extracting(EraStanding::playerId)
+                    .containsExactly(first, second);
+            assertThat(standings.findAll(gameId)).containsOnlyKeys(1, 2);
+            assertThat(standings.latestMatchPoints(gameId))
+                    .containsOnly(Map.entry(first, new MatchPoints(5, 2)), Map.entry(second, new MatchPoints(1, 2)));
+            assertThat(standings.findEra(UUID.randomUUID(), 1)).isEmpty();
+        }
+    }
+
     public interface ScoringEraCompletionPortContract extends PortContract {
 
         @Test
@@ -504,11 +545,12 @@ public final class ScoringPortContracts {
             var player = UUID.randomUUID();
 
             assertThat(repository.isParticipant(gameId, player)).isFalse();
-            repository.upsertPlayerName(gameId, player, "A".repeat(32));
-            repository.upsertPlayerName(gameId, player, "Renamed");
+            repository.upsertPlayer(gameId, player, "A".repeat(32), 1);
+            repository.upsertPlayer(gameId, player, "Renamed", 2);
 
             assertThat(repository.isParticipant(gameId, player)).isTrue();
             assertThat(repository.isParticipant(gameId, UUID.randomUUID())).isFalse();
+            assertThat(repository.seatNumbers(gameId)).containsExactly(Map.entry(player, 2));
         }
     }
 
@@ -526,7 +568,7 @@ public final class ScoringPortContracts {
             score.apply(1, ScoreReason.EVENT_RESOLVED_AS_WRITTEN, 4);
             score.apply(2, ScoreReason.EVENT_RESOLVED_AS_WRITTEN, 4);
             scores.saveAll(List.of(score));
-            players.upsertPlayerName(gameId, player, "Prophet");
+            players.upsertPlayer(gameId, player, "Prophet", 1);
             completions.tryMarkScoringComplete(gameId, 1);
             completions.tryMarkScoringComplete(gameId, 2);
 

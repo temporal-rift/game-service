@@ -32,6 +32,7 @@ import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
 import io.github.temporalrift.game.session.domain.saga.FactionAssignment;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
@@ -42,6 +43,7 @@ import io.github.temporalrift.game.shared.domain.model.EntropyPurpose;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionEntropy;
 import io.github.temporalrift.game.shared.domain.port.out.SeatingPlan;
+import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 @Service
 class StartGameSagaImpl implements StartGameSaga {
@@ -56,6 +58,8 @@ class StartGameSagaImpl implements StartGameSaga {
     private final SessionGameRulesPort gameRules;
     private final ExecutionEntropy entropy;
     private final SeatingPlan seatingPlan;
+    private final SessionVictoryRulesPort victoryRules;
+    private final StandingsRulesPort standingsRules;
     private final Clock clock;
 
     StartGameSagaImpl(
@@ -69,7 +73,11 @@ class StartGameSagaImpl implements StartGameSaga {
             SessionGameRulesPort gameRules,
             ExecutionEntropy entropy,
             SeatingPlan seatingPlan,
+            SessionVictoryRulesPort victoryRules,
+            StandingsRulesPort standingsRules,
             Clock clock) {
+        this.victoryRules = victoryRules;
+        this.standingsRules = standingsRules;
         this.lobbyRepository = lobbyRepository;
         this.gameRepository = gameRepository;
         this.eventPublisher = eventPublisher;
@@ -194,7 +202,12 @@ class StartGameSagaImpl implements StartGameSaga {
                                 roster,
                                 assignments.size(),
                                 gameDeck.size(),
-                                gameRules.winScoreThreshold()),
+                                gameRules.winScoreThreshold(),
+                                GameStarted.VictoryRules.of(
+                                        standingsRules.format(),
+                                        standingsRules.placementAwards(),
+                                        victoryRules.normalVictory(),
+                                        gameRules.winScoreThreshold())),
                         clock));
 
         var eraStarted = new EraStarted(gameId, 1, List.of(), playerIds);

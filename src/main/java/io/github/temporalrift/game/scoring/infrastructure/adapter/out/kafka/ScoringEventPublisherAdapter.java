@@ -1,11 +1,14 @@
 package io.github.temporalrift.game.scoring.infrastructure.adapter.out.kafka;
 
+import static io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE;
+
 import jakarta.validation.Validator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import io.github.temporalrift.game.scoring.domain.placement.EraStandingsUpdated;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
@@ -37,6 +40,8 @@ class ScoringEventPublisherAdapter implements ScoringEventPublisher {
     public void publish(DomainEventEnvelope<?> event) {
         switch (event.payload()) {
             case ScoresUpdated payload -> outboundEvents.publish("ScoresUpdated", mapper.toWire(payload), event);
+            case EraStandingsUpdated payload ->
+                outboundEvents.publish(ERA_STANDINGS_UPDATED_EVENT_TYPE, mapper.toWire(payload), event);
             default ->
                 throw new IllegalArgumentException(
                         "Unsupported scoring event payload: " + event.payload().getClass());

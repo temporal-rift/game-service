@@ -1,5 +1,7 @@
 package io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -24,10 +26,22 @@ class ScoringPlayerRepositoryAdapter implements ScoringPlayerRepository {
     }
 
     @Override
-    public void upsertPlayerName(UUID gameId, UUID playerId, String playerName) {
+    public void upsertPlayer(UUID gameId, UUID playerId, String playerName, int seatNumber) {
         Objects.requireNonNull(gameId, "gameId must not be null");
         Objects.requireNonNull(playerId, "playerId must not be null");
         Objects.requireNonNull(playerName, "playerName must not be null");
-        jpaRepository.upsert(UUID.randomUUID(), gameId, playerId, playerName);
+        jpaRepository.upsert(UUID.randomUUID(), gameId, playerId, playerName, seatNumber);
+    }
+
+    @Override
+    public Map<UUID, Integer> seatNumbers(UUID gameId) {
+        Objects.requireNonNull(gameId, "gameId must not be null");
+        var seats = new HashMap<UUID, Integer>();
+        for (var player : jpaRepository.findAllByGameId(gameId)) {
+            if (player.getSeatNumber() != null) {
+                seats.put(player.getPlayerId(), player.getSeatNumber());
+            }
+        }
+        return Map.copyOf(seats);
     }
 }

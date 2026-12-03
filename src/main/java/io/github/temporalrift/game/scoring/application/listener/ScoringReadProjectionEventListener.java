@@ -22,8 +22,10 @@ class ScoringReadProjectionEventListener {
 
     @ApplicationModuleListener
     void onGameStarted(GameStarted event) {
-        event.players()
-                .forEach(player ->
-                        playerRepository.upsertPlayerName(event.gameId(), player.playerId(), player.playerName()));
+        var players = event.players();
+        for (int seat = 0; seat < players.size(); seat++) {
+            var player = players.get(seat);
+            playerRepository.upsertPlayer(event.gameId(), player.playerId(), player.playerName(), seat + 1);
+        }
     }
 }

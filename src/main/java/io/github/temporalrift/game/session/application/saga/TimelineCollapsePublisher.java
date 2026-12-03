@@ -14,6 +14,7 @@ import io.github.temporalrift.game.session.domain.ending.SpecialEndingPolicy;
 import io.github.temporalrift.game.session.domain.event.TimelineCollapsed;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.lobby.LobbyNotFoundException;
+import io.github.temporalrift.game.session.domain.port.out.EraPlacementPort;
 import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
@@ -36,6 +37,7 @@ public class TimelineCollapsePublisher {
     private final SagaHandoffPublisher sagaHandoffPublisher;
     private final SessionFactionObjectivePort factionObjectives;
     private final SessionVictoryRulesPort victoryRules;
+    private final EraPlacementPort eraPlacement;
     private final Clock clock;
 
     public TimelineCollapsePublisher(
@@ -45,7 +47,9 @@ public class TimelineCollapsePublisher {
             ApplicationEventPublisher applicationEventPublisher,
             SessionFactionObjectivePort factionObjectives,
             SessionVictoryRulesPort victoryRules,
+            EraPlacementPort eraPlacement,
             Clock clock) {
+        this.eraPlacement = eraPlacement;
         this.lobbyRepository = lobbyRepository;
         this.scoreQueryPort = scoreQueryPort;
         this.eventPublisher = eventPublisher;
@@ -82,7 +86,15 @@ public class TimelineCollapsePublisher {
                             player.abandoned());
                 })
                 .toList();
-        var winnerIds = SpecialEndingPolicy.collapseWinners(standings, scoreTiebreak);
+        // Placed before the collapse fact is registered; a repeated placement returns the stored standings.
+        var abandonedPlayerIds = standings.stream()
+                .filter(SpecialEndingPolicy.Standing::forfeited)
+                .map(SpecialEndingPolicy.Standing::playerId)
+                .collect(Collectors.toUnmodifiableSet());
+        var matchPoints = eraPlacement.place(game.id(), eraNumber, abandonedPlayerIds);
+        var winnerIds = matchPoints.isEmpty()
+                ? SpecialEndingPolicy.collapseWinners(standings, scoreTiebreak)
+                : SpecialEndingPolicy.matchPointLeaders(standings, matchPoints);
         var winners = new ArrayList<TimelineCollapsed.PlayerFactionResult>();
         var losers = new ArrayList<TimelineCollapsed.PlayerFactionResult>();
         for (var standing : standings) {

@@ -7,8 +7,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -28,6 +31,7 @@ import io.github.temporalrift.game.session.domain.game.GameNotFoundException;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.lobby.Lobby;
 import io.github.temporalrift.game.session.domain.lobby.LobbyNotFoundException;
+import io.github.temporalrift.game.session.domain.port.out.EraPlacementPort;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
@@ -43,6 +47,7 @@ import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 @Component
 class EraSagaAdvancer {
@@ -64,6 +69,7 @@ class EraSagaAdvancer {
     private final SessionFactionObjectivePort factionObjectives;
     private final SessionVictoryRulesPort victoryRules;
     private final ActionRoundRequests actionRoundRequests;
+    private final EraPlacementPort eraPlacement;
     private final Clock clock;
 
     EraSagaAdvancer(
@@ -80,7 +86,9 @@ class EraSagaAdvancer {
             SessionFactionObjectivePort factionObjectives,
             SessionVictoryRulesPort victoryRules,
             ActionRoundRequests actionRoundRequests,
+            EraPlacementPort eraPlacement,
             Clock clock) {
+        this.eraPlacement = eraPlacement;
         this.eraSagaRepository = eraSagaRepository;
         this.scoresUpdatedInbox = scoresUpdatedInbox;
         this.gameRepository = gameRepository;
@@ -226,6 +234,8 @@ class EraSagaAdvancer {
             endingPublisher.publishAllPlayersAbandoned(game);
             return;
         }
+        // Placed before any ending fact is registered, so the era's standings always precede the game's ending.
+        var matchPoints = eraPlacement.place(gameId, su.eraNumber(), abandonedPlayerIds(su, lobby));
         var qualifiers = findQualifiers(gameId, su, lobby);
         if (!qualifiers.isEmpty()) {
             // Normal victory outranks a same-era collapse: the resolution consumer defers the
@@ -271,7 +281,7 @@ class EraSagaAdvancer {
         eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
 
         if (game.status() == GameStatus.ENDED_BY_STABILIZATION) {
-            var stabilized = buildTimelineStabilized(gameId, su, lobby);
+            var stabilized = buildTimelineStabilized(gameId, su, lobby, matchPoints);
             sagaHandoffPublisher.publish(eventPublisher::publish, envelope(gameId, stabilized));
         } else {
             var carryOverEvents = game.drainPendingCarryOverEvents();
@@ -281,6 +291,18 @@ class EraSagaAdvancer {
             var eraStarted = new EraStarted(gameId, nextEra, carryOverEvents, state.playerIds());
             sagaHandoffPublisher.publish(eventPublisher::publish, envelope(gameId, eraStarted));
         }
+    }
+
+    /** One entry per player: an exclusive credit group adds zero-point entries for suppressed reasons. */
+    private static List<ScoresUpdated.ScoreUpdate> credited(ScoresUpdated su) {
+        return su.updates().stream().filter(update -> !update.suppressed()).toList();
+    }
+
+    private static Set<UUID> abandonedPlayerIds(ScoresUpdated su, Lobby lobby) {
+        return credited(su).stream()
+                .map(ScoresUpdated.ScoreUpdate::playerId)
+                .filter(lobby::isAbandoned)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static int newTotal(ScoresUpdated su, UUID playerId) {
@@ -303,7 +325,7 @@ class EraSagaAdvancer {
             metByPlayer.put(progress.playerId(), progress.objectiveMet());
         }
         var qualifiers = new ArrayList<Qualifier>();
-        for (var update : su.updates()) {
+        for (var update : credited(su)) {
             if (lobby.isAbandoned(update.playerId())) {
                 continue;
             }
@@ -342,12 +364,13 @@ class EraSagaAdvancer {
                 gameId, Game.AGGREGATE_TYPE, gameId, DomainEventEnvelope.SCHEMA_VERSION_V1, payload, clock);
     }
 
-    private TimelineStabilized buildTimelineStabilized(UUID gameId, ScoresUpdated su, Lobby lobby) {
+    private TimelineStabilized buildTimelineStabilized(
+            UUID gameId, ScoresUpdated su, Lobby lobby, Map<UUID, MatchPoints> matchPoints) {
         var progressByPlayer = new HashMap<UUID, SessionFactionObjectivePort.ObjectiveProgress>();
         for (var progress : factionObjectives.evaluate(gameId, su.eraNumber())) {
             progressByPlayer.put(progress.playerId(), progress);
         }
-        var standings = su.updates().stream()
+        var standings = credited(su).stream()
                 .map(update -> {
                     var progress = progressByPlayer.get(update.playerId());
                     return new SpecialEndingPolicy.Standing(
@@ -360,7 +383,9 @@ class EraSagaAdvancer {
                 })
                 .toList();
         var thresholds = gameRules.stabilizationThresholds();
-        var winnerIds = SpecialEndingPolicy.stabilizationWinners(standings, thresholds, victoryRules.scoreTiebreak());
+        var winnerIds = matchPoints.isEmpty()
+                ? SpecialEndingPolicy.stabilizationWinners(standings, thresholds, victoryRules.scoreTiebreak())
+                : SpecialEndingPolicy.matchPointLeaders(standings, matchPoints);
         var winners = new ArrayList<TimelineStabilized.PlayerFactionResult>();
         var losers = new ArrayList<TimelineStabilized.PlayerFactionResult>();
         for (var standing : standings) {

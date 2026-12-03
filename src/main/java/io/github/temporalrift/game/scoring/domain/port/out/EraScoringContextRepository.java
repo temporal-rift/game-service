@@ -6,7 +6,9 @@ import java.util.UUID;
 import io.github.temporalrift.game.scoring.domain.context.EraScoringContext;
 import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompletion;
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
+import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
+import io.github.temporalrift.game.scoring.domain.event.MimicCopyResolved;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationResolved;
@@ -37,6 +39,12 @@ public interface EraScoringContextRepository {
 
     /** Records a timeline-confirmed Annihilate once per game, era, target, and acting player. */
     void recordAnnihilation(AnnihilationResolved resolution);
+
+    /** Records what one Mimic copied, once per player, round and target. */
+    void recordMimicCopy(MimicCopyResolved copy);
+
+    /** Records a Weaver's pending link that cleared without a miss, once per chain and target. */
+    void recordClearedLink(ChainLinkInvalidated link);
 
     void recordActionFact(UUID gameId, int eraNumber, UUID playerId, Faction faction, ScoreReason reason);
 

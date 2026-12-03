@@ -69,6 +69,12 @@
     <include file="db/changelog/scoring/019-add-scoring-context-write-and-annihilation-rounds.xml"/>
     <include file="db/changelog/scoring/020-create-scoring-context-stabilize.xml"/>
     <include file="db/changelog/scoring/021-add-scoring-context-action-fact-target.xml"/>
+    <include file="db/changelog/scoring/022-create-scoring-context-mimic-copy.xml"/>
+    <include file="db/changelog/scoring/023-create-scoring-context-cleared-link.xml"/>
+    <include file="db/changelog/scoring/024-add-player-score-history-suppressed-by.xml"/>
+    <include file="db/changelog/scoring/025-add-scoring-player-seat-number.xml"/>
+    <include file="db/changelog/scoring/026-create-scoring-era-score.xml"/>
+    <include file="db/changelog/scoring/027-create-scoring-era-standing.xml"/>
 
 </databaseChangeLog>
 

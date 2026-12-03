@@ -19,6 +19,7 @@ import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.Sco
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence.ScoringInMemoryRepositories;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence.ScoringPersistenceAdapters;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
+import io.github.temporalrift.game.session.infrastructure.adapter.out.config.StandingsRulesProperties;
 import io.github.temporalrift.game.session.infrastructure.adapter.out.persistence.SessionInMemoryRepositories;
 import io.github.temporalrift.game.session.infrastructure.adapter.out.persistence.SessionPersistenceAdapters;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryInfrastructure;
@@ -29,7 +30,11 @@ import io.github.temporalrift.game.simulation.infrastructure.adapter.out.persist
 /** The persistence adapters over the in-memory store; outside the application package so its scan skips it. */
 @Configuration(proxyBeanMethods = false)
 @EnableTransactionManagement
-@EnableConfigurationProperties({ScoreRulesProperties.class, ForesightRulesProperties.class})
+@EnableConfigurationProperties({
+    ScoreRulesProperties.class,
+    ForesightRulesProperties.class,
+    StandingsRulesProperties.class
+})
 @Import({
     InMemoryInfrastructure.class,
     SimulationInMemoryAdapters.class,

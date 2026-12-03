@@ -18,17 +18,21 @@ import tools.jackson.databind.ObjectMapper;
 import io.github.temporalrift.game.scoring.domain.context.ActionScoringFact;
 import io.github.temporalrift.game.scoring.domain.context.AnnihilationFact;
 import io.github.temporalrift.game.scoring.domain.context.ChainScoringFact;
+import io.github.temporalrift.game.scoring.domain.context.ClearedLinkFact;
 import io.github.temporalrift.game.scoring.domain.context.CorruptCorrelationFact;
 import io.github.temporalrift.game.scoring.domain.context.EraScoringContext;
 import io.github.temporalrift.game.scoring.domain.context.EraScoringContextNotFoundException;
 import io.github.temporalrift.game.scoring.domain.context.EventOutcomeFact;
 import io.github.temporalrift.game.scoring.domain.context.FulfillmentDeclarationFact;
+import io.github.temporalrift.game.scoring.domain.context.MimicCopyFact;
 import io.github.temporalrift.game.scoring.domain.context.ParadoxCascadeScoringFact;
 import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompletion;
 import io.github.temporalrift.game.scoring.domain.context.PlayerFaction;
 import io.github.temporalrift.game.scoring.domain.context.StabilizeFact;
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
+import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
+import io.github.temporalrift.game.scoring.domain.event.MimicCopyResolved;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ForesightRulesPort;
@@ -56,6 +60,8 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     private final ScoringTimelineResolutionBarrierJpaRepository resolutionBarrierJpaRepository;
     private final ScoringContextFulfillmentDeclarationJpaRepository fulfillmentDeclarationJpaRepository;
     private final ScoringContextStabilizeJpaRepository stabilizeJpaRepository;
+    private final ScoringContextMimicCopyJpaRepository mimicCopyJpaRepository;
+    private final ScoringContextClearedLinkJpaRepository clearedLinkJpaRepository;
     private final ForesightRulesPort foresightRules;
     private final ScoringContextCorruptCorrelationJpaRepository corruptCorrelationJpaRepository;
     private final ScoringContextCorruptPendingConfirmationJpaRepository corruptPendingConfirmationJpaRepository;
@@ -79,6 +85,8 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
             ScoringContextCorruptPendingConfirmationJpaRepository corruptPendingConfirmationJpaRepository,
             ScoringContextParadoxCascadeFactJpaRepository paradoxCascadeFactJpaRepository,
             ScoringContextStabilizeJpaRepository stabilizeJpaRepository,
+            ScoringContextMimicCopyJpaRepository mimicCopyJpaRepository,
+            ScoringContextClearedLinkJpaRepository clearedLinkJpaRepository,
             ForesightRulesPort foresightRules,
             ObjectMapper objectMapper) {
         this.playerJpaRepository = playerJpaRepository;
@@ -97,6 +105,8 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
         this.corruptPendingConfirmationJpaRepository = corruptPendingConfirmationJpaRepository;
         this.paradoxCascadeFactJpaRepository = paradoxCascadeFactJpaRepository;
         this.stabilizeJpaRepository = stabilizeJpaRepository;
+        this.mimicCopyJpaRepository = mimicCopyJpaRepository;
+        this.clearedLinkJpaRepository = clearedLinkJpaRepository;
         this.foresightRules = foresightRules;
         this.objectMapper = objectMapper;
     }
@@ -193,6 +203,19 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
                 .map(entity -> new StabilizeFact(entity.getPlayerId(), entity.getTargetEventId()))
                 .toList();
 
+        var mimicCopies = mimicCopyJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
+                .map(entity -> new MimicCopyFact(
+                        entity.getPlayerId(),
+                        entity.getTargetEventId(),
+                        entity.getTargetOutcomeId(),
+                        entity.isCopied(),
+                        entity.isTookEffect()))
+                .toList();
+        var clearedLinks = clearedLinkJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
+                .map(entity -> new ClearedLinkFact(
+                        entity.getPlayerId(), entity.getChainId(), entity.getEventId(), entity.getOutcomeId()))
+                .toList();
+
         return new EraScoringContext(
                 gameId,
                 eraNumber,
@@ -205,7 +228,9 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
                 corruptCorrelations,
                 paradoxCascadeFacts,
                 priorCascadePenaltyEventIds,
-                stabilizeFacts);
+                stabilizeFacts,
+                mimicCopies,
+                clearedLinks);
     }
 
     private Set<UUID> stalledTerminalEventIds(UUID gameId, int eraNumber) {
@@ -330,6 +355,18 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     @Transactional
     public void recordAnnihilation(AnnihilationResolved resolution) {
         annihilatedOutcomeJpaRepository.insertIfAbsent(UUID.randomUUID(), resolution);
+    }
+
+    @Override
+    @Transactional
+    public void recordMimicCopy(MimicCopyResolved copy) {
+        mimicCopyJpaRepository.insertIfAbsent(UUID.randomUUID(), copy);
+    }
+
+    @Override
+    @Transactional
+    public void recordClearedLink(ChainLinkInvalidated link) {
+        clearedLinkJpaRepository.insertIfAbsent(UUID.randomUUID(), link);
     }
 
     @Override

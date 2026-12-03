@@ -13,7 +13,18 @@ class ScoringPlayerJpaEntity extends GamePlayerScopedJpaEntity {
     @Column(name = "player_name", nullable = false, length = 32)
     private String playerName;
 
+    @Column(name = "seat_number")
+    private Integer seatNumber;
+
     protected ScoringPlayerJpaEntity() {}
+
+    Integer getSeatNumber() {
+        return seatNumber;
+    }
+
+    void setSeatNumber(Integer seatNumber) {
+        this.seatNumber = seatNumber;
+    }
 
     String getPlayerName() {
         return playerName;

@@ -18,11 +18,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
+import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibilityRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.CurrentScoreRow;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 class GetScoresQueryHandlerTest {
@@ -40,6 +42,12 @@ class GetScoresQueryHandlerTest {
 
     @Mock
     ScoringPlayerRepository scoringPlayerRepository;
+
+    @Mock
+    EraStandingRepository eraStandingRepository;
+
+    @Mock
+    StandingsRulesPort standingsRules;
 
     @InjectMocks
     GetScoresQueryHandler handler;

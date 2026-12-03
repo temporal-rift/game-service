@@ -203,6 +203,7 @@ class PlayerAbandonmentEndingTest {
                     }
                 },
                 new ActionRoundRequests(games, lobbies),
+                (gameId, eraNumber, abandoned) -> Map.of(),
                 clock);
     }
 

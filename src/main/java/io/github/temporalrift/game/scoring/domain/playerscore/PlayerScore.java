@@ -39,16 +39,31 @@ public class PlayerScore {
     }
 
     public ScoreEntry apply(int eraNumber, ScoreReason reason, int pointsDelta) {
+        requireOwnReason(eraNumber, reason);
+        totalScore += pointsDelta;
+        var entry = new ScoreEntry(eraNumber, reason, pointsDelta, totalScore);
+        history.add(entry);
+        return entry;
+    }
+
+    /**
+     * Records {@code reason} with 0 points because an exclusive credit group credited {@code suppressedBy} instead.
+     * The entry keeps its reason, so it still counts wherever the reason's occurrence matters.
+     */
+    public ScoreEntry suppress(int eraNumber, ScoreReason reason, ScoreReason suppressedBy) {
+        requireOwnReason(eraNumber, reason);
+        Objects.requireNonNull(suppressedBy, "suppressedBy must not be null");
+        var entry = new ScoreEntry(eraNumber, reason, 0, totalScore, suppressedBy);
+        history.add(entry);
+        return entry;
+    }
+
+    private void requireOwnReason(int eraNumber, ScoreReason reason) {
         validateEra(eraNumber);
         Objects.requireNonNull(reason, "reason must not be null");
         if (!reason.belongsTo(faction)) {
             throw new InvalidScoreReasonException(faction, reason);
         }
-
-        totalScore += pointsDelta;
-        var entry = new ScoreEntry(eraNumber, reason, pointsDelta, totalScore);
-        history.add(entry);
-        return entry;
     }
 
     private void validateEra(int eraNumber) {

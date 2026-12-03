@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+        One placed era's standing per starting seat; the seat number is null for a game that predates seat numbers. Awards and match points are exact fractions in lowest terms.
+        The unique key makes placing an era a once-only claim.
+    -->
+    <changeSet id="scoring-027-create-scoring-era-standing" author="game-service">
+        <createTable tableName="scoring_era_standing">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="game_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="era_number" type="INT"><constraints nullable="false"/></column>
+            <column name="player_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="seat_number" type="INT"/>
+            <column name="era_score" type="INT"><constraints nullable="false"/></column>
+            <column name="eligible" type="BOOLEAN"><constraints nullable="false"/></column>
+            <column name="award_numerator" type="INT"><constraints nullable="false"/></column>
+            <column name="award_denominator" type="INT"><constraints nullable="false"/></column>
+            <column name="match_points_numerator" type="INT"><constraints nullable="false"/></column>
+            <column name="match_points_denominator" type="INT"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint
+                tableName="scoring_era_standing"
+                columnNames="game_id,era_number,player_id"
+                constraintName="uq_scoring_era_standing_game_era_player"/>
+    </changeSet>
+</databaseChangeLog>

@@ -14,14 +14,22 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
+import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 class PlayerScoreQueryServiceTest {
 
     @Mock
     PlayerScoreRepository playerScoreRepository;
+
+    @Mock
+    EraStandingRepository eraStandingRepository;
+
+    @Mock
+    StandingsRulesPort standingsRules;
 
     @InjectMocks
     PlayerScoreQueryService queryService;

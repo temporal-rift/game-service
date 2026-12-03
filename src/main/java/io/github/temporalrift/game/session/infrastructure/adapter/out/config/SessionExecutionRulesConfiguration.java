@@ -6,10 +6,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
+import io.github.temporalrift.game.session.domain.ending.StandingsCompatibility;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
+import io.github.temporalrift.game.shared.domain.model.InvalidExecutionRulesException;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRules;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRulesValidator;
+import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesBinding;
 
 /** In an isolated simulation deployment the session rules are those of the open execution context. */
@@ -40,6 +43,36 @@ class SessionExecutionRulesConfiguration {
     @Bean
     ExecutionRulesValidator sessionVictoryExecutionRulesValidator(Validator validator) {
         return victoryBinding(validator).validator();
+    }
+
+    @Bean
+    @Primary
+    StandingsRulesPort executionStandingsRules(
+            ExecutionRules active, StandingsRulesProperties deployment, Validator validator) {
+        return ExecutionRulesBinding.servedFrom(
+                StandingsRulesPort.class, active, standingsBinding(validator), deployment);
+    }
+
+    /** Binds the context's standings and refuses a format that conflicts with its victory or stabilization rules. */
+    @Bean
+    ExecutionRulesValidator standingsExecutionRulesValidator(Validator validator) {
+        var standings = standingsBinding(validator);
+        var victory = victoryBinding(validator);
+        var session = binding(validator);
+        return properties -> {
+            var bound = standings.bind(properties);
+            StandingsCompatibility.conflict(
+                            bound.format(),
+                            victory.bind(properties).normalVictory(),
+                            session.bind(properties).stabilization().factionClaims())
+                    .ifPresent(conflict -> {
+                        throw new InvalidExecutionRulesException(StandingsCompatibility.FORMAT_KEY, conflict);
+                    });
+        };
+    }
+
+    private static ExecutionRulesBinding<StandingsRulesProperties> standingsBinding(Validator validator) {
+        return new ExecutionRulesBinding<>(StandingsRulesProperties.class, "game.rules.standings", validator);
     }
 
     private static ExecutionRulesBinding<SessionVictoryRulesProperties> victoryBinding(Validator validator) {
