@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 public interface GetScoresUseCase {
 
@@ -27,6 +28,15 @@ public interface GetScoresUseCase {
         }
     }
 
-    /** A player's current total score. {@code faction} is null while factions are hidden. */
-    record PlayerScoreRow(UUID playerId, String playerName, int score, Faction faction) {}
+    /**
+     * A player's current total score. {@code faction} is null while factions are hidden; {@code matchPoints} is null
+     * when the game ranks by total score.
+     */
+    record PlayerScoreRow(UUID playerId, String playerName, int score, Faction faction, MatchPoints matchPoints) {
+
+        /** A row of a game that ranks by total score. */
+        public PlayerScoreRow(UUID playerId, String playerName, int score, Faction faction) {
+            this(playerId, playerName, score, faction, null);
+        }
+    }
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+        The standings rules each game started with, from GameStarted. A game with no row ranks by total score.
+        Awards are comma-separated in place order and null unless the format is ERA_PLACEMENT.
+    -->
+    <changeSet id="scoring-028-create-scoring-game-standings-rules" author="game-service">
+        <createTable tableName="scoring_game_standings_rules">
+            <column name="game_id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="standings_format" type="VARCHAR(32)"><constraints nullable="false"/></column>
+            <column name="placement_awards" type="VARCHAR(64)"/>
+        </createTable>
+    </changeSet>
+</databaseChangeLog>

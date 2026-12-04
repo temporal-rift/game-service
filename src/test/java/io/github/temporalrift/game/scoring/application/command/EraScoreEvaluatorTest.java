@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -23,6 +24,7 @@ import io.github.temporalrift.game.scoring.domain.context.CorruptCorrelationFact
 import io.github.temporalrift.game.scoring.domain.context.EraScoringContext;
 import io.github.temporalrift.game.scoring.domain.context.EventOutcomeFact;
 import io.github.temporalrift.game.scoring.domain.context.FulfillmentDeclarationFact;
+import io.github.temporalrift.game.scoring.domain.context.MimicCopyFact;
 import io.github.temporalrift.game.scoring.domain.context.ParadoxCascadeScoringFact;
 import io.github.temporalrift.game.scoring.domain.context.PlayerFaction;
 import io.github.temporalrift.game.scoring.domain.context.StabilizeFact;
@@ -304,6 +306,24 @@ class EraScoreEvaluatorTest {
             assertThat(decisions).noneMatch(decision -> decision.playerId().equals(bettorId));
         }
 
+        @ParameterizedTest
+        @CsvSource({
+            "ACTIVISTS, DECLARED_OUTCOME_MISSED, DECLARED_OUTCOME_VOIDED",
+            "REVISIONISTS, SECRET_OUTCOME_MISSED, SECRET_OUTCOME_VOIDED"
+        })
+        @DisplayName("pays the void once its configured delta is not 0")
+        void voidedMissIsPaidWhenConfigured(Faction faction, ScoreReason miss, ScoreReason payment) {
+            var context = contextWith(faction, miss, outcomeId);
+            var rules = ScoreRulesTestValues.rules(Map.of(payment, 1), List.of(), false);
+
+            var decisions = new EraScoreEvaluator(rules, UNCONTESTED).evaluate(context, List.of());
+
+            assertThat(decisions)
+                    .filteredOn(decision -> decision.playerId().equals(bettorId))
+                    .extracting(PlayerScoreDecision::reason)
+                    .containsExactly(payment);
+        }
+
         @Test
         @DisplayName("records the miss when another outcome of the event was annihilated")
         void missOnSurvivingOutcomeScores() {
@@ -376,6 +396,63 @@ class EraScoreEvaluatorTest {
                     List.of(),
                     List.of(),
                     Set.of());
+        }
+    }
+
+    @Nested
+    @DisplayName("a Mimic credit under the copied-transfer rule")
+    class MimicCopiedTransfer {
+
+        final UUID revisionistId = UUID.randomUUID();
+        final UUID eventId = UUID.randomUUID();
+        final UUID outcomeId = UUID.randomUUID();
+
+        @ParameterizedTest
+        @CsvSource({"true, true, true", "true, false, false", "false, false, false"})
+        @DisplayName("scores only when the Mimic copied another player's transfer that took effect")
+        void scoresOnlyAnEffectiveCopy(boolean copied, boolean tookEffect, boolean credited) {
+            var decisions = new EraScoreEvaluator(ScoreRulesTestValues.rules(Map.of(), List.of(), true), UNCONTESTED)
+                    .evaluate(
+                            context(List.of(new MimicCopyFact(revisionistId, eventId, outcomeId, copied, tookEffect))),
+                            List.of());
+
+            assertThat(decisions)
+                    .filteredOn(decision -> decision.reason() == ScoreReason.MIMIC_CONTRIBUTED_TO_WIN)
+                    .hasSize(credited ? 1 : 0);
+        }
+
+        @Test
+        @DisplayName("scores without a copy while the rule is off")
+        void scoresWithoutACopyWhenRuleOff() {
+            var decisions = new EraScoreEvaluator(ScoreRulesTestValues.rules(Map.of(), List.of(), false), UNCONTESTED)
+                    .evaluate(context(List.of()), List.of());
+
+            assertThat(decisions)
+                    .extracting(PlayerScoreDecision::reason)
+                    .contains(ScoreReason.MIMIC_CONTRIBUTED_TO_WIN);
+        }
+
+        private EraScoringContext context(List<MimicCopyFact> copies) {
+            return new EraScoringContext(
+                    GAME_ID,
+                    ERA,
+                    List.of(new PlayerFaction(revisionistId, Faction.REVISIONISTS)),
+                    List.of(),
+                    List.of(new ActionScoringFact(
+                            revisionistId,
+                            Faction.REVISIONISTS,
+                            ScoreReason.MIMIC_CONTRIBUTED_TO_WIN,
+                            eventId,
+                            outcomeId)),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    Set.of(),
+                    List.of(),
+                    copies,
+                    List.of());
         }
     }
 

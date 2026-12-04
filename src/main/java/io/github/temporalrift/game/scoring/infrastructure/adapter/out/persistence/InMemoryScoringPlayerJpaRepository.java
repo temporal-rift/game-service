@@ -34,7 +34,7 @@ class InMemoryScoringPlayerJpaRepository extends InMemoryJpaRepository<ScoringPl
     }
 
     @Override
-    public void upsert(UUID id, UUID gameId, UUID playerId, String playerName) {
+    public void upsert(UUID id, UUID gameId, UUID playerId, String playerName, int seatNumber) {
         lockForUpsert(key("scoring_player", gameId, playerId));
         var player = findFirst(row ->
                         row.getGameId().equals(gameId) && row.getPlayerId().equals(playerId))
@@ -46,6 +46,7 @@ class InMemoryScoringPlayerJpaRepository extends InMemoryJpaRepository<ScoringPl
                     return created;
                 });
         player.setPlayerName(playerName);
+        player.setSeatNumber(seatNumber);
         save(player);
     }
 }

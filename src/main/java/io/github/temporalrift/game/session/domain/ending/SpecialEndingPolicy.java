@@ -1,6 +1,8 @@
 package io.github.temporalrift.game.session.domain.ending;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -8,6 +10,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 /**
  * Winner selection for the timeline collapse and timeline stabilization endings. A forfeited (abandoned) player
@@ -62,6 +65,27 @@ public final class SpecialEndingPolicy {
                 .map(Standing::playerId)
                 .collect(Collectors.toUnmodifiableSet());
         return qualifiers.isEmpty() ? highestScorers(standings, scoreTiebreak) : qualifiers;
+    }
+
+    /**
+     * Under era placement collapse and stabilization go to the contenders with the most match points; tied seats share
+     * the win, and score never separates them.
+     */
+    public static Set<UUID> matchPointLeaders(List<Standing> standings, Map<UUID, MatchPoints> matchPoints) {
+        Objects.requireNonNull(matchPoints, "matchPoints must not be null");
+        var highest = contenders(standings)
+                .map(standing -> matchPoints.getOrDefault(standing.playerId(), MatchPoints.ZERO))
+                .max(Comparator.naturalOrder());
+        if (highest.isEmpty()) {
+            return Set.of();
+        }
+        return contenders(standings)
+                .filter(standing -> matchPoints
+                                .getOrDefault(standing.playerId(), MatchPoints.ZERO)
+                                .compareTo(highest.get())
+                        == 0)
+                .map(Standing::playerId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public static boolean qualifiesForStabilization(Standing standing, StabilizationThresholds thresholds) {

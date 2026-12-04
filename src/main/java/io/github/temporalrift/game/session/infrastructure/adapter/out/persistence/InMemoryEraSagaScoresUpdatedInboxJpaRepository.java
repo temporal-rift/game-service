@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.out.persistence;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import tools.jackson.databind.ObjectMapper;
@@ -49,5 +50,11 @@ class InMemoryEraSagaScoresUpdatedInboxJpaRepository
                 .filter(saga -> saga.getEraNumber() == inbox.getEraNumber())
                 .filter(saga -> WAITING_SCORES.equals(saga.getStatus()))
                 .isPresent());
+    }
+
+    @Override
+    public Optional<EraSagaScoresUpdatedInboxJpaEntity> findByGameIdAndEraNumber(UUID gameId, int eraNumber) {
+        return findMatching(inbox -> inbox.getGameId().equals(gameId) && inbox.getEraNumber() == eraNumber).stream()
+                .findFirst();
     }
 }

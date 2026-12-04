@@ -18,5 +18,13 @@ public interface ScoringReadRepository {
 
     record CurrentScoreRow(UUID gameId, int eraNumber, UUID playerId, String playerName, int score, Faction faction) {}
 
-    record ScoreHistoryRow(UUID gameId, int eraNumber, UUID playerId, int pointsDelta, ScoreReason reason) {}
+    /** {@code suppressedBy} names the reason credited instead of this zero-point row; null for a credited row. */
+    record ScoreHistoryRow(
+            UUID gameId, int eraNumber, UUID playerId, int pointsDelta, ScoreReason reason, ScoreReason suppressedBy) {
+
+        /** A credited row. */
+        public ScoreHistoryRow(UUID gameId, int eraNumber, UUID playerId, int pointsDelta, ScoreReason reason) {
+            this(gameId, eraNumber, playerId, pointsDelta, reason, null);
+        }
+    }
 }

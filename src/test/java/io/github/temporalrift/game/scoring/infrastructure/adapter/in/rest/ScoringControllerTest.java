@@ -24,6 +24,7 @@ import io.github.temporalrift.game.TestSecurityConfig;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistoryUseCase;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.infrastructure.config.PlayerAuthenticationToken;
 import io.github.temporalrift.game.shared.infrastructure.config.PlayerPrincipal;
 import io.github.temporalrift.game.shared.infrastructure.config.SecurityConfig;
@@ -68,7 +69,8 @@ class ScoringControllerTest {
                 .andExpect(jsonPath("$.scores[0].playerId").value(PLAYER_ID.toString()))
                 .andExpect(jsonPath("$.scores[0].playerName").value("Ada"))
                 .andExpect(jsonPath("$.scores[0].score").value(12))
-                .andExpect(jsonPath("$.scores[0].faction").doesNotExist());
+                .andExpect(jsonPath("$.scores[0].faction").doesNotExist())
+                .andExpect(jsonPath("$.scores[0].matchPoints").doesNotExist());
 
         then(getScoresUseCase).should().handle(new GetScoresUseCase.Query(GAME_ID, PLAYER_ID));
     }
@@ -94,9 +96,46 @@ class ScoringControllerTest {
                 .andExpect(jsonPath("$.history[0].deltas[0].pointsDelta").value(4))
                 .andExpect(jsonPath("$.history[0].deltas[0].reason").value("EVENT_RESOLVED_AS_WRITTEN"))
                 .andExpect(jsonPath("$.history[0].deltas[1].pointsDelta").value(-3))
-                .andExpect(jsonPath("$.history[0].deltas[1].reason").doesNotExist());
+                .andExpect(jsonPath("$.history[0].deltas[1].reason").doesNotExist())
+                .andExpect(jsonPath("$.history[0].deltas[0].suppressedBy").doesNotExist())
+                .andExpect(jsonPath("$.history[0].standings").doesNotExist());
 
         then(getScoringHistoryUseCase).should().handle(new GetScoringHistoryUseCase.Query(GAME_ID, PLAYER_ID));
+    }
+
+    @Test
+    @DisplayName("Given era placement, when GET scores and history, then match points, standings and suppressedBy")
+    void eraPlacementFields() throws Exception {
+        given(getScoresUseCase.handle(any()))
+                .willReturn(new GetScoresUseCase.Result(
+                        GAME_ID,
+                        2,
+                        List.of(new GetScoresUseCase.PlayerScoreRow(
+                                PLAYER_ID, "Ada", 12, null, new MatchPoints(7, 12)))));
+        given(getScoringHistoryUseCase.handle(any()))
+                .willReturn(new GetScoringHistoryUseCase.Result(
+                        GAME_ID,
+                        List.of(new GetScoringHistoryUseCase.EraScoreHistory(
+                                1,
+                                List.of(new GetScoringHistoryUseCase.ScoreDeltaRow(
+                                        PLAYER_ID, 0, "CORRUPTED_OPPONENT_CARD", "ANNIHILATED_OUTCOME")),
+                                List.of(new GetScoringHistoryUseCase.EraStandingRow(
+                                        PLAYER_ID, 3, new MatchPoints(1, 2), new MatchPoints(1, 2)))))));
+
+        mockMvc.perform(get("/api/v1/games/{gameId}/scores", GAME_ID).with(auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scores[0].matchPoints.numerator").value(7))
+                .andExpect(jsonPath("$.scores[0].matchPoints.denominator").value(12));
+        mockMvc.perform(get("/api/v1/games/{gameId}/scores/history", GAME_ID).with(auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.history[0].deltas[0].pointsDelta").value(0))
+                .andExpect(jsonPath("$.history[0].deltas[0].suppressedBy").value("ANNIHILATED_OUTCOME"))
+                .andExpect(jsonPath("$.history[0].standings[0].playerId").value(PLAYER_ID.toString()))
+                .andExpect(jsonPath("$.history[0].standings[0].eraScore").value(3))
+                .andExpect(
+                        jsonPath("$.history[0].standings[0].eraAward.numerator").value(1))
+                .andExpect(jsonPath("$.history[0].standings[0].matchPoints.denominator")
+                        .value(2));
     }
 
     @Test

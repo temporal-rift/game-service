@@ -65,11 +65,15 @@ import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPo
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
+import io.github.temporalrift.game.shared.domain.event.EraPlaced;
+import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
 class EraSagaAdvancerTest {
@@ -1175,6 +1179,136 @@ class EraSagaAdvancerTest {
         assertThat(stabilized.losers())
                 .extracting(TimelineStabilized.PlayerFactionResult::playerId)
                 .containsExactly(PLAYER_1);
+    }
+
+    @Test
+    @DisplayName("era placement — the final era asks for its standings and ends nothing until they arrive")
+    void handleScoresUpdated_eraPlacement_requestsPlacementAndWaits() {
+        givenPlacementEra(new EraSagaState(GAME_ID, MAX_ERAS, EraSagaStatus.WAITING_SCORES, PLAYER_IDS));
+        givenAbandoned(PLAYER_3);
+
+        advancer.handleScoresUpdated(GAME_ID, finalPlacementScores());
+
+        then(applicationEventPublisher)
+                .should()
+                .publishEvent(new EraPlacementRequested(GAME_ID, MAX_ERAS, Set.of(PLAYER_3)));
+        then(eraSagaRepository)
+                .should()
+                .save(new EraSagaState(GAME_ID, MAX_ERAS, EraSagaStatus.WAITING_STANDINGS, PLAYER_IDS));
+        then(eventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("TimelineStabilized — under era placement the most match points win once the standings arrive")
+    void handleEraPlaced_stabilization_mostMatchPointsWin() {
+        givenPlacementEra(new EraSagaState(GAME_ID, MAX_ERAS, EraSagaStatus.WAITING_STANDINGS, PLAYER_IDS));
+        given(scoresUpdatedInbox.find(GAME_ID, MAX_ERAS)).willReturn(Optional.of(finalPlacementScores()));
+        given(gameRules.maxEras()).willReturn(MAX_ERAS);
+        given(gameRules.stabilizationThresholds()).willReturn(THRESHOLDS);
+        normalVictory = false;
+        given(factionObjectives.evaluate(GAME_ID, MAX_ERAS))
+                .willReturn(List.of(
+                        new SessionFactionObjectivePort.ObjectiveProgress(PLAYER_1, Faction.PROPHETS, 2, 5, false),
+                        new SessionFactionObjectivePort.ObjectiveProgress(PLAYER_2, Faction.WEAVERS, 1, 3, false)));
+
+        advancer.handleEraPlaced(placed(MAX_ERAS, new MatchPoints(5, 2), MatchPoints.of(1)));
+
+        var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
+        then(eventPublisher).should().publish(captor.capture());
+        var stabilized = (TimelineStabilized) captor.getValue().payload();
+        assertThat(stabilized.winners())
+                .extracting(TimelineStabilized.PlayerFactionResult::playerId)
+                .containsExactly(PLAYER_1);
+        assertThat(stabilized.losers())
+                .extracting(TimelineStabilized.PlayerFactionResult::playerId)
+                .containsExactly(PLAYER_2);
+    }
+
+    @Test
+    @DisplayName("era placement — redelivered scores ask once, and a repeated answer ends the game once")
+    void eraPlacement_redeliveriesPlaceAndPublishOnce() {
+        givenMutableState(new EraSagaState(GAME_ID, MAX_ERAS, EraSagaStatus.WAITING_SCORES, PLAYER_IDS));
+        var game = placementGame(MAX_ERAS);
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+        var scores = finalPlacementScores();
+        lenient().when(scoresUpdatedInbox.find(GAME_ID, MAX_ERAS)).thenReturn(Optional.of(scores));
+        given(gameRules.maxEras()).willReturn(MAX_ERAS);
+        given(gameRules.stabilizationThresholds()).willReturn(THRESHOLDS);
+        normalVictory = false;
+        given(factionObjectives.evaluate(GAME_ID, MAX_ERAS)).willReturn(List.of());
+
+        advancer.handleScoresUpdated(GAME_ID, scores);
+        advancer.handleScoresUpdated(GAME_ID, scores);
+        var placed = placed(MAX_ERAS, MatchPoints.of(2), MatchPoints.of(1));
+        advancer.handleEraPlaced(placed);
+        advancer.handleEraPlaced(placed);
+
+        then(applicationEventPublisher).should().publishEvent(new EraPlacementRequested(GAME_ID, MAX_ERAS, Set.of()));
+        then(applicationEventPublisher).should().publishEvent(isA(TimelineStabilized.class));
+        then(applicationEventPublisher).shouldHaveNoMoreInteractions();
+        then(eventPublisher).should().publish(envelopeWithPayload(TimelineStabilized.class));
+        then(eventPublisher).shouldHaveNoMoreInteractions();
+    }
+
+    @Test
+    @DisplayName("era placement — an era whose every seat abandoned is placed before the game ends")
+    void eraPlacement_allAbandoned_placesThenEnds() {
+        givenMutableState(new EraSagaState(GAME_ID, MAX_ERAS, EraSagaStatus.WAITING_SCORES, PLAYER_IDS));
+        var game = placementGame(MAX_ERAS);
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+        given(lobbyRepository.findByIdWithLock(LOBBY_ID))
+                .willAnswer(_ -> Optional.of(lobby(PLAYER_1, PLAYER_2, PLAYER_3)));
+        var scores = finalPlacementScores();
+        given(scoresUpdatedInbox.find(GAME_ID, MAX_ERAS)).willReturn(Optional.of(scores));
+
+        advancer.handleScoresUpdated(GAME_ID, scores);
+        then(eventPublisher).shouldHaveNoInteractions();
+        advancer.handleEraPlaced(placed(MAX_ERAS, MatchPoints.ZERO, MatchPoints.ZERO));
+
+        then(applicationEventPublisher)
+                .should()
+                .publishEvent(new EraPlacementRequested(GAME_ID, MAX_ERAS, Set.of(PLAYER_1, PLAYER_2, PLAYER_3)));
+        then(eventPublisher).should().publish(envelopeWithPayload(GameEndedAbnormally.class));
+        assertThat(game.status()).isNotEqualTo(GameStatus.IN_PROGRESS);
+    }
+
+    private static Game placementGame(int eraNumber) {
+        return Game.reconstitute(
+                GAME_ID,
+                LOBBY_ID,
+                List.of(),
+                new GameProgress(
+                        eraNumber,
+                        Set.of(),
+                        false,
+                        List.of(),
+                        Map.of(),
+                        GameStatus.IN_PROGRESS,
+                        eraNumber,
+                        StandingsFormat.ERA_PLACEMENT));
+    }
+
+    private void givenPlacementEra(EraSagaState state) {
+        given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(placementGame(state.eraNumber())));
+    }
+
+    private static ScoresUpdated finalPlacementScores() {
+        return new ScoresUpdated(
+                GAME_ID,
+                MAX_ERAS,
+                List.of(
+                        new ScoresUpdated.ScoreUpdate(PLAYER_1, Faction.PROPHETS, 2, "bonus", 9),
+                        new ScoresUpdated.ScoreUpdate(PLAYER_2, Faction.WEAVERS, 1, "bonus", 15)));
+    }
+
+    private static EraPlaced placed(int eraNumber, MatchPoints first, MatchPoints second) {
+        return new EraPlaced(
+                GAME_ID,
+                eraNumber,
+                List.of(
+                        new EraPlaced.PlacedSeat(PLAYER_1, true, first),
+                        new EraPlaced.PlacedSeat(PLAYER_2, true, second)));
     }
 
     private void givenFinalEraWithoutQualifier() {

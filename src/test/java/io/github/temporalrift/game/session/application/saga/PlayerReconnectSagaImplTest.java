@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -282,14 +284,17 @@ class PlayerReconnectSagaImplTest {
         then(applicationEventPublisher).should().publishEvent(expected);
     }
 
-    @Test
-    @DisplayName("handleTimerExpiry — one contender left while the era's scoring is in flight defers the ending")
-    void handleTimerExpiry_oneContenderLeftDuringScoring_defersToEraBoundary() {
+    @ParameterizedTest
+    @EnumSource(
+            value = EraSagaStatus.class,
+            names = {"WAITING_SCORES", "WAITING_STANDINGS"})
+    @DisplayName("handleTimerExpiry — one contender left while the era's scores or standings are in flight defers")
+    void handleTimerExpiry_oneContenderLeftDuringTheEraDecision_defersToEraBoundary(EraSagaStatus waiting) {
         // given
         givenExpiredGracePeriod();
         var game = stubGameWithLock(GameStatus.IN_PROGRESS);
         var lobby = stubThreePlayerLobbyWithLock(OTHER_2);
-        var eraSaga = new EraSagaState(GAME_ID, 2, EraSagaStatus.WAITING_SCORES, List.of(PLAYER_ID, OTHER_1, OTHER_2));
+        var eraSaga = new EraSagaState(GAME_ID, 2, waiting, List.of(PLAYER_ID, OTHER_1, OTHER_2));
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(eraSaga));
 
         // when

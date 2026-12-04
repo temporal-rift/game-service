@@ -455,7 +455,7 @@ class TimelineScoringKafkaConsumerIT {
             boolean erased,
             boolean wasLeading) {
         var resolution = new AnnihilationResolvedPayload(
-                gameId, eraNumber, 1, playerId, eventId, erasedOutcomeId, erased, wasLeading);
+                gameId, eraNumber, 1, playerId, eventId, erasedOutcomeId, erased, wasLeading, null);
         return message("AnnihilationResolved", gameId, "FutureEvent", resolution);
     }
 

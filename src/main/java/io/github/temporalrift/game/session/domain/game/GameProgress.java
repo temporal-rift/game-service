@@ -6,6 +6,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+
 /** The mutable state of an in-progress or ended {@link Game}, reconstituted from persistence. */
 public record GameProgress(
         int eraCounter,
@@ -14,7 +16,27 @@ public record GameProgress(
         List<PendingCarryOverEvent> pendingCarryOverEvents,
         Map<UUID, DrawnFutureEvent> drawnEvents,
         GameStatus status,
-        int resolutionAppliedEra) {
+        int resolutionAppliedEra,
+        StandingsFormat standingsFormat) {
+
+    public GameProgress(
+            int eraCounter,
+            Set<UUID> cascadedEventIds,
+            boolean collapsePending,
+            List<PendingCarryOverEvent> pendingCarryOverEvents,
+            Map<UUID, DrawnFutureEvent> drawnEvents,
+            GameStatus status,
+            int resolutionAppliedEra) {
+        this(
+                eraCounter,
+                cascadedEventIds,
+                collapsePending,
+                pendingCarryOverEvents,
+                drawnEvents,
+                status,
+                resolutionAppliedEra,
+                StandingsFormat.TOTAL);
+    }
 
     public GameProgress(
             int eraCounter,
@@ -32,5 +54,6 @@ public record GameProgress(
                 List.copyOf(Objects.requireNonNull(pendingCarryOverEvents, "pendingCarryOverEvents must not be null"));
         drawnEvents = Map.copyOf(Objects.requireNonNull(drawnEvents, "drawnEvents must not be null"));
         Objects.requireNonNull(status, "status must not be null");
+        Objects.requireNonNull(standingsFormat, "standingsFormat must not be null");
     }
 }

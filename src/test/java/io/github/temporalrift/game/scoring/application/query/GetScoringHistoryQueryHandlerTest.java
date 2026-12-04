@@ -2,13 +2,18 @@ package io.github.temporalrift.game.scoring.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,12 +22,18 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistoryUseCase;
+import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
+import io.github.temporalrift.game.scoring.domain.placement.GameStandingsRules;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
+import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibilityRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.ScoreHistoryRow;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
 class GetScoringHistoryQueryHandlerTest {
@@ -40,8 +51,21 @@ class GetScoringHistoryQueryHandlerTest {
     @Mock
     ScoringGameVisibilityRepository visibilityRepository;
 
+    @Mock
+    EraStandingRepository eraStandingRepository;
+
+    @Mock
+    GameStandingsRulesRepository standingsRules;
+
     @InjectMocks
     GetScoringHistoryQueryHandler handler;
+
+    static final GameStandingsRules PLACEMENT = new GameStandingsRules(StandingsFormat.ERA_PLACEMENT, List.of(2, 1));
+
+    @BeforeEach
+    void rankByTotalUnlessStubbed() {
+        lenient().when(standingsRules.find(any())).thenReturn(GameStandingsRules.TOTAL);
+    }
 
     @Test
     @DisplayName("before final reveal, history retains own reasons and omits opponent reasons")
@@ -263,6 +287,64 @@ class GetScoringHistoryQueryHandlerTest {
         assertThatExceptionOfType(ScoringGameNotFoundException.class).isThrownBy(() -> handler.handle(query));
 
         then(scoringReadRepository).should(never()).findScoreHistory(GAME_ID);
+    }
+
+    @Test
+    @DisplayName("suppressedBy follows its reason's visibility and placed eras carry their standings")
+    void handle_eraPlacement_showsOwnSuppressionsAndStandings() {
+        authorize(PLAYER_1);
+        given(standingsRules.find(GAME_ID)).willReturn(PLACEMENT);
+        given(scoringReadRepository.findScoreHistory(GAME_ID))
+                .willReturn(List.of(
+                        new ScoreHistoryRow(
+                                GAME_ID,
+                                1,
+                                PLAYER_1,
+                                0,
+                                ScoreReason.CORRUPTED_OPPONENT_CARD,
+                                ScoreReason.ANNIHILATED_OUTCOME),
+                        new ScoreHistoryRow(
+                                GAME_ID, 1, PLAYER_2, 0, ScoreReason.CHAIN_LINK_ADDED, ScoreReason.CHAIN_LINK_ADDED)));
+        given(visibilityRepository.areFactionsRevealed(GAME_ID)).willReturn(false);
+        var standing = new EraStanding(PLAYER_1, 1, 3, true, MatchPoints.of(2), MatchPoints.of(2));
+        given(eraStandingRepository.findAll(GAME_ID))
+                .willReturn(new TreeMap<>(Map.of(1, List.of(standing), 2, List.of(standing))));
+
+        var result = handler.handle(new GetScoringHistoryUseCase.Query(GAME_ID, PLAYER_1));
+
+        assertThat(result.history())
+                .extracting(GetScoringHistoryUseCase.EraScoreHistory::eraNumber)
+                .containsExactly(1, 2);
+        assertThat(result.history().getFirst().deltas())
+                .extracting(GetScoringHistoryUseCase.ScoreDeltaRow::suppressedBy)
+                .containsExactly("ANNIHILATED_OUTCOME", null);
+        assertThat(result.history().get(1).deltas()).isEmpty();
+        assertThat(result.history())
+                .allSatisfy(era -> assertThat(era.standings())
+                        .containsExactly(new GetScoringHistoryUseCase.EraStandingRow(
+                                PLAYER_1, 3, MatchPoints.of(2), MatchPoints.of(2))));
+    }
+
+    @Test
+    @DisplayName("era placement — an era not yet placed has no standings")
+    void handle_eraPlacement_unplacedEraHasNoStandings() {
+        authorize(PLAYER_1);
+        given(standingsRules.find(GAME_ID)).willReturn(PLACEMENT);
+        given(scoringReadRepository.findScoreHistory(GAME_ID))
+                .willReturn(List.of(
+                        new ScoreHistoryRow(GAME_ID, 1, PLAYER_1, 3, ScoreReason.CHAIN_LINK_ADDED, null),
+                        new ScoreHistoryRow(GAME_ID, 2, PLAYER_1, 2, ScoreReason.CHAIN_LINK_ADDED, null)));
+        given(visibilityRepository.areFactionsRevealed(GAME_ID)).willReturn(false);
+        var standing = new EraStanding(PLAYER_1, 1, 3, true, MatchPoints.of(2), MatchPoints.of(2));
+        given(eraStandingRepository.findAll(GAME_ID)).willReturn(new TreeMap<>(Map.of(1, List.of(standing))));
+
+        var result = handler.handle(new GetScoringHistoryUseCase.Query(GAME_ID, PLAYER_1));
+
+        assertThat(result.history())
+                .extracting(GetScoringHistoryUseCase.EraScoreHistory::eraNumber)
+                .containsExactly(1, 2);
+        assertThat(result.history().getFirst().standings()).hasSize(1);
+        assertThat(result.history().get(1).standings()).isNull();
     }
 
     private void authorize(UUID playerId) {

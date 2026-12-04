@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.out.persistence;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,4 +32,6 @@ interface EraSagaScoresUpdatedInboxJpaRepository extends JpaRepository<EraSagaSc
                     WHERE saga.status = 'WAITING_SCORES'
                     """, nativeQuery = true)
     List<EraSagaScoresUpdatedInboxJpaEntity> findRecordedButNotAdvanced();
+
+    Optional<EraSagaScoresUpdatedInboxJpaEntity> findByGameIdAndEraNumber(UUID gameId, int eraNumber);
 }

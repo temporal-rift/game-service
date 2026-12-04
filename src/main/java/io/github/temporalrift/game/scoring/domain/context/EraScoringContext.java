@@ -17,7 +17,40 @@ public record EraScoringContext(
         List<CorruptCorrelationFact> corruptCorrelations,
         List<ParadoxCascadeScoringFact> paradoxCascadeFacts,
         Set<UUID> priorCascadePenaltyEventIds,
-        List<StabilizeFact> stabilizeFacts) {
+        List<StabilizeFact> stabilizeFacts,
+        List<MimicCopyFact> mimicCopies,
+        List<ClearedLinkFact> clearedLinks) {
+
+    /** A context with no Mimic copy fact and no cleared link. */
+    public EraScoringContext(
+            UUID gameId,
+            int eraNumber,
+            List<PlayerFaction> players,
+            List<EventOutcomeFact> eventOutcomes,
+            List<ActionScoringFact> actionFacts,
+            List<ChainScoringFact> chainFacts,
+            List<AnnihilationFact> annihilationFacts,
+            List<FulfillmentDeclarationFact> fulfillmentDeclarations,
+            List<CorruptCorrelationFact> corruptCorrelations,
+            List<ParadoxCascadeScoringFact> paradoxCascadeFacts,
+            Set<UUID> priorCascadePenaltyEventIds,
+            List<StabilizeFact> stabilizeFacts) {
+        this(
+                gameId,
+                eraNumber,
+                players,
+                eventOutcomes,
+                actionFacts,
+                chainFacts,
+                annihilationFacts,
+                fulfillmentDeclarations,
+                corruptCorrelations,
+                paradoxCascadeFacts,
+                priorCascadePenaltyEventIds,
+                stabilizeFacts,
+                List.of(),
+                List.of());
+    }
 
     /** A context in which nobody played Stabilize this era. */
     public EraScoringContext(
@@ -59,6 +92,8 @@ public record EraScoringContext(
         Objects.requireNonNull(paradoxCascadeFacts, "paradoxCascadeFacts must not be null");
         Objects.requireNonNull(priorCascadePenaltyEventIds, "priorCascadePenaltyEventIds must not be null");
         Objects.requireNonNull(stabilizeFacts, "stabilizeFacts must not be null");
+        Objects.requireNonNull(mimicCopies, "mimicCopies must not be null");
+        Objects.requireNonNull(clearedLinks, "clearedLinks must not be null");
         players = List.copyOf(players);
         eventOutcomes = List.copyOf(eventOutcomes);
         actionFacts = List.copyOf(actionFacts);
@@ -69,6 +104,25 @@ public record EraScoringContext(
         paradoxCascadeFacts = List.copyOf(paradoxCascadeFacts);
         priorCascadePenaltyEventIds = Set.copyOf(priorCascadePenaltyEventIds);
         stabilizeFacts = List.copyOf(stabilizeFacts);
+        mimicCopies = List.copyOf(mimicCopies);
+        clearedLinks = List.copyOf(clearedLinks);
+    }
+
+    /** Whether an annihilation this era erased {@code outcomeId} of {@code eventId}. */
+    public boolean wasErased(UUID eventId, UUID outcomeId) {
+        return annihilationFacts.stream()
+                .anyMatch(fact -> fact.erased()
+                        && fact.eventId().equals(eventId)
+                        && fact.outcomeId().equals(outcomeId));
+    }
+
+    /** Whether a Mimic by {@code playerId} on the named outcome copied a transfer that took effect. */
+    public boolean mimicCopyTookEffect(UUID playerId, UUID eventId, UUID outcomeId) {
+        return mimicCopies.stream()
+                .filter(MimicCopyFact::effective)
+                .anyMatch(fact -> fact.playerId().equals(playerId)
+                        && fact.targetEventId().equals(eventId)
+                        && fact.targetOutcomeId().equals(outcomeId));
     }
 
     /** Whether {@code annihilation} erased its event's written outcome at or after the writing. */

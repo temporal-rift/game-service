@@ -38,6 +38,9 @@ class GameJpaEntity {
     @Column(name = "resolution_applied_era", nullable = false)
     private int resolutionAppliedEra;
 
+    @Column(name = "standings_format", nullable = false)
+    private String standingsFormat;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "game_cascaded_event", joinColumns = @JoinColumn(name = "game_id"))
     @Column(name = "event_id", nullable = false)
@@ -82,6 +85,14 @@ class GameJpaEntity {
 
     void setStatus(String status) {
         this.status = status;
+    }
+
+    String getStandingsFormat() {
+        return standingsFormat;
+    }
+
+    void setStandingsFormat(String standingsFormat) {
+        this.standingsFormat = standingsFormat;
     }
 
     int getEraCounter() {

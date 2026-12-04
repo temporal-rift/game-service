@@ -33,6 +33,8 @@ import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.Sc
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.GameStartedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.GameStartedPlayer;
+import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat;
+import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,7 +63,13 @@ class OutboundIntegrationEventPublisherTest {
     void publish_validSessionPayload_publishesEvent() {
         var gameId = UUID.randomUUID();
         var payload = new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(UUID.randomUUID(), "Ada")), 3, 30, 20);
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(UUID.randomUUID(), "Ada")),
+                3,
+                30,
+                20,
+                new VictoryRules(StandingsFormat.TOTAL, null, true, 20));
 
         outboundEvents.publish("GameStarted", payload, envelope(gameId));
 
@@ -100,7 +108,7 @@ class OutboundIntegrationEventPublisherTest {
     void publish_scoringPayloadWithNestedViolation_rejectedBeforeOutbox() {
         var gameId = UUID.randomUUID();
         var payload = new ScoresUpdatedPayload(
-                gameId, 1, List.of(new ScoreUpdate(null, Faction.PROPHETS, 4, "EVENT_RESOLVED_AS_WRITTEN", 12)));
+                gameId, 1, List.of(new ScoreUpdate(null, Faction.PROPHETS, 4, "EVENT_RESOLVED_AS_WRITTEN", null, 12)));
 
         var envelope = envelope(gameId);
         assertThatThrownBy(() -> outboundEvents.publish("ScoresUpdated", payload, envelope))
@@ -114,7 +122,8 @@ class OutboundIntegrationEventPublisherTest {
     @Test
     void publish_rejectedPayload_doesNotExposeEventData() {
         var gameId = UUID.randomUUID();
-        var payload = new GameStartedPayload(null, UUID.randomUUID(), List.of(), 3, 30, 20);
+        var payload = new GameStartedPayload(
+                null, UUID.randomUUID(), List.of(), 3, 30, 20, new VictoryRules(StandingsFormat.TOTAL, null, true, 20));
 
         var envelope = envelope(gameId);
         var thrown = Assertions.assertThrows(
