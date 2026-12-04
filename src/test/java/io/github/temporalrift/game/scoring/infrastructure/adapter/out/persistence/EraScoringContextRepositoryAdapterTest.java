@@ -185,10 +185,7 @@ class EraScoringContextRepositoryAdapterTest {
                 playerJpaRepository,
                 eraOutcomeExpectationJpaRepository,
                 actionFactsReadyJpaRepository);
-    }
-
-    @BeforeEach
-    void allowEveryWritingUnlessATestCapsThem() {
+        // Allow every writing unless a test caps them.
         Mockito.lenient().when(foresightRules.writingsPerEra()).thenReturn(3);
     }
 

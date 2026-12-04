@@ -41,7 +41,7 @@ class CorruptCorrelationStore {
         playerJpaRepository.findByGameIdAndPlayerIdWithLock(gameId, corruptingPlayerId);
     }
 
-    void record(UUID gameId, int eraNumber, EraActionFactsFinalized.CorruptCorrelationFact correlation) {
+    void recordCorrelation(UUID gameId, int eraNumber, EraActionFactsFinalized.CorruptCorrelationFact correlation) {
         lockCorruptPlayer(gameId, correlation.corruptingPlayerId());
         corruptCorrelationJpaRepository.insertIfAbsent(UUID.randomUUID(), gameId, eraNumber, correlation);
         // A per-round confirmation routinely arrives before the final-round bundle records this row
@@ -67,9 +67,9 @@ class CorruptCorrelationStore {
         var updated = corruptCorrelationJpaRepository.confirmInversion(
                 gameId, eraNumber, corruptingPlayerId, cardInstanceId, tookEffect);
         if (updated == 0) {
-            // The confirmation arrived before its correlation row (record) was written — e.g.
+            // The confirmation arrived before its correlation row (recordCorrelation) was written — e.g.
             // redelivered ahead of the era's own final-round close. Nothing to update yet; the
-            // correlation is not lost (record still inserts it), but this confirmation itself has no
+            // correlation is not lost (recordCorrelation still inserts it), but this confirmation itself has no
             // row to attach to and is silently dropped, so surface it.
             log.warn(
                     "confirmCorruptInversion found no matching correlation for game {} era {} corrupting player {}"
@@ -85,7 +85,7 @@ class CorruptCorrelationStore {
             UUID gameId, int eraNumber, UUID corruptingPlayerId, UUID targetEventId, boolean tookEffect) {
         // Pending-first ordering under the player lock above: the insert precedes the update. If the
         // correlation row already committed, the update applies the value and the pending row is removed
-        // again; if not, the pending row waits for record to merge it on insert.
+        // again; if not, the pending row waits for recordCorrelation to merge it on insert.
         // Either side may redundantly apply the same value — both writes are idempotent.
         lockCorruptPlayer(gameId, corruptingPlayerId);
         corruptPendingConfirmationJpaRepository.insertIfAbsent(

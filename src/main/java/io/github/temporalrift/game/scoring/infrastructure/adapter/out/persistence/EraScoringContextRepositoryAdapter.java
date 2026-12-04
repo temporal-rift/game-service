@@ -224,7 +224,7 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     @Transactional
     public void recordCorruptCorrelation(
             UUID gameId, int eraNumber, EraActionFactsFinalized.CorruptCorrelationFact correlation) {
-        corruptCorrelations.record(gameId, eraNumber, correlation);
+        corruptCorrelations.recordCorrelation(gameId, eraNumber, correlation);
     }
 
     @Override
