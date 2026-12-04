@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -140,8 +139,53 @@ class EraScoringContextRepositoryAdapterTest {
     @Mock
     ObjectMapper objectMapper;
 
-    @InjectMocks
     EraScoringContextRepositoryAdapter adapter;
+
+    @BeforeEach
+    void wireTheAdapterWithItsCollaborators() {
+        var barrier = new EraResolutionBarrierStore(resolutionBarrierJpaRepository, objectMapper);
+        var actionFacts = new ActionFactWriter(actionFactJpaRepository);
+        adapter = new EraScoringContextRepositoryAdapter(
+                new EraScoringContextLoader(
+                        playerJpaRepository,
+                        chainFactJpaRepository,
+                        actionFactJpaRepository,
+                        paradoxCascadeFactJpaRepository,
+                        eventOutcomeJpaRepository,
+                        outcomeInboxJpaRepository,
+                        annihilatedOutcomeJpaRepository,
+                        fulfillmentDeclarationJpaRepository,
+                        corruptCorrelationJpaRepository,
+                        stabilizeJpaRepository,
+                        mimicCopyJpaRepository,
+                        clearedLinkJpaRepository,
+                        foresightRules,
+                        barrier),
+                new EraScoringFactRecorder(
+                        chainFactJpaRepository,
+                        paradoxCascadeFactJpaRepository,
+                        eventOutcomeJpaRepository,
+                        annihilatedOutcomeJpaRepository,
+                        mimicCopyJpaRepository,
+                        clearedLinkJpaRepository,
+                        fulfillmentDeclarationJpaRepository,
+                        stabilizeJpaRepository,
+                        activistDeclarationJpaRepository,
+                        revisionistActionJpaRepository,
+                        actionFacts),
+                barrier,
+                new TargetedActionResolver(
+                        activistDeclarationJpaRepository,
+                        revisionistActionJpaRepository,
+                        outcomeInboxJpaRepository,
+                        barrier,
+                        actionFacts),
+                new CorruptCorrelationStore(
+                        playerJpaRepository, corruptCorrelationJpaRepository, corruptPendingConfirmationJpaRepository),
+                playerJpaRepository,
+                eraOutcomeExpectationJpaRepository,
+                actionFactsReadyJpaRepository);
+    }
 
     @BeforeEach
     void allowEveryWritingUnlessATestCapsThem() {
