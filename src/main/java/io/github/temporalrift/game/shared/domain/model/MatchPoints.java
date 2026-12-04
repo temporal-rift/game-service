@@ -51,7 +51,15 @@ public record MatchPoints(int numerator, int denominator) implements Comparable<
         return Long.compare((long) numerator * other.denominator, (long) other.numerator * denominator);
     }
 
+    /** The greatest common divisor, iterative; 1 for 0 and 0 so a zero numerator keeps denominator 1. */
     private static int gcd(int a, int b) {
-        return b == 0 ? (a == 0 ? 1 : a) : gcd(b, a % b);
+        int larger = a;
+        int smaller = b;
+        while (smaller != 0) {
+            int remainder = larger % smaller;
+            larger = smaller;
+            smaller = remainder;
+        }
+        return larger == 0 ? 1 : larger;
     }
 }

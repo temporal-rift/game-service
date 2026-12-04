@@ -115,6 +115,7 @@ class GetScoresQueryHandlerTest {
         var result = handler.handle(new GetScoresUseCase.Query(GAME_ID, PLAYER_1));
 
         assertThat(result.scores())
+                .hasSize(3)
                 .allSatisfy(row -> assertThat(row.matchPoints()).isNull());
         then(eraStandingRepository).shouldHaveNoInteractions();
     }

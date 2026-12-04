@@ -12,6 +12,8 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerReposito
 @Component
 class ScoringPlayerRepositoryAdapter implements ScoringPlayerRepository {
 
+    private static final String GAME_ID_REQUIRED = "gameId must not be null";
+
     private final ScoringPlayerJpaRepository jpaRepository;
 
     ScoringPlayerRepositoryAdapter(ScoringPlayerJpaRepository jpaRepository) {
@@ -20,14 +22,14 @@ class ScoringPlayerRepositoryAdapter implements ScoringPlayerRepository {
 
     @Override
     public boolean isParticipant(UUID gameId, UUID playerId) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         Objects.requireNonNull(playerId, "playerId must not be null");
         return jpaRepository.existsByGameIdAndPlayerId(gameId, playerId);
     }
 
     @Override
     public void upsertPlayer(UUID gameId, UUID playerId, String playerName, int seatNumber) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         Objects.requireNonNull(playerId, "playerId must not be null");
         Objects.requireNonNull(playerName, "playerName must not be null");
         jpaRepository.upsert(UUID.randomUUID(), gameId, playerId, playerName, seatNumber);
@@ -35,7 +37,7 @@ class ScoringPlayerRepositoryAdapter implements ScoringPlayerRepository {
 
     @Override
     public Map<UUID, Integer> seatNumbers(UUID gameId) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         var seats = new HashMap<UUID, Integer>();
         for (var player : jpaRepository.findAllByGameId(gameId)) {
             if (player.getSeatNumber() != null) {

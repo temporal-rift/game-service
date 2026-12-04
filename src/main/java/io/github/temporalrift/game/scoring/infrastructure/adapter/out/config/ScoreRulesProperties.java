@@ -32,7 +32,7 @@ public record ScoreRulesProperties(
         implements ScoreRulesPort {
 
     private static final String GROUPS_KEY = "game.rules.scoring.exclusive-credit-groups";
-    private static final Pattern GROUP_NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
+    private static final Pattern GROUP_NAME = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
     private static final int MAX_GROUP_NAME_LENGTH = 32;
     private static final int MIN_GROUP_SIZE = 2;
     private static final int MAX_GROUP_SIZE = 8;

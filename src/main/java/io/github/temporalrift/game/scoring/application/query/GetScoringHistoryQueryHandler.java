@@ -3,6 +3,7 @@ package io.github.temporalrift.game.scoring.application.query;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibilityRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.ScoreHistoryRow;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
@@ -78,18 +80,8 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
                         row.reason().name(),
                         row.suppressedBy() == null ? null : row.suppressedBy().name()));
             } else {
-                var slots = opponentSlotByEra.computeIfAbsent(row.eraNumber(), era -> new LinkedHashMap<>());
-                var slot = slots.get(row.playerId());
-                if (slot == null) {
-                    slots.put(row.playerId(), deltas.size());
-                    deltas.add(new ScoreDeltaRow(row.playerId(), row.pointsDelta(), null, null));
-                } else {
-                    var existing = deltas.get(slot);
-                    deltas.set(
-                            slot,
-                            new ScoreDeltaRow(
-                                    existing.playerId(), existing.pointsDelta() + row.pointsDelta(), null, null));
-                }
+                addToOpponentNet(
+                        deltas, opponentSlotByEra.computeIfAbsent(row.eraNumber(), era -> new LinkedHashMap<>()), row);
             }
         }
 
@@ -105,6 +97,19 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
                 .toList();
 
         return new Result(query.gameId(), history);
+    }
+
+    /** Folds an opponent's row into that opponent's single reasonless net entry for the era. */
+    private static void addToOpponentNet(List<ScoreDeltaRow> deltas, Map<UUID, Integer> slots, ScoreHistoryRow row) {
+        var slot = slots.get(row.playerId());
+        if (slot == null) {
+            slots.put(row.playerId(), deltas.size());
+            deltas.add(new ScoreDeltaRow(row.playerId(), row.pointsDelta(), null, null));
+            return;
+        }
+        var existing = deltas.get(slot);
+        deltas.set(
+                slot, new ScoreDeltaRow(existing.playerId(), existing.pointsDelta() + row.pointsDelta(), null, null));
     }
 
     private static List<EraStandingRow> standingRows(List<EraStanding> standings) {

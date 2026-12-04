@@ -19,6 +19,8 @@ import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository
 @Component
 class EraPlacementRepositoryAdapter implements EraScoreRepository, EraStandingRepository {
 
+    private static final String GAME_ID_REQUIRED = "gameId must not be null";
+
     private static final Comparator<EraStanding> TABLE_ORDER = Comparator.comparing(
                     EraStanding::seatNumber, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(EraStanding::playerId);
@@ -36,7 +38,7 @@ class EraPlacementRepositoryAdapter implements EraScoreRepository, EraStandingRe
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAll(UUID gameId, int eraNumber, Map<UUID, Integer> eraScores) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         Objects.requireNonNull(eraScores, "eraScores must not be null");
         eraScoreJpaRepository.saveAll(eraScores.entrySet().stream()
                 .map(entry -> {
@@ -53,7 +55,7 @@ class EraPlacementRepositoryAdapter implements EraScoreRepository, EraStandingRe
 
     @Override
     public Map<UUID, Integer> findEraScores(UUID gameId, int eraNumber) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         return eraScoreJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         ScoringEraScoreJpaEntity::getPlayerId, ScoringEraScoreJpaEntity::getEraScore));
@@ -61,7 +63,7 @@ class EraPlacementRepositoryAdapter implements EraScoreRepository, EraStandingRe
 
     @Override
     public List<EraStanding> findEra(UUID gameId, int eraNumber) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         return eraStandingJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
                 .map(ScoringEraStandingJpaEntity::toDomain)
                 .sorted(TABLE_ORDER)
@@ -70,7 +72,7 @@ class EraPlacementRepositoryAdapter implements EraScoreRepository, EraStandingRe
 
     @Override
     public Map<Integer, List<EraStanding>> findAll(UUID gameId) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         var byEra = eraStandingJpaRepository.findAllByGameId(gameId).stream()
                 .collect(Collectors.groupingBy(
                         ScoringEraStandingJpaEntity::getEraNumber,
@@ -83,7 +85,7 @@ class EraPlacementRepositoryAdapter implements EraScoreRepository, EraStandingRe
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void saveEra(UUID gameId, int eraNumber, List<EraStanding> standings) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
+        Objects.requireNonNull(gameId, GAME_ID_REQUIRED);
         Objects.requireNonNull(standings, "standings must not be null");
         eraStandingJpaRepository.saveAll(standings.stream()
                 .map(standing -> ScoringEraStandingJpaEntity.fromDomain(gameId, eraNumber, standing))

@@ -39,22 +39,15 @@ public class PlayerScoreQueryService implements PlayerScoreQuery {
     @Override
     public List<GameEnded.PlayerScoreResult> getScores(UUID gameId) {
         Objects.requireNonNull(gameId, "gameId must not be null");
-        var matchPoints = matchPoints(gameId);
+        boolean placed = standingsRules.format() == StandingsFormat.ERA_PLACEMENT;
+        var matchPoints = placed ? eraStandingRepository.latestMatchPoints(gameId) : Map.<UUID, MatchPoints>of();
         return playerScoreRepository.findAllByGameId(gameId).stream()
                 .sorted(Comparator.comparing(PlayerScore::playerId))
                 .map(score -> new GameEnded.PlayerScoreResult(
                         score.playerId(),
                         score.faction().name(),
                         score.totalScore(),
-                        matchPoints == null ? null : matchPoints.getOrDefault(score.playerId(), MatchPoints.ZERO)))
+                        placed ? matchPoints.getOrDefault(score.playerId(), MatchPoints.ZERO) : null))
                 .toList();
-    }
-
-    /** Match points after the latest placed era; null when the game ranks by total score. */
-    private Map<UUID, MatchPoints> matchPoints(UUID gameId) {
-        if (standingsRules.format() != StandingsFormat.ERA_PLACEMENT) {
-            return null;
-        }
-        return eraStandingRepository.latestMatchPoints(gameId);
     }
 }
