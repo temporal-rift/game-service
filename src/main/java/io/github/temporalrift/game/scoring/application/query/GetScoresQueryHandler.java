@@ -5,11 +5,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
+import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibilityRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.CurrentScoreRow;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 @Service
 @Transactional(readOnly = true)
@@ -18,11 +21,17 @@ class GetScoresQueryHandler implements GetScoresUseCase {
     private final ScoringReadRepository scoringReadRepository;
     private final ScoringPlayerRepository scoringPlayerRepository;
     private final ScoringGameVisibilityRepository visibilityRepository;
+    private final EraStandingRepository eraStandingRepository;
+    private final GameStandingsRulesRepository standingsRules;
 
     GetScoresQueryHandler(
             ScoringReadRepository scoringReadRepository,
             ScoringPlayerRepository scoringPlayerRepository,
-            ScoringGameVisibilityRepository visibilityRepository) {
+            ScoringGameVisibilityRepository visibilityRepository,
+            EraStandingRepository eraStandingRepository,
+            GameStandingsRulesRepository standingsRules) {
+        this.eraStandingRepository = eraStandingRepository;
+        this.standingsRules = standingsRules;
         this.scoringReadRepository = scoringReadRepository;
         this.scoringPlayerRepository = scoringPlayerRepository;
         this.visibilityRepository = visibilityRepository;
@@ -39,9 +48,17 @@ class GetScoresQueryHandler implements GetScoresUseCase {
         var factionsRevealed = visibilityRepository.areFactionsRevealed(query.gameId());
         var eraNumber = rows.stream().mapToInt(CurrentScoreRow::eraNumber).max().orElse(0);
 
+        // Match points are public to every participant under era placement and absent otherwise.
+        var matchPoints = standingsRules.find(query.gameId()).placesEras()
+                ? eraStandingRepository.latestMatchPoints(query.gameId())
+                : null;
         var scores = rows.stream()
                 .map(row -> new PlayerScoreRow(
-                        row.playerId(), row.playerName(), row.score(), visibleFaction(row.faction(), factionsRevealed)))
+                        row.playerId(),
+                        row.playerName(),
+                        row.score(),
+                        visibleFaction(row.faction(), factionsRevealed),
+                        matchPoints == null ? null : matchPoints.getOrDefault(row.playerId(), MatchPoints.ZERO)))
                 .toList();
 
         return new Result(query.gameId(), eraNumber, scores);

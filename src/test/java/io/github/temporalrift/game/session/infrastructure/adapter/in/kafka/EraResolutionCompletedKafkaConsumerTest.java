@@ -21,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -262,9 +264,12 @@ class EraResolutionCompletedKafkaConsumerTest {
         then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
     }
 
-    @Test
-    @DisplayName("threshold crossed while the era awaits scoring — collapse defers to the scoring decision")
-    void handle_thresholdCrossedWhileAwaitingScoring_defersWithoutPublishingOrEnding() {
+    @ParameterizedTest
+    @EnumSource(
+            value = EraSagaStatus.class,
+            names = {"WAITING_SCORES", "WAITING_STANDINGS"})
+    @DisplayName("threshold crossed while the era awaits its scores or standings — collapse defers to the era decision")
+    void handle_thresholdCrossedWhileAwaitingTheEraDecision_defersWithoutPublishingOrEnding(EraSagaStatus waiting) {
         var firstCascadedEvent = UUID.randomUUID();
         var thresholdCrossingEvent = UUID.randomUUID();
         var resolution = resolution(2, cascaded(thresholdCrossingEvent, 1), cascaded(firstCascadedEvent, 0));
@@ -273,8 +278,7 @@ class EraResolutionCompletedKafkaConsumerTest {
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
         given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID))
-                .willReturn(Optional.of(new EraSagaState(
-                        GAME_ID, 2, EraSagaStatus.WAITING_SCORES, List.of(PLAYER_1, PLAYER_2, PLAYER_3))));
+                .willReturn(Optional.of(new EraSagaState(GAME_ID, 2, waiting, List.of(PLAYER_1, PLAYER_2, PLAYER_3))));
 
         consumer.handle(messageFor(resolution));
 

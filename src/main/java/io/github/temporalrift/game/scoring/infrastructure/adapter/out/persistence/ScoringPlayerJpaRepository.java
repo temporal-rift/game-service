@@ -16,14 +16,15 @@ interface ScoringPlayerJpaRepository extends JpaRepository<ScoringPlayerJpaEntit
 
     @Modifying
     @Query(value = """
-                    INSERT INTO scoring_player (id, game_id, player_id, player_name)
-                    VALUES (:id, :gameId, :playerId, :playerName)
+                    INSERT INTO scoring_player (id, game_id, player_id, player_name, seat_number)
+                    VALUES (:id, :gameId, :playerId, :playerName, :seatNumber)
                     ON CONFLICT (game_id, player_id)
-                    DO UPDATE SET player_name = EXCLUDED.player_name
+                    DO UPDATE SET player_name = EXCLUDED.player_name, seat_number = EXCLUDED.seat_number
                     """, nativeQuery = true)
     void upsert(
             @Param("id") UUID id,
             @Param("gameId") UUID gameId,
             @Param("playerId") UUID playerId,
-            @Param("playerName") String playerName);
+            @Param("playerName") String playerName,
+            @Param("seatNumber") int seatNumber);
 }

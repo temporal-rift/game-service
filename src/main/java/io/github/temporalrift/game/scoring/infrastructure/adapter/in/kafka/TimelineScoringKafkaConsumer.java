@@ -7,6 +7,7 @@ import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelCon
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.CHAIN_LINK_INVALIDATED_EVENT_TYPE;
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.CORRUPT_INVERSION_CONFIRMED_EVENT_TYPE;
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ERA_RESOLUTION_COMPLETED_EVENT_TYPE;
+import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.MIMIC_COPY_RESOLVED_EVENT_TYPE;
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OUTCOME_APPLIED_EVENT_TYPE;
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PARADOX_CASCADED_EVENT_TYPE;
 
@@ -29,6 +30,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkInvalidatedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.CorruptInversionConfirmedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.MimicCopyResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.game.scoring.application.command.EraScoringCompletionChecker;
@@ -55,7 +57,8 @@ class TimelineScoringKafkaConsumer {
             ERA_RESOLUTION_COMPLETED_EVENT_TYPE,
             PARADOX_CASCADED_EVENT_TYPE,
             CORRUPT_INVERSION_CONFIRMED_EVENT_TYPE,
-            ANNIHILATION_RESOLVED_EVENT_TYPE);
+            ANNIHILATION_RESOLVED_EVENT_TYPE,
+            MIMIC_COPY_RESOLVED_EVENT_TYPE);
 
     private final ProcessedEventRepository processedEventRepository;
     private final TimelineOutcomeInboxRepository outcomeInboxRepository;
@@ -118,6 +121,7 @@ class TimelineScoringKafkaConsumer {
             case PARADOX_CASCADED_EVENT_TYPE -> handleParadoxCascaded(message);
             case CORRUPT_INVERSION_CONFIRMED_EVENT_TYPE -> handleCorruptInversionConfirmed(message);
             case ANNIHILATION_RESOLVED_EVENT_TYPE -> handleAnnihilationResolved(message);
+            case MIMIC_COPY_RESOLVED_EVENT_TYPE -> handleMimicCopyResolved(message);
             default -> throw new IllegalStateException("Unreachable event type: " + envelope.eventType());
         }
     }
@@ -159,7 +163,15 @@ class TimelineScoringKafkaConsumer {
                     event.chainId(),
                     ScoreReason.CHAIN_LINK_MISSED,
                     event.eraNumber());
+        } else {
+            // Era scoring decides from the era's erasures whether this clear voided the link.
+            contextRepository.recordClearedLink(event);
         }
+    }
+
+    // Published at its round's close, so it precedes the same game's EraResolutionCompleted on this partition.
+    private void handleMimicCopyResolved(Message<Object> message) {
+        contextRepository.recordMimicCopy(wireMapper.fromWire(read(message, MimicCopyResolvedPayload.class)));
     }
 
     private void handleParadoxCascaded(Message<Object> message) {

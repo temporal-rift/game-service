@@ -49,8 +49,9 @@ class EraScoreEvaluator {
                 case PROPHETS ->
                     decisions.addAll(prophetDecisions(player.playerId(), context, outcomes, writingShields));
                 case ERASERS -> decisions.addAll(eraserDecisions(player.playerId(), context, outcomes, writingShields));
-                case WEAVERS -> decisions.addAll(weaverDecisions(player.playerId(), context));
-                case ACTIVISTS, REVISIONISTS -> decisions.addAll(actionDecisions(player.playerId(), context));
+                case WEAVERS -> decisions.addAll(weaverDecisions(player.playerId(), context, outcomes));
+                case ACTIVISTS, REVISIONISTS ->
+                    decisions.addAll(actionDecisions(player.playerId(), player.faction(), context));
             }
         }
 
@@ -108,21 +109,37 @@ class EraScoreEvaluator {
     private List<PlayerScoreDecision> prophetDecisions(
             UUID playerId, EraScoringContext context, List<OutcomeApplied> outcomes, boolean writingShields) {
         var decisions = new ArrayList<PlayerScoreDecision>();
+        boolean writingVoided = false;
         for (var outcome : outcomes) {
-            findEventFact(context, outcome.eventId())
-                    .filter(fact -> fact.writtenOutcomeId() != null)
-                    // A shielded erasure expires the writing and any Fulfillment on it, as a Stall does.
-                    .filter(fact -> !(writingShields && context.isWritingShielded(fact.eventId())))
-                    .ifPresent(fact -> {
-                        boolean resolvedAsWritten = fact.writtenOutcomeId().equals(outcome.winningOutcomeId());
-                        boolean declaredFulfillment = context.fulfillmentDeclarations().stream()
-                                .anyMatch(declaration -> declaration.playerId().equals(playerId)
-                                        && declaration.targetEventId().equals(outcome.eventId()));
-                        var reason = prophetReason(resolvedAsWritten, declaredFulfillment);
-                        decisions.add(new PlayerScoreDecision(playerId, reason, context.eraNumber()));
-                    });
+            var written = findEventFact(context, outcome.eventId()).filter(fact -> fact.writtenOutcomeId() != null);
+            // A shielded erasure expires the writing and any Fulfillment on it, as a Stall does.
+            if (writingShields
+                    && written.filter(fact -> context.isWritingShielded(fact.eventId()))
+                            .isPresent()) {
+                writingVoided = true;
+                continue;
+            }
+            written.ifPresent(fact -> {
+                boolean resolvedAsWritten = fact.writtenOutcomeId().equals(outcome.winningOutcomeId());
+                boolean declaredFulfillment = context.fulfillmentDeclarations().stream()
+                        .anyMatch(declaration -> declaration.playerId().equals(playerId)
+                                && declaration.targetEventId().equals(outcome.eventId()));
+                var reason = prophetReason(resolvedAsWritten, declaredFulfillment);
+                decisions.add(new PlayerScoreDecision(playerId, reason, context.eraNumber()));
+            });
+        }
+        // Paid once, with or without Fulfillment, and only for an event that resolved.
+        if (writingVoided) {
+            voidPayment(playerId, ScoreReason.WRITTEN_OUTCOME_VOIDED, context).ifPresent(decisions::add);
         }
         return decisions;
+    }
+
+    /** A void payment, or none while its configured delta is 0 so the served default leaves no trace. */
+    private Optional<PlayerScoreDecision> voidPayment(UUID playerId, ScoreReason reason, EraScoringContext context) {
+        return scoreRules.pointsDelta(reason) == 0
+                ? Optional.empty()
+                : Optional.of(new PlayerScoreDecision(playerId, reason, context.eraNumber()));
     }
 
     private static ScoreReason prophetReason(boolean resolvedAsWritten, boolean declaredFulfillment) {
@@ -165,21 +182,63 @@ class EraScoreEvaluator {
                 .anyMatch(outcome -> outcome.creditsErasureOf(fact.outcomeId()));
     }
 
-    private List<PlayerScoreDecision> weaverDecisions(UUID playerId, EraScoringContext context) {
-        return context.chainFacts().stream()
+    private List<PlayerScoreDecision> weaverDecisions(
+            UUID playerId, EraScoringContext context, List<OutcomeApplied> outcomes) {
+        var decisions = new ArrayList<PlayerScoreDecision>();
+        context.chainFacts().stream()
                 .filter(fact -> fact.playerId().equals(playerId))
                 .map(fact -> new PlayerScoreDecision(playerId, fact.reason(), fact.eraNumber()))
-                .toList();
+                .forEach(decisions::add);
+        if (linkVoided(playerId, context, outcomes)) {
+            voidPayment(playerId, ScoreReason.CHAIN_LINK_VOIDED, context).ifPresent(decisions::add);
+        }
+        return decisions;
+    }
+
+    /**
+     * Whether the Weaver's pending link cleared this era because its outcome was erased, while its event still resolved
+     * and the chain did not break. A stalled or cascaded event, and a break, void nothing.
+     */
+    private static boolean linkVoided(UUID playerId, EraScoringContext context, List<OutcomeApplied> outcomes) {
+        boolean broke = context.chainFacts().stream()
+                .anyMatch(fact -> fact.playerId().equals(playerId)
+                        && fact.reason() == ScoreReason.CHAIN_BROKEN
+                        && fact.eraNumber() == context.eraNumber());
+        return !broke
+                && context.clearedLinks().stream()
+                        .filter(link -> link.playerId().equals(playerId))
+                        .filter(link -> outcomes.stream()
+                                .anyMatch(outcome -> outcome.eventId().equals(link.eventId())))
+                        .anyMatch(link -> context.annihilationFacts().stream().anyMatch(link::erasedBy));
     }
 
     // Decisions come only from recorded action facts, so a player with no fact in the era scores nothing.
-    private List<PlayerScoreDecision> actionDecisions(UUID playerId, EraScoringContext context) {
+    private List<PlayerScoreDecision> actionDecisions(UUID playerId, Faction faction, EraScoringContext context) {
         boolean erasureVoidsBets = scoreRules.erasedOutcomeVoidsBets();
-        return context.actionFacts().stream()
+        boolean mimicNeedsCopy = scoreRules.mimicRequiresCopiedTransfer();
+        var playerFacts = context.actionFacts().stream()
                 .filter(fact -> fact.playerId().equals(playerId))
-                .filter(fact -> !(erasureVoidsBets && isVoidedMiss(fact, context)))
-                .map(fact -> new PlayerScoreDecision(playerId, fact.reason(), context.eraNumber()))
                 .toList();
+        var decisions = new ArrayList<PlayerScoreDecision>();
+        playerFacts.stream()
+                .filter(fact -> !(erasureVoidsBets && isVoidedMiss(fact, context)))
+                .filter(fact -> !(mimicNeedsCopy && isUncopiedMimic(fact, context)))
+                .map(fact -> new PlayerScoreDecision(playerId, fact.reason(), context.eraNumber()))
+                .forEach(decisions::add);
+        // The bet still resolves void as before: the payment adds points and nothing else.
+        if (erasureVoidsBets && playerFacts.stream().anyMatch(fact -> isVoidedMiss(fact, context))) {
+            var payment = faction == Faction.ACTIVISTS
+                    ? ScoreReason.DECLARED_OUTCOME_VOIDED
+                    : ScoreReason.SECRET_OUTCOME_VOIDED;
+            voidPayment(playerId, payment, context).ifPresent(decisions::add);
+        }
+        return decisions;
+    }
+
+    /** A Mimic credit with no copy of another player's transfer to its outcome that took effect. */
+    private static boolean isUncopiedMimic(ActionScoringFact fact, EraScoringContext context) {
+        return fact.reason() == ScoreReason.MIMIC_CONTRIBUTED_TO_WIN
+                && !context.mimicCopyTookEffect(fact.playerId(), fact.targetEventId(), fact.targetOutcomeId());
     }
 
     /**

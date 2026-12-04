@@ -32,6 +32,17 @@ public enum ScoreReason {
     @Deprecated
     EXPOSE_CHANGED_PLAYER_BEHAVIOR(Faction.ACTIVISTS),
     EXPOSE_SIGNATURE_REVEALED(Faction.ACTIVISTS),
+    /**
+     * A recorded Activist declaration, in either mode, void because its outcome was erased that era. A payment, never
+     * a success: no objective step, no streak, no Momentum.
+     */
+    DECLARED_OUTCOME_VOIDED(Faction.ACTIVISTS),
+    /** A locked Rewrite void because its outcome was erased that era; never a winning era. */
+    SECRET_OUTCOME_VOIDED(Faction.REVISIONISTS),
+    /** A writing expired by a shielded erasure that era; never a written resolution. */
+    WRITTEN_OUTCOME_VOIDED(Faction.PROPHETS),
+    /** A pending link whose outcome was erased that era, unconfirmed and unbroken; never chain growth. */
+    CHAIN_LINK_VOIDED(Faction.WEAVERS),
     PARADOX_CASCADE_PENALTY(null),
     /** A player's Stabilize on an event that did not cascade; charged once per player and event. */
     PARADOX_STABILIZED(null),

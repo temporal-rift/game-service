@@ -11,6 +11,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkInvalidatedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.CorruptInversionConfirmedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.MimicCopyResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
@@ -20,6 +21,7 @@ import io.github.temporalrift.game.scoring.domain.event.ChainLinkAdded;
 import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.CorruptInversionConfirmed;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
+import io.github.temporalrift.game.scoring.domain.event.MimicCopyResolved;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.event.ParadoxCascaded;
 
@@ -41,7 +43,21 @@ interface TimelineScoringWireMapper {
 
     CorruptInversionConfirmed fromWire(CorruptInversionConfirmedPayload payload);
 
-    AnnihilationResolved fromWire(AnnihilationResolvedPayload payload);
+    MimicCopyResolved fromWire(MimicCopyResolvedPayload payload);
+
+    /** An absent {@code blockedByChainProtection} means the Annihilate was not blocked. */
+    default AnnihilationResolved fromWire(AnnihilationResolvedPayload payload) {
+        return new AnnihilationResolved(
+                payload.gameId(),
+                payload.eraNumber(),
+                payload.roundNumber(),
+                payload.annihilatingPlayerId(),
+                payload.targetEventId(),
+                payload.targetOutcomeId(),
+                payload.erased(),
+                payload.wasLeading(),
+                Boolean.TRUE.equals(payload.blockedByChainProtection()));
+    }
 
     /**
      * {@code detonatedByPlayerIds} is optional in the contract, defaulting to an empty list. Normalizing it here

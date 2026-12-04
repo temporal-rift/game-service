@@ -169,7 +169,8 @@ class EraResolutionCompletedKafkaConsumer {
         // an era only on ResolutionStarted, which is relayed only after this same WAITING_SCORES
         // save commits (same transaction, Modulith outbox), so the barrier causally follows it.
         var lobby = abandonmentProcessor.abandonDuePlayers(game);
-        var awaitingScoring = saga.filter(candidate -> candidate.status() == EraSagaStatus.WAITING_SCORES)
+        // Waiting for the era's standings counts too: the era-end decision is still to come.
+        var awaitingScoring = saga.filter(candidate -> candidate.status().awaitsEraEndDecision())
                 .isPresent();
         if (awaitingScoring) {
             log.info(

@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.scoring.infrastructure.adapter.in.kafka;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,7 +40,9 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
 import io.github.temporalrift.game.scoring.application.command.EraScoringCompletionChecker;
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
+import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
+import io.github.temporalrift.game.scoring.domain.event.MimicCopyResolved;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
@@ -369,14 +373,59 @@ class TimelineScoringKafkaConsumerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"NO_WINNER", "CHAIN_CONFLICT_CLEARED", "ANNIHILATE_ABSORBED", "GAME_ENDED"})
-    @DisplayName("ChainLinkInvalidated — a clear that is not a miss scores nothing")
-    void handle_chainLinkInvalidated_otherCauses_recordNothing(String cause) {
-        var message = message("ChainLinkInvalidated", json(invalidated(UUID.randomUUID(), UUID.randomUUID(), cause)));
+    @DisplayName("ChainLinkInvalidated — a clear that is not a miss records only the cleared link")
+    void handle_chainLinkInvalidated_otherCauses_recordClearedLinkOnly(String cause) {
+        var playerId = UUID.randomUUID();
+        var chainId = UUID.randomUUID();
+        var message = message("ChainLinkInvalidated", json(invalidated(chainId, playerId, cause)));
         givenClaim(message, true);
 
         consumer.handle(message);
 
-        then(contextRepository).shouldHaveNoInteractions();
+        var recorded = ArgumentCaptor.forClass(ChainLinkInvalidated.class);
+        then(contextRepository).should().recordClearedLink(recorded.capture());
+        then(contextRepository).shouldHaveNoMoreInteractions();
+        assertThat(recorded.getValue().chainId()).isEqualTo(chainId);
+        assertThat(recorded.getValue().playerId()).isEqualTo(playerId);
+        assertThat(recorded.getValue().isMiss()).isFalse();
+    }
+
+    @Test
+    @DisplayName("MimicCopyResolved — records the copy fact as given")
+    void handle_mimicCopyResolved_recordsTheCopy() {
+        var playerId = UUID.randomUUID();
+        var targetEventId = UUID.randomUUID();
+        var targetOutcomeId = UUID.randomUUID();
+        var payload = new GeneratedChannelContract.MimicCopyResolvedPayload(
+                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false);
+        var message = message("MimicCopyResolved", json(payload));
+        givenClaim(message, true);
+
+        consumer.handle(message);
+
+        then(contextRepository)
+                .should()
+                .recordMimicCopy(new MimicCopyResolved(
+                        GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false));
+    }
+
+    @Test
+    @DisplayName("AnnihilationResolved — an Annihilate blocked by chain protection is recorded as not erased")
+    void handle_annihilationResolved_blockedByChainProtection_recordsNotErased() {
+        var playerId = UUID.randomUUID();
+        var targetEventId = UUID.randomUUID();
+        var targetOutcomeId = UUID.randomUUID();
+        var payload = new GeneratedChannelContract.AnnihilationResolvedPayload(
+                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false, true);
+        var message = message("AnnihilationResolved", json(payload));
+        givenClaim(message, true);
+
+        consumer.handle(message);
+
+        var recorded = ArgumentCaptor.forClass(AnnihilationResolved.class);
+        then(contextRepository).should().recordAnnihilation(recorded.capture());
+        assertThat(recorded.getValue().erased()).isFalse();
+        assertThat(recorded.getValue().blockedByChainProtection()).isTrue();
     }
 
     private static Map<String, Object> invalidated(UUID chainId, UUID playerId, String cause) {
@@ -491,7 +540,7 @@ class TimelineScoringKafkaConsumerTest {
         var targetEventId = UUID.randomUUID();
         var targetOutcomeId = UUID.randomUUID();
         var payload = new GeneratedChannelContract.AnnihilationResolvedPayload(
-                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false);
+                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false, null);
         var message = message("AnnihilationResolved", json(payload));
         givenClaim(message, true);
 
@@ -507,7 +556,7 @@ class TimelineScoringKafkaConsumerTest {
     @DisplayName("duplicate AnnihilationResolved eventId — claimed as duplicate, nothing recorded")
     void handle_duplicateAnnihilationResolved_ignored() {
         var payload = new GeneratedChannelContract.AnnihilationResolvedPayload(
-                GAME_ID, ERA_NUMBER, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true);
+                GAME_ID, ERA_NUMBER, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true, null);
         var message = message("AnnihilationResolved", json(payload));
         givenClaim(message, false);
 

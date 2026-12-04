@@ -1,5 +1,8 @@
 package io.github.temporalrift.game.scoring;
 
+import java.util.List;
+import java.util.Map;
+
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.ParadoxRulesPort;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
@@ -31,10 +34,44 @@ public final class ScoreRulesTestValues {
             boolean writtenOutcomeShieldsAnnihilation,
             boolean annihilationRequiresConsequence,
             boolean erasedOutcomeVoidsBets) {
+        return rules(
+                writtenOutcomeShieldsAnnihilation,
+                annihilationRequiresConsequence,
+                erasedOutcomeVoidsBets,
+                Map.of(),
+                List.of(),
+                false);
+    }
+
+    /** The default rules with void payments, credit groups and the Mimic copied-transfer switch as given. */
+    public static ScoreRulesPort rules(
+            Map<ScoreReason, Integer> deltaOverrides,
+            List<List<ScoreReason>> creditGroups,
+            boolean mimicRequiresCopiedTransfer) {
+        return rules(true, true, true, deltaOverrides, creditGroups, mimicRequiresCopiedTransfer);
+    }
+
+    private static ScoreRulesPort rules(
+            boolean writtenOutcomeShieldsAnnihilation,
+            boolean annihilationRequiresConsequence,
+            boolean erasedOutcomeVoidsBets,
+            Map<ScoreReason, Integer> deltaOverrides,
+            List<List<ScoreReason>> creditGroups,
+            boolean mimicRequiresCopiedTransfer) {
         return new ScoreRulesPort() {
             @Override
             public int pointsDelta(ScoreReason reason) {
-                return ScoreRulesTestValues.pointsDelta(reason);
+                return deltaOverrides.getOrDefault(reason, ScoreRulesTestValues.pointsDelta(reason));
+            }
+
+            @Override
+            public List<List<ScoreReason>> creditGroups() {
+                return creditGroups;
+            }
+
+            @Override
+            public boolean mimicRequiresCopiedTransfer() {
+                return mimicRequiresCopiedTransfer;
             }
 
             @Override
@@ -87,6 +124,7 @@ public final class ScoreRulesTestValues {
             case MIMIC_NEVER_TRACED -> 6;
             case CHAIN_COMPLETED -> 10;
             case CHAIN_BROKEN -> -3;
+            case DECLARED_OUTCOME_VOIDED, SECRET_OUTCOME_VOIDED, WRITTEN_OUTCOME_VOIDED, CHAIN_LINK_VOIDED -> 0;
         };
     }
 }

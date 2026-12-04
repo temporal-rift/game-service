@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -14,7 +15,11 @@ import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import io.github.temporalrift.game.scoring.domain.context.PlayerFaction;
+import io.github.temporalrift.game.scoring.domain.playerscore.ExclusiveCredit;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
+import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
@@ -36,6 +41,7 @@ public class UpdateScoresCommandHandler {
     private final GameRulesPort gameRules;
     private final ScoreRulesPort scoreRulesPort;
     private final ScoringEventPublisher scoringEventPublisher;
+    private final EraScoreRepository eraScoreRepository;
     private final SagaHandoffPublisher sagaHandoffPublisher;
     private final Clock clock;
 
@@ -47,8 +53,10 @@ public class UpdateScoresCommandHandler {
             GameRulesPort gameRules,
             ScoreRulesPort scoreRulesPort,
             ScoringEventPublisher scoringEventPublisher,
+            EraScoreRepository eraScoreRepository,
             ApplicationEventPublisher applicationEventPublisher,
             Clock clock) {
+        this.eraScoreRepository = Objects.requireNonNull(eraScoreRepository);
         this.playerScoreRepository = Objects.requireNonNull(playerScoreRepository);
         this.contextRepository = Objects.requireNonNull(contextRepository);
         this.eraScoreEvaluator = Objects.requireNonNull(eraScoreEvaluator);
@@ -83,13 +91,36 @@ public class UpdateScoresCommandHandler {
                     context, revisionistExposureRepository.exposedPlayerIds(command.gameId())));
         }
 
-        for (var decision : decisions) {
-            var score = scoresByPlayer.get(decision.playerId());
-            if (score != null) {
-                score.apply(
-                        decision.eraNumber(),
-                        decision.reason(),
-                        scoreRulesPort.pointsDelta(decision.reason()) * decision.multiplier());
+        Map<UUID, List<PlayerScoreDecision>> decisionsByPlayer = decisions.stream()
+                .collect(Collectors.groupingBy(PlayerScoreDecision::playerId, LinkedHashMap::new, Collectors.toList()));
+
+        Map<UUID, List<PlayerScoreDecision>> creditedByPlayer = new HashMap<>();
+        Map<UUID, List<SuppressedDecision>> suppressedByPlayer = new HashMap<>();
+        for (var entry : decisionsByPlayer.entrySet()) {
+            var score = scoresByPlayer.get(entry.getKey());
+            if (score == null) {
+                continue;
+            }
+            var playerDecisions = entry.getValue();
+            var suppressions = ExclusiveCredit.suppressions(
+                    playerDecisions.stream().map(PlayerScoreDecision::reason).toList(), scoreRulesPort.creditGroups());
+            for (int index = 0; index < playerDecisions.size(); index++) {
+                var decision = playerDecisions.get(index);
+                var suppressedBy = suppressions.get(index);
+                if (suppressedBy == null) {
+                    score.apply(
+                            decision.eraNumber(),
+                            decision.reason(),
+                            scoreRulesPort.pointsDelta(decision.reason()) * decision.multiplier());
+                    creditedByPlayer
+                            .computeIfAbsent(entry.getKey(), id -> new ArrayList<>())
+                            .add(decision);
+                } else {
+                    score.suppress(decision.eraNumber(), decision.reason(), suppressedBy);
+                    suppressedByPlayer
+                            .computeIfAbsent(entry.getKey(), id -> new ArrayList<>())
+                            .add(new SuppressedDecision(decision.reason(), suppressedBy));
+                }
             }
         }
 
@@ -97,13 +128,25 @@ public class UpdateScoresCommandHandler {
         Map<UUID, PlayerScore> savedByPlayer =
                 savedScores.stream().collect(Collectors.toMap(PlayerScore::playerId, Function.identity()));
 
-        Map<UUID, List<PlayerScoreDecision>> decisionsByPlayer =
-                decisions.stream().collect(Collectors.groupingBy(PlayerScoreDecision::playerId));
+        eraScoreRepository.recordAll(
+                command.gameId(),
+                command.eraNumber(),
+                context.players().stream()
+                        .collect(Collectors.toMap(
+                                PlayerFaction::playerId,
+                                player -> totalOf(savedByPlayer, player.playerId())
+                                        - initialTotals.getOrDefault(player.playerId(), 0))));
 
         var updates = context.players().stream()
-                .map(player -> buildUpdate(
-                        player.playerId(), player.faction(), savedByPlayer, initialTotals, decisionsByPlayer))
-                .sorted(Comparator.comparing(ScoresUpdated.ScoreUpdate::playerId))
+                .sorted(Comparator.comparing(PlayerFaction::playerId))
+                .flatMap(player -> buildUpdates(
+                        player.playerId(),
+                        player.faction(),
+                        savedByPlayer,
+                        initialTotals,
+                        creditedByPlayer.getOrDefault(player.playerId(), List.of()),
+                        suppressedByPlayer.getOrDefault(player.playerId(), List.of()))
+                        .stream())
                 .toList();
 
         var scoresUpdated = new ScoresUpdated(command.gameId(), command.eraNumber(), updates);
@@ -119,25 +162,40 @@ public class UpdateScoresCommandHandler {
                         clock));
     }
 
-    private ScoresUpdated.ScoreUpdate buildUpdate(
+    private static int totalOf(Map<UUID, PlayerScore> savedByPlayer, UUID playerId) {
+        var score = savedByPlayer.get(playerId);
+        return score != null ? score.totalScore() : 0;
+    }
+
+    /** The player's credited entry, then one zero-point entry per suppressed occurrence in scoring order. */
+    private static List<ScoresUpdated.ScoreUpdate> buildUpdates(
             UUID playerId,
             Faction faction,
             Map<UUID, PlayerScore> savedByPlayer,
             Map<UUID, Integer> initialTotals,
-            Map<UUID, List<PlayerScoreDecision>> decisionsByPlayer) {
-        var score = savedByPlayer.get(playerId);
-        int newTotal = score != null ? score.totalScore() : 0;
-
-        var playerDecisions = decisionsByPlayer.getOrDefault(playerId, List.of());
-        if (playerDecisions.isEmpty()) {
-            return new ScoresUpdated.ScoreUpdate(playerId, faction, 0, "NO_SCORE_CHANGE", newTotal);
+            List<PlayerScoreDecision> credited,
+            List<SuppressedDecision> suppressed) {
+        int newTotal = totalOf(savedByPlayer, playerId);
+        var updates = new ArrayList<ScoresUpdated.ScoreUpdate>();
+        if (credited.isEmpty()) {
+            updates.add(new ScoresUpdated.ScoreUpdate(playerId, faction, 0, "NO_SCORE_CHANGE", newTotal));
+        } else {
+            int pointsDelta = newTotal - initialTotals.getOrDefault(playerId, 0);
+            String reason =
+                    credited.stream().map(d -> d.reason().name()).sorted().collect(Collectors.joining(","));
+            updates.add(new ScoresUpdated.ScoreUpdate(playerId, faction, pointsDelta, reason, newTotal));
         }
-
-        int initialTotal = initialTotals.getOrDefault(playerId, 0);
-        int pointsDelta = newTotal - initialTotal;
-        String reason =
-                playerDecisions.stream().map(d -> d.reason().name()).sorted().collect(Collectors.joining(","));
-
-        return new ScoresUpdated.ScoreUpdate(playerId, faction, pointsDelta, reason, newTotal);
+        for (var entry : suppressed) {
+            updates.add(new ScoresUpdated.ScoreUpdate(
+                    playerId,
+                    faction,
+                    0,
+                    entry.reason().name(),
+                    entry.suppressedBy().name(),
+                    newTotal));
+        }
+        return updates;
     }
+
+    private record SuppressedDecision(ScoreReason reason, ScoreReason suppressedBy) {}
 }

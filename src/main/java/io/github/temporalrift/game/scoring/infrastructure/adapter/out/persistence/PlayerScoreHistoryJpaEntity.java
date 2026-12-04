@@ -39,6 +39,9 @@ class PlayerScoreHistoryJpaEntity {
     @Column(name = "new_total", nullable = false)
     private int newTotal;
 
+    @Column(name = "suppressed_by")
+    private String suppressedBy;
+
     protected PlayerScoreHistoryJpaEntity() {}
 
     static PlayerScoreHistoryJpaEntity fromDomain(UUID playerScoreId, UUID gameId, UUID playerId, ScoreEntry entry) {
@@ -51,11 +54,26 @@ class PlayerScoreHistoryJpaEntity {
         jpaEntity.setReason(entry.reason().name());
         jpaEntity.setPointsDelta(entry.pointsDelta());
         jpaEntity.setNewTotal(entry.newTotal());
+        jpaEntity.setSuppressedBy(
+                entry.suppressedBy() == null ? null : entry.suppressedBy().name());
         return jpaEntity;
     }
 
     ScoreEntry toDomain() {
-        return new ScoreEntry(eraNumber, ScoreReason.valueOf(reason), pointsDelta, newTotal);
+        return new ScoreEntry(
+                eraNumber,
+                ScoreReason.valueOf(reason),
+                pointsDelta,
+                newTotal,
+                suppressedBy == null ? null : ScoreReason.valueOf(suppressedBy));
+    }
+
+    String getSuppressedBy() {
+        return suppressedBy;
+    }
+
+    void setSuppressedBy(String suppressedBy) {
+        this.suppressedBy = suppressedBy;
     }
 
     UUID getId() {

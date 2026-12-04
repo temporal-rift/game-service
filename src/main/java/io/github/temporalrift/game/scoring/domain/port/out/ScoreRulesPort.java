@@ -1,5 +1,7 @@
 package io.github.temporalrift.game.scoring.domain.port.out;
 
+import java.util.List;
+
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 
 public interface ScoreRulesPort {
@@ -29,4 +31,16 @@ public interface ScoreRulesPort {
      * void: no win and no miss, as a stalled bet.
      */
     boolean erasedOutcomeVoidsBets();
+
+    /**
+     * Groups of reasons of which a seat is credited only one per era, each in priority order: the first listed reason
+     * that occurs is credited, every other occurrence is suppressed. Empty when no group is configured.
+     */
+    List<List<ScoreReason>> creditGroups();
+
+    /**
+     * Whether {@code MIMIC_CONTRIBUTED_TO_WIN} needs the Mimic to have copied another player's transfer to its
+     * outcome, with the copy taking effect.
+     */
+    boolean mimicRequiresCopiedTransfer();
 }

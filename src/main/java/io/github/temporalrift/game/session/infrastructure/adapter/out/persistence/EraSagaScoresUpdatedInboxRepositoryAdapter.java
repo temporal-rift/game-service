@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.out.persistence;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -35,5 +36,12 @@ class EraSagaScoresUpdatedInboxRepositoryAdapter implements EraSagaScoresUpdated
         return jpaRepository.findRecordedButNotAdvanced().stream()
                 .map(EraSagaScoresUpdatedInboxJpaEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Optional<ScoresUpdated> find(UUID gameId, int eraNumber) {
+        return jpaRepository
+                .findByGameIdAndEraNumber(gameId, eraNumber)
+                .map(EraSagaScoresUpdatedInboxJpaEntity::toDomain);
     }
 }

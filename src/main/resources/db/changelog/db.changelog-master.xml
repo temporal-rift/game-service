@@ -31,6 +31,7 @@
     <include file="db/changelog/session/014-create-era-saga-scores-updated-inbox.xml"/>
     <include file="db/changelog/session/017-create-session-foresight-reveal.xml"/>
     <include file="db/changelog/session/019-create-game-cascaded-event.xml"/>
+    <include file="db/changelog/session/020-add-game-standings-format.xml"/>
 
     <!-- Action module -->
     <include file="db/changelog/action/001-create-action-round.xml"/>
@@ -69,6 +70,13 @@
     <include file="db/changelog/scoring/019-add-scoring-context-write-and-annihilation-rounds.xml"/>
     <include file="db/changelog/scoring/020-create-scoring-context-stabilize.xml"/>
     <include file="db/changelog/scoring/021-add-scoring-context-action-fact-target.xml"/>
+    <include file="db/changelog/scoring/022-create-scoring-context-mimic-copy.xml"/>
+    <include file="db/changelog/scoring/023-create-scoring-context-cleared-link.xml"/>
+    <include file="db/changelog/scoring/024-add-player-score-history-suppressed-by.xml"/>
+    <include file="db/changelog/scoring/025-add-scoring-player-seat-number.xml"/>
+    <include file="db/changelog/scoring/026-create-scoring-era-score.xml"/>
+    <include file="db/changelog/scoring/027-create-scoring-era-standing.xml"/>
+    <include file="db/changelog/scoring/028-create-scoring-game-standings-rules.xml"/>
 
 </databaseChangeLog>
 

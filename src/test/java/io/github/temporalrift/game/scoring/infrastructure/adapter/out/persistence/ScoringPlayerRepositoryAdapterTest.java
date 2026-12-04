@@ -3,6 +3,7 @@ package io.github.temporalrift.game.scoring.infrastructure.adapter.out.persisten
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -30,32 +31,32 @@ class ScoringPlayerRepositoryAdapterTest {
     ScoringPlayerRepositoryAdapter adapter;
 
     @Test
-    void upsertPlayerName_nullGameId_throws() {
-        assertThatNullPointerException().isThrownBy(() -> adapter.upsertPlayerName(null, PLAYER_ID, "Ada"));
+    void upsertPlayer_nullGameId_throws() {
+        assertThatNullPointerException().isThrownBy(() -> adapter.upsertPlayer(null, PLAYER_ID, "Ada", 1));
 
-        then(jpaRepository).should(never()).upsert(any(), any(), any(), any());
+        then(jpaRepository).should(never()).upsert(any(), any(), any(), any(), anyInt());
     }
 
     @Test
-    void upsertPlayerName_nullPlayerId_throws() {
-        assertThatNullPointerException().isThrownBy(() -> adapter.upsertPlayerName(GAME_ID, null, "Ada"));
+    void upsertPlayer_nullPlayerId_throws() {
+        assertThatNullPointerException().isThrownBy(() -> adapter.upsertPlayer(GAME_ID, null, "Ada", 1));
 
-        then(jpaRepository).should(never()).upsert(any(), any(), any(), any());
+        then(jpaRepository).should(never()).upsert(any(), any(), any(), any(), anyInt());
     }
 
     @Test
-    void upsertPlayerName_nullPlayerName_throws() {
-        assertThatNullPointerException().isThrownBy(() -> adapter.upsertPlayerName(GAME_ID, PLAYER_ID, null));
+    void upsertPlayer_nullPlayerName_throws() {
+        assertThatNullPointerException().isThrownBy(() -> adapter.upsertPlayer(GAME_ID, PLAYER_ID, null, 1));
 
-        then(jpaRepository).should(never()).upsert(any(), any(), any(), any());
+        then(jpaRepository).should(never()).upsert(any(), any(), any(), any(), anyInt());
     }
 
     @Test
-    void upsertPlayerName_upsertsWithGeneratedIdAndGivenFields() {
-        adapter.upsertPlayerName(GAME_ID, PLAYER_ID, "Ada");
+    void upsertPlayer_upsertsWithGeneratedIdAndGivenFields() {
+        adapter.upsertPlayer(GAME_ID, PLAYER_ID, "Ada", 2);
 
         var idCaptor = ArgumentCaptor.forClass(UUID.class);
-        then(jpaRepository).should().upsert(idCaptor.capture(), eq(GAME_ID), eq(PLAYER_ID), eq("Ada"));
+        then(jpaRepository).should().upsert(idCaptor.capture(), eq(GAME_ID), eq(PLAYER_ID), eq("Ada"), eq(2));
         assertThat(idCaptor.getValue()).isNotNull();
     }
 

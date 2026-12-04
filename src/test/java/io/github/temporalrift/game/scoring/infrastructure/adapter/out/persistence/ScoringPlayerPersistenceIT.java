@@ -20,17 +20,18 @@ class ScoringPlayerPersistenceIT {
     ScoringPlayerJpaRepository jpaRepository;
 
     @Test
-    void upsertPlayerName_withBoundaryLengthName_persistsItUnchanged() {
+    void upsertPlayer_withBoundaryLengthName_persistsItAndTheSeat() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var boundaryName = "A".repeat(32);
 
-        playerRepository.upsertPlayerName(gameId, playerId, boundaryName);
+        playerRepository.upsertPlayer(gameId, playerId, boundaryName, 3);
 
         assertThat(jpaRepository.findAllByGameId(gameId)).singleElement().satisfies(row -> {
             assertThat(row.getGameId()).isEqualTo(gameId);
             assertThat(row.getPlayerId()).isEqualTo(playerId);
             assertThat(row.getPlayerName()).isEqualTo(boundaryName);
+            assertThat(row.getSeatNumber()).isEqualTo(3);
         });
     }
 }

@@ -2,6 +2,7 @@ package io.github.temporalrift.game.scoring.application.query;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -10,26 +11,42 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.scoring.PlayerScoreQuery;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
+import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 @Service
 @Transactional(readOnly = true)
 public class PlayerScoreQueryService implements PlayerScoreQuery {
 
     private final PlayerScoreRepository playerScoreRepository;
+    private final EraStandingRepository eraStandingRepository;
+    private final GameStandingsRulesRepository standingsRules;
 
-    public PlayerScoreQueryService(PlayerScoreRepository playerScoreRepository) {
+    public PlayerScoreQueryService(
+            PlayerScoreRepository playerScoreRepository,
+            EraStandingRepository eraStandingRepository,
+            GameStandingsRulesRepository standingsRules) {
         this.playerScoreRepository = playerScoreRepository;
+        this.eraStandingRepository = eraStandingRepository;
+        this.standingsRules = standingsRules;
     }
 
+    /** Under era placement each result carries the seat's match points over every placed era. */
     @Override
     public List<GameEnded.PlayerScoreResult> getScores(UUID gameId) {
         Objects.requireNonNull(gameId, "gameId must not be null");
+        boolean placed = standingsRules.find(gameId).placesEras();
+        var matchPoints = placed ? eraStandingRepository.latestMatchPoints(gameId) : Map.<UUID, MatchPoints>of();
         return playerScoreRepository.findAllByGameId(gameId).stream()
                 .sorted(Comparator.comparing(PlayerScore::playerId))
                 .map(score -> new GameEnded.PlayerScoreResult(
-                        score.playerId(), score.faction().name(), score.totalScore()))
+                        score.playerId(),
+                        score.faction().name(),
+                        score.totalScore(),
+                        placed ? matchPoints.getOrDefault(score.playerId(), MatchPoints.ZERO) : null))
                 .toList();
     }
 }

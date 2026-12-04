@@ -71,7 +71,8 @@ class ScoringReadRepositoryAdapter implements ScoringReadRepository {
                         entity.getEraNumber(),
                         entity.getPlayerId(),
                         entity.getPointsDelta(),
-                        ScoreReason.valueOf(entity.getReason())))
+                        ScoreReason.valueOf(entity.getReason()),
+                        entity.getSuppressedBy() == null ? null : ScoreReason.valueOf(entity.getSuppressedBy())))
                 .toList();
     }
 }
