@@ -22,6 +22,7 @@ import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
 class GameRepositoryAdapterTest {
@@ -80,6 +81,7 @@ class GameRepositoryAdapterTest {
         entity.setId(id);
         entity.setLobbyId(lobbyId);
         entity.setStatus(GameStatus.IN_PROGRESS.name());
+        entity.setStandingsFormat(StandingsFormat.ERA_PLACEMENT.name());
         entity.setEraCounter(2);
         entity.setCascadedEventIds(Set.of(cascadedEventId));
         entity.setCollapsePending(true);
@@ -94,6 +96,7 @@ class GameRepositoryAdapterTest {
         assertThat(result.id()).isEqualTo(id);
         assertThat(result.lobbyId()).isEqualTo(lobbyId);
         assertThat(result.status()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(result.standingsFormat()).isEqualTo(StandingsFormat.ERA_PLACEMENT);
         assertThat(result.eraCounter()).isEqualTo(2);
         assertThat(result.cascadedEventIds()).containsExactly(cascadedEventId);
         assertThat(result.collapsePending()).isTrue();
@@ -110,6 +113,7 @@ class GameRepositoryAdapterTest {
         entity.setId(id);
         entity.setLobbyId(UUID.randomUUID());
         entity.setStatus(GameStatus.IN_PROGRESS.name());
+        entity.setStandingsFormat(StandingsFormat.TOTAL.name());
         given(jpaRepository.findByIdWithLock(id)).willReturn(Optional.of(entity));
 
         var result = adapter.findByIdWithLock(id);

@@ -6,8 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
+import io.github.temporalrift.game.session.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
-import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 /**
  * How the game ranks its seats. {@code awards} gives the match points per era place: 1 to 4 entries, the first 1 to 4

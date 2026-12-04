@@ -26,7 +26,7 @@ public interface GetScoringHistoryUseCase {
         }
     }
 
-    /** {@code standings} is in seat order, and null when the game ranks by total score. */
+    /** {@code standings} is in seat order; null when the game ranks by total score or the era is not placed yet. */
     record EraScoreHistory(int eraNumber, List<ScoreDeltaRow> deltas, List<EraStandingRow> standings) {
 
         public EraScoreHistory {

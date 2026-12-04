@@ -190,10 +190,9 @@ class PlayerReconnectSagaImpl implements PlayerReconnectSaga {
         if (contenders.size() > 1) {
             return;
         }
-        // Era scoring commits only while the era saga awaits it; ending now would publish totals that scoring is
-        // about to change, so the era-end decision ends the game once those scores are committed.
-        if (eraSaga.filter(state -> state.status() == EraSagaStatus.WAITING_SCORES)
-                .isPresent()) {
+        // Era scoring commits only while the era saga awaits it, and under era placement the era is then placed;
+        // ending now would publish totals or standings about to change, so the era-end decision ends the game.
+        if (eraSaga.filter(state -> state.status().awaitsEraEndDecision()).isPresent()) {
             log.info("Abandonment ending in game {} — deferred to the era's scoring boundary", gameId);
             return;
         }

@@ -2,14 +2,17 @@ package io.github.temporalrift.game.scoring.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,8 +21,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
+import io.github.temporalrift.game.scoring.domain.placement.GameStandingsRules;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
 import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibilityRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
@@ -27,7 +32,6 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
-import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 class GetScoresQueryHandlerTest {
@@ -50,10 +54,17 @@ class GetScoresQueryHandlerTest {
     EraStandingRepository eraStandingRepository;
 
     @Mock
-    StandingsRulesPort standingsRules;
+    GameStandingsRulesRepository standingsRules;
 
     @InjectMocks
     GetScoresQueryHandler handler;
+
+    static final GameStandingsRules PLACEMENT = new GameStandingsRules(StandingsFormat.ERA_PLACEMENT, List.of(2, 1));
+
+    @BeforeEach
+    void rankByTotalUnlessStubbed() {
+        lenient().when(standingsRules.find(any())).thenReturn(GameStandingsRules.TOTAL);
+    }
 
     @Test
     @DisplayName("factions hidden — every score row returns faction null, in repository order")
@@ -94,7 +105,7 @@ class GetScoresQueryHandlerTest {
     void handle_eraPlacement_addsMatchPoints() {
         authorize(PLAYER_1);
         given(scoringReadRepository.findCurrentScores(GAME_ID)).willReturn(rows());
-        given(standingsRules.format()).willReturn(StandingsFormat.ERA_PLACEMENT);
+        given(standingsRules.find(GAME_ID)).willReturn(PLACEMENT);
         given(eraStandingRepository.latestMatchPoints(GAME_ID))
                 .willReturn(Map.of(PLAYER_1, new MatchPoints(5, 2), PLAYER_2, MatchPoints.of(1)));
 
@@ -110,7 +121,7 @@ class GetScoresQueryHandlerTest {
     void handle_total_omitsMatchPoints() {
         authorize(PLAYER_1);
         given(scoringReadRepository.findCurrentScores(GAME_ID)).willReturn(rows());
-        given(standingsRules.format()).willReturn(StandingsFormat.TOTAL);
+        given(standingsRules.find(GAME_ID)).willReturn(GameStandingsRules.TOTAL);
 
         var result = handler.handle(new GetScoresUseCase.Query(GAME_ID, PLAYER_1));
 

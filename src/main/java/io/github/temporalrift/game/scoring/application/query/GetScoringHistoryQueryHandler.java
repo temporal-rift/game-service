@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -14,12 +15,11 @@ import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistory
 import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
 import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibilityRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.ScoreHistoryRow;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
-import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
 @Service
 @Transactional(readOnly = true)
@@ -29,14 +29,14 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
     private final ScoringPlayerRepository scoringPlayerRepository;
     private final ScoringGameVisibilityRepository visibilityRepository;
     private final EraStandingRepository eraStandingRepository;
-    private final StandingsRulesPort standingsRules;
+    private final GameStandingsRulesRepository standingsRules;
 
     GetScoringHistoryQueryHandler(
             ScoringReadRepository scoringReadRepository,
             ScoringPlayerRepository scoringPlayerRepository,
             ScoringGameVisibilityRepository visibilityRepository,
             EraStandingRepository eraStandingRepository,
-            StandingsRulesPort standingsRules) {
+            GameStandingsRulesRepository standingsRules) {
         this.eraStandingRepository = eraStandingRepository;
         this.standingsRules = standingsRules;
         this.scoringReadRepository = scoringReadRepository;
@@ -48,9 +48,8 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
     public Result handle(Query query) {
         requireParticipant(query);
         var rows = scoringReadRepository.findScoreHistory(query.gameId());
-        var placedEras = standingsRules.format() == StandingsFormat.ERA_PLACEMENT
-                ? eraStandingRepository.findAll(query.gameId())
-                : null;
+        var placedEras =
+                standingsRules.find(query.gameId()).placesEras() ? eraStandingRepository.findAll(query.gameId()) : null;
         if (rows.isEmpty() && (placedEras == null || placedEras.isEmpty())) {
             throw new ScoringGameNotFoundException(query.gameId());
         }
@@ -93,7 +92,11 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
                 .map(entry -> new EraScoreHistory(
                         entry.getKey(),
                         entry.getValue(),
-                        placedEras == null ? null : standingRows(placedEras.getOrDefault(entry.getKey(), List.of()))))
+                        // Absent under the total format and for an era not yet placed.
+                        Optional.ofNullable(placedEras)
+                                .map(placed -> placed.get(entry.getKey()))
+                                .map(GetScoringHistoryQueryHandler::standingRows)
+                                .orElse(null)))
                 .toList();
 
         return new Result(query.gameId(), history);

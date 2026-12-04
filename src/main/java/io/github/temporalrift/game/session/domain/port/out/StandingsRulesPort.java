@@ -1,10 +1,10 @@
-package io.github.temporalrift.game.shared.domain.port.out;
+package io.github.temporalrift.game.session.domain.port.out;
 
 import java.util.List;
 
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
-/** How the game ranks its seats; read by the session to decide winners and by scoring to place each era. */
+/** The served standings rules. Read once when a game starts; the game and GameStarted keep them from then on. */
 public interface StandingsRulesPort {
 
     StandingsFormat format();

@@ -49,11 +49,11 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
+import io.github.temporalrift.game.session.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
-import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.shared.domain.port.out.StubExecutionEntropy;
 
 @ExtendWith(MockitoExtension.class)
@@ -410,6 +410,8 @@ class StartGameSagaImplTest {
                 .orElseThrow();
         assertThat(gameStarted.victory())
                 .isEqualTo(new GameStarted.VictoryRules(StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null));
+        // The game keeps the format it started with, so a later configuration change never reaches it.
+        then(gameRepository).should().save(argThat(game -> game.standingsFormat() == StandingsFormat.ERA_PLACEMENT));
     }
 
     @Test

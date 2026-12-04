@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.AggregateRoot;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 public class Game extends AggregateRoot {
 
@@ -24,6 +25,8 @@ public class Game extends AggregateRoot {
     private final Map<UUID, DrawnFutureEvent> drawnEvents;
     /** Every event ID that has ever cascaded, for the life of the game — the collapse counter's distinct-event unit. */
     private final Set<UUID> cascadedEventIds;
+    /** How the game ranks seats, fixed when it starts so a later configuration change never reaches it. */
+    private final StandingsFormat standingsFormat;
 
     private int eraCounter;
     /** Whether the latest era's cascades reached the collapse threshold; recomputed every era. */
@@ -34,6 +37,11 @@ public class Game extends AggregateRoot {
     private GameStatus status;
 
     public Game(UUID id, UUID lobbyId, List<UUID> eventDeck) {
+        this(id, lobbyId, eventDeck, StandingsFormat.TOTAL);
+    }
+
+    public Game(UUID id, UUID lobbyId, List<UUID> eventDeck, StandingsFormat standingsFormat) {
+        this.standingsFormat = Objects.requireNonNull(standingsFormat, "standingsFormat must not be null");
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.lobbyId = Objects.requireNonNull(lobbyId, "lobbyId must not be null");
         this.eventDeck = new ArrayList<>(Objects.requireNonNull(eventDeck, "eventDeck must not be null"));
@@ -56,6 +64,7 @@ public class Game extends AggregateRoot {
         this.collapsePending = progress.collapsePending();
         this.resolutionAppliedEra = progress.resolutionAppliedEra();
         this.status = progress.status();
+        this.standingsFormat = progress.standingsFormat();
     }
 
     /**
@@ -234,6 +243,10 @@ public class Game extends AggregateRoot {
 
     public GameStatus status() {
         return status;
+    }
+
+    public StandingsFormat standingsFormat() {
+        return standingsFormat;
     }
 
     public List<UUID> eventDeck() {

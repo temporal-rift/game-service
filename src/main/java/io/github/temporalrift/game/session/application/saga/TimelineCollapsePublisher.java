@@ -14,7 +14,6 @@ import io.github.temporalrift.game.session.domain.ending.SpecialEndingPolicy;
 import io.github.temporalrift.game.session.domain.event.TimelineCollapsed;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.lobby.LobbyNotFoundException;
-import io.github.temporalrift.game.session.domain.port.out.EraPlacementPort;
 import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
@@ -23,6 +22,8 @@ import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPo
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /**
  * Single builder/publisher for the collapse ending so the deferred era-end decision and the late
@@ -37,7 +38,6 @@ public class TimelineCollapsePublisher {
     private final SagaHandoffPublisher sagaHandoffPublisher;
     private final SessionFactionObjectivePort factionObjectives;
     private final SessionVictoryRulesPort victoryRules;
-    private final EraPlacementPort eraPlacement;
     private final Clock clock;
 
     public TimelineCollapsePublisher(
@@ -47,9 +47,7 @@ public class TimelineCollapsePublisher {
             ApplicationEventPublisher applicationEventPublisher,
             SessionFactionObjectivePort factionObjectives,
             SessionVictoryRulesPort victoryRules,
-            EraPlacementPort eraPlacement,
             Clock clock) {
-        this.eraPlacement = eraPlacement;
         this.lobbyRepository = lobbyRepository;
         this.scoreQueryPort = scoreQueryPort;
         this.eventPublisher = eventPublisher;
@@ -59,13 +57,18 @@ public class TimelineCollapsePublisher {
         this.clock = clock;
     }
 
-    /** Both callers run after the collapsing era's scoring committed, so the queried totals are final for it. */
+    /**
+     * Both callers run after the collapsing era's scoring committed, so the queried totals are final for it. Under era
+     * placement both also run after the era was placed: the deferred decision once its standings arrived, and a late
+     * collapse only after the saga left that era's decision. So the queried match points are final too.
+     */
     public void publishCollapse(Game game, int eraNumber) {
         var players = lobbyRepository
                 .findById(game.lobbyId())
                 .orElseThrow(() -> new LobbyNotFoundException(game.lobbyId()))
                 .currentPlayers();
-        var scores = scoreQueryPort.getScores(game.id()).stream()
+        var results = scoreQueryPort.getScores(game.id());
+        var scores = results.stream()
                 .collect(Collectors.toMap(GameEnded.PlayerScoreResult::playerId, GameEnded.PlayerScoreResult::score));
         boolean scoreTiebreak = victoryRules.scoreTiebreak();
         // Objective progress only separates tied leaders, so the score-only rule never depends on that query.
@@ -86,15 +89,9 @@ public class TimelineCollapsePublisher {
                             player.abandoned());
                 })
                 .toList();
-        // Placed before the collapse fact is registered; a repeated placement returns the stored standings.
-        var abandonedPlayerIds = standings.stream()
-                .filter(SpecialEndingPolicy.Standing::forfeited)
-                .map(SpecialEndingPolicy.Standing::playerId)
-                .collect(Collectors.toUnmodifiableSet());
-        var matchPoints = eraPlacement.place(game.id(), eraNumber, abandonedPlayerIds);
-        var winnerIds = matchPoints.isEmpty()
-                ? SpecialEndingPolicy.collapseWinners(standings, scoreTiebreak)
-                : SpecialEndingPolicy.matchPointLeaders(standings, matchPoints);
+        var winnerIds = game.standingsFormat() == StandingsFormat.ERA_PLACEMENT
+                ? SpecialEndingPolicy.matchPointLeaders(standings, matchPoints(results))
+                : SpecialEndingPolicy.collapseWinners(standings, scoreTiebreak);
         var winners = new ArrayList<TimelineCollapsed.PlayerFactionResult>();
         var losers = new ArrayList<TimelineCollapsed.PlayerFactionResult>();
         for (var standing : standings) {
@@ -116,5 +113,12 @@ public class TimelineCollapsePublisher {
                         DomainEventEnvelope.SCHEMA_VERSION_V1,
                         collapsed,
                         clock));
+    }
+
+    private static Map<UUID, MatchPoints> matchPoints(List<GameEnded.PlayerScoreResult> results) {
+        return results.stream()
+                .filter(result -> result.matchPoints() != null)
+                .collect(Collectors.toMap(
+                        GameEnded.PlayerScoreResult::playerId, GameEnded.PlayerScoreResult::matchPoints));
     }
 }

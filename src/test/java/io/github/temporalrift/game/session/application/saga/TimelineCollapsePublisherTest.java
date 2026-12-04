@@ -6,7 +6,6 @@ import static org.mockito.BDDMockito.then;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import io.github.temporalrift.game.session.domain.event.TimelineCollapsed;
 import io.github.temporalrift.game.session.domain.game.Game;
+import io.github.temporalrift.game.session.domain.game.GameProgress;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.lobby.ConnectionStatus;
 import io.github.temporalrift.game.session.domain.lobby.Lobby;
@@ -39,6 +39,7 @@ import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
 class TimelineCollapsePublisherTest {
@@ -75,12 +76,8 @@ class TimelineCollapsePublisherTest {
                 applicationEventPublisher,
                 factionObjectives,
                 victoryRules(false),
-                (gameId, eraNumber, abandoned) -> placedMatchPoints,
                 Clock.systemUTC());
     }
-
-    /** The match points the placement returns; empty means the game ranks by total score. */
-    Map<UUID, MatchPoints> placedMatchPoints = Map.of();
 
     private static SessionVictoryRulesPort victoryRules(boolean scoreTiebreak) {
         return new SessionVictoryRulesPort() {
@@ -147,7 +144,6 @@ class TimelineCollapsePublisherTest {
                 applicationEventPublisher,
                 factionObjectives,
                 victoryRules(true),
-                (gameId, eraNumber, abandoned) -> Map.of(),
                 Clock.systemUTC());
         var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 3, 3, GameStatus.IN_PROGRESS);
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(startedLobby()));
@@ -193,11 +189,10 @@ class TimelineCollapsePublisherTest {
     @Test
     @DisplayName("under era placement the most match points win collapse, ties share, and score does not separate them")
     void publishCollapse_eraPlacement_mostMatchPointsWinTiesShare() {
-        placedMatchPoints =
-                Map.of(PLAYER_1, new MatchPoints(5, 2), PLAYER_2, new MatchPoints(5, 2), PLAYER_3, MatchPoints.of(1));
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 3, GameStatus.IN_PROGRESS);
+        var game = placementGame();
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(startedLobby()));
-        given(scoreQueryPort.getScores(GAME_ID)).willReturn(scores(3, 9, 20));
+        given(scoreQueryPort.getScores(GAME_ID))
+                .willReturn(placedScores(3, new MatchPoints(5, 2), 9, new MatchPoints(5, 2), 20, MatchPoints.of(1)));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
 
         publisher.publishCollapse(game, 2);
@@ -210,37 +205,52 @@ class TimelineCollapsePublisherTest {
     }
 
     @Test
-    @DisplayName("under era placement an abandoned seat never wins collapse and is placed as abandoned")
+    @DisplayName("under era placement an abandoned seat never wins collapse")
     void publishCollapse_eraPlacement_abandonedLeaderLoses() {
-        var placedWith = new ArrayList<Set<UUID>>();
-        var placementPublisher = new TimelineCollapsePublisher(
-                lobbyRepository,
-                scoreQueryPort,
-                eventPublisher,
-                applicationEventPublisher,
-                factionObjectives,
-                victoryRules(false),
-                (gameId, eraNumber, abandoned) -> {
-                    placedWith.add(abandoned);
-                    return Map.of(
-                            PLAYER_1, MatchPoints.of(4), PLAYER_2, MatchPoints.of(1), PLAYER_3, MatchPoints.of(2));
-                },
-                Clock.systemUTC());
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 3, GameStatus.IN_PROGRESS);
+        var game = placementGame();
         var lobby = startedLobby();
         lobby.markPlayerAbandoned(PLAYER_1);
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby));
-        given(scoreQueryPort.getScores(GAME_ID)).willReturn(scores(12, 4, 6));
+        given(scoreQueryPort.getScores(GAME_ID))
+                .willReturn(placedScores(12, MatchPoints.of(4), 4, MatchPoints.of(1), 6, MatchPoints.of(2)));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
 
-        placementPublisher.publishCollapse(game, 2);
+        publisher.publishCollapse(game, 2);
 
         then(eventPublisher).should().publish(captor.capture());
         var collapsed = (TimelineCollapsed) captor.getValue().payload();
-        assertThat(placedWith).containsExactly(Set.of(PLAYER_1));
         assertThat(collapsed.winners())
                 .extracting(TimelineCollapsed.PlayerFactionResult::playerId)
                 .containsExactly(PLAYER_3);
+    }
+
+    private static Game placementGame() {
+        return Game.reconstitute(
+                GAME_ID,
+                LOBBY_ID,
+                List.of(),
+                new GameProgress(
+                        2,
+                        Set.of(),
+                        true,
+                        List.of(),
+                        Map.of(),
+                        GameStatus.IN_PROGRESS,
+                        2,
+                        StandingsFormat.ERA_PLACEMENT));
+    }
+
+    private static List<GameEnded.PlayerScoreResult> placedScores(
+            int eraser,
+            MatchPoints eraserPoints,
+            int activist,
+            MatchPoints activistPoints,
+            int revisionist,
+            MatchPoints revisionistPoints) {
+        return List.of(
+                new GameEnded.PlayerScoreResult(PLAYER_1, Faction.ERASERS.name(), eraser, eraserPoints),
+                new GameEnded.PlayerScoreResult(PLAYER_2, Faction.ACTIVISTS.name(), activist, activistPoints),
+                new GameEnded.PlayerScoreResult(PLAYER_3, Faction.REVISIONISTS.name(), revisionist, revisionistPoints));
     }
 
     private static List<GameEnded.PlayerScoreResult> scores(int eraser, int activist, int revisionist) {

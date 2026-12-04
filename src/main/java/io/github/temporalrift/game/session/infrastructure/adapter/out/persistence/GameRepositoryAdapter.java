@@ -11,6 +11,7 @@ import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameProgress;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @Component
 class GameRepositoryAdapter implements GameRepository {
@@ -42,6 +43,7 @@ class GameRepositoryAdapter implements GameRepository {
         entity.setId(game.id());
         entity.setLobbyId(game.lobbyId());
         entity.setStatus(game.status().name());
+        entity.setStandingsFormat(game.standingsFormat().name());
         entity.setEraCounter(game.eraCounter());
         entity.setCollapsePending(game.collapsePending());
         entity.setResolutionAppliedEra(game.resolutionAppliedEra());
@@ -72,6 +74,7 @@ class GameRepositoryAdapter implements GameRepository {
                                 .collect(Collectors.toMap(
                                         DrawnEventEmbeddable::eventId, DrawnEventEmbeddable::toDrawnFutureEvent)),
                         GameStatus.valueOf(entity.getStatus()),
-                        entity.getResolutionAppliedEra()));
+                        entity.getResolutionAppliedEra(),
+                        StandingsFormat.valueOf(entity.getStandingsFormat())));
     }
 }

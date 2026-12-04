@@ -5,14 +5,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.temporalrift.game.scoring.EraPlacementCommand;
 import io.github.temporalrift.game.scoring.domain.placement.EraPlacement;
 import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
 import io.github.temporalrift.game.scoring.domain.placement.EraStandingsUpdated;
@@ -20,52 +19,66 @@ import io.github.temporalrift.game.scoring.domain.playerscore.InvalidScoreEraExc
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
+import io.github.temporalrift.game.shared.domain.event.EraPlaced;
+import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
-import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 
+/**
+ * Places a scored era when the session asks, at the era's ending decision, and answers with {@link EraPlaced}. The era
+ * is placed once: a repeated request answers again from the stored standings and publishes no second
+ * {@link EraStandingsUpdated}.
+ */
 @Service
 @Transactional
-public class EraPlacementCommandHandler implements EraPlacementCommand {
+public class EraPlacementCommandHandler {
 
-    private final StandingsRulesPort standingsRules;
+    private final GameStandingsRulesRepository standingsRules;
     private final EraScoreRepository eraScoreRepository;
     private final EraStandingRepository eraStandingRepository;
     private final ScoringPlayerRepository scoringPlayerRepository;
     private final ScoringEventPublisher scoringEventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
 
     public EraPlacementCommandHandler(
-            StandingsRulesPort standingsRules,
+            GameStandingsRulesRepository standingsRules,
             EraScoreRepository eraScoreRepository,
             EraStandingRepository eraStandingRepository,
             ScoringPlayerRepository scoringPlayerRepository,
             ScoringEventPublisher scoringEventPublisher,
+            ApplicationEventPublisher applicationEventPublisher,
             Clock clock) {
         this.standingsRules = Objects.requireNonNull(standingsRules);
         this.eraScoreRepository = Objects.requireNonNull(eraScoreRepository);
         this.eraStandingRepository = Objects.requireNonNull(eraStandingRepository);
         this.scoringPlayerRepository = Objects.requireNonNull(scoringPlayerRepository);
         this.scoringEventPublisher = Objects.requireNonNull(scoringEventPublisher);
+        this.applicationEventPublisher = Objects.requireNonNull(applicationEventPublisher);
         this.clock = Objects.requireNonNull(clock);
     }
 
-    @Override
-    public List<PlacedSeat> place(UUID gameId, int eraNumber, Set<UUID> abandonedPlayerIds) {
-        Objects.requireNonNull(gameId, "gameId must not be null");
-        Objects.requireNonNull(abandonedPlayerIds, "abandonedPlayerIds must not be null");
+    public void place(EraPlacementRequested request) {
+        Objects.requireNonNull(request, "request must not be null");
+        var gameId = request.gameId();
+        var eraNumber = request.eraNumber();
+        var abandonedPlayerIds = request.abandonedPlayerIds();
         if (eraNumber < 1) {
             throw new InvalidScoreEraException(eraNumber);
         }
-        if (standingsRules.format() != StandingsFormat.ERA_PLACEMENT) {
-            return List.of();
+        var rules = standingsRules.find(gameId);
+        // The session asks only for a game it started under era placement. Until this module has recorded that game's
+        // rules, failing keeps the request incomplete, so it is resubmitted instead of answered with wrong standings.
+        if (!rules.placesEras()) {
+            throw new IllegalStateException("Game " + gameId + " has no era placement rules recorded");
         }
 
         var stored = eraStandingRepository.findEra(gameId, eraNumber);
         if (!stored.isEmpty()) {
-            return placedSeats(stored);
+            answer(gameId, eraNumber, stored);
+            return;
         }
 
         var eraScores = eraScoreRepository.findEraScores(gameId, eraNumber);
@@ -87,7 +100,7 @@ public class EraPlacementCommandHandler implements EraPlacementCommand {
                         .collect(Collectors.toMap(EraStanding::playerId, EraStanding::matchPoints)))
                 .orElseGet(Map::of);
 
-        var standings = EraPlacement.place(seats, standingsRules.placementAwards(), earlierMatchPoints);
+        var standings = EraPlacement.place(seats, rules.awards(), earlierMatchPoints);
         eraStandingRepository.saveEra(gameId, eraNumber, standings);
         scoringEventPublisher.publish(DomainEventEnvelope.create(
                 gameId,
@@ -96,12 +109,14 @@ public class EraPlacementCommandHandler implements EraPlacementCommand {
                 DomainEventEnvelope.SCHEMA_VERSION_V1,
                 new EraStandingsUpdated(gameId, eraNumber, standings),
                 clock));
-        return placedSeats(standings);
+        answer(gameId, eraNumber, standings);
     }
 
-    private static List<PlacedSeat> placedSeats(List<EraStanding> standings) {
-        return standings.stream()
-                .map(standing -> new PlacedSeat(standing.playerId(), standing.eligible(), standing.matchPoints()))
+    private void answer(UUID gameId, int eraNumber, List<EraStanding> standings) {
+        var seats = standings.stream()
+                .map(standing ->
+                        new EraPlaced.PlacedSeat(standing.playerId(), standing.eligible(), standing.matchPoints()))
                 .toList();
+        applicationEventPublisher.publishEvent(new EraPlaced(gameId, eraNumber, seats));
     }
 }

@@ -9,10 +9,10 @@ import org.springframework.context.annotation.Primary;
 import io.github.temporalrift.game.session.domain.ending.StandingsCompatibility;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
+import io.github.temporalrift.game.session.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.shared.domain.model.InvalidExecutionRulesException;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRules;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRulesValidator;
-import io.github.temporalrift.game.shared.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesBinding;
 
 /** In an isolated simulation deployment the session rules are those of the open execution context. */

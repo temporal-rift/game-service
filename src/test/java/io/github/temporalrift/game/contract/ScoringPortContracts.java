@@ -22,11 +22,13 @@ import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
+import io.github.temporalrift.game.scoring.domain.placement.GameStandingsRules;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
@@ -39,6 +41,7 @@ import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /** The scoring module's persisted driven ports, one contract each. */
 public final class ScoringPortContracts {
@@ -488,6 +491,19 @@ public final class ScoringPortContracts {
             assertThat(standings.latestMatchPoints(gameId))
                     .containsOnly(Map.entry(first, new MatchPoints(5, 2)), Map.entry(second, new MatchPoints(1, 2)));
             assertThat(standings.findEra(UUID.randomUUID(), 1)).isEmpty();
+        }
+
+        @Test
+        default void standingsRules_firstRecordWinsAndAnUnrecordedGameRanksByTotal() {
+            var repository = port(GameStandingsRulesRepository.class);
+            var gameId = UUID.randomUUID();
+            var placement = new GameStandingsRules(StandingsFormat.ERA_PLACEMENT, List.of(3, 1, 0));
+
+            repository.recordIfAbsent(gameId, placement);
+            repository.recordIfAbsent(gameId, GameStandingsRules.TOTAL);
+
+            assertThat(repository.find(gameId)).isEqualTo(placement);
+            assertThat(repository.find(UUID.randomUUID())).isEqualTo(GameStandingsRules.TOTAL);
         }
     }
 

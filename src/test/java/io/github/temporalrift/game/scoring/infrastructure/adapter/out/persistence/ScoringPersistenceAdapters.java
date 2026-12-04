@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Import;
 @TestConfiguration(proxyBeanMethods = false)
 @Import({
     EraPlacementRepositoryAdapter.class,
+    GameStandingsRulesRepositoryAdapter.class,
     EraScoringContextRepositoryAdapter.class,
     PlayerScoreRepositoryAdapter.class,
     RevisionistExposureRepositoryAdapter.class,
