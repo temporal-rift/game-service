@@ -358,7 +358,6 @@ class StartGameSagaImplTest {
                 .map(GameStarted.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertThat(gameStarted.winScoreThreshold()).isEqualTo(25);
         assertThat(gameStarted.victory())
                 .isEqualTo(new GameStarted.VictoryRules(StandingsFormat.TOTAL, null, true, 25));
     }
