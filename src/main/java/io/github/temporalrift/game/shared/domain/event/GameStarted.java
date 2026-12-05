@@ -8,17 +8,10 @@ import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /**
  * The game's roster is fixed here: {@code players} in seat order, each with the name chosen in the lobby.
- * {@code winScoreThreshold} is the total score at which a player qualifies for normal victory; {@code victory} says how
- * the game is won.
+ * {@code victory} says how the game is won.
  */
 public record GameStarted(
-        UUID gameId,
-        UUID lobbyId,
-        List<Player> players,
-        int totalFactions,
-        int deckSize,
-        int winScoreThreshold,
-        VictoryRules victory) {
+        UUID gameId, UUID lobbyId, List<Player> players, int totalFactions, int deckSize, VictoryRules victory) {
 
     public GameStarted {
         players = List.copyOf(players);

@@ -45,7 +45,6 @@ class ScoringReadProjectionEventListenerTest {
                 List.of(new GameStarted.Player(PLAYER_ID, "Ada"), new GameStarted.Player(other, "Ben")),
                 2,
                 30,
-                20,
                 GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(2, 1), true, 20)));
 
         then(playerRepository).should().upsertPlayer(GAME_ID, PLAYER_ID, "Ada", 1);
@@ -62,7 +61,6 @@ class ScoringReadProjectionEventListenerTest {
                 List.of(new GameStarted.Player(PLAYER_ID, "Ada")),
                 2,
                 30,
-                20,
                 GameStarted.VictoryRules.of(StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, 20)));
 
         then(standingsRulesRepository)

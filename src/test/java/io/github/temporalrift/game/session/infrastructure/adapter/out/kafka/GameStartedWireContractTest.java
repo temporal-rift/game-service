@@ -25,14 +25,6 @@ class GameStartedWireContractTest {
     private final SessionEventWireMapper mapper = Mappers.getMapper(SessionEventWireMapper.class);
 
     @Test
-    void wirePayload_carriesTheWinScoreThreshold() {
-        var wire =
-                mapper.toWire(gameStarted(GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(2, 1), true, 25)));
-
-        assertThat(wire.winScoreThreshold()).isEqualTo(25);
-    }
-
-    @Test
     void wirePayload_underTotal_carriesTheThresholdAndOmitsTheAwards() {
         JsonNode victory = objectMapper
                 .valueToTree(mapper.toWire(
@@ -81,7 +73,6 @@ class GameStartedWireContractTest {
                 List.of(new GameStarted.Player(UUID.randomUUID(), "Ada")),
                 1,
                 30,
-                25,
                 victory);
     }
 }
