@@ -32,6 +32,7 @@
     <include file="db/changelog/session/017-create-session-foresight-reveal.xml"/>
     <include file="db/changelog/session/019-create-game-cascaded-event.xml"/>
     <include file="db/changelog/session/020-add-game-standings-format.xml"/>
+    <include file="db/changelog/session/021-add-game-action-mode.xml"/>
 
     <!-- Action module -->
     <include file="db/changelog/action/001-create-action-round.xml"/>
