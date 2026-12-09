@@ -21,6 +21,7 @@ import io.github.temporalrift.game.session.domain.game.DrawnFutureEvent;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
@@ -55,6 +56,7 @@ class GameRepositoryAdapterTest {
         assertThat(saved.getId()).isEqualTo(id);
         assertThat(saved.getLobbyId()).isEqualTo(lobbyId);
         assertThat(saved.getStatus()).isEqualTo(GameStatus.IN_PROGRESS.name());
+        assertThat(saved.getActionMode()).isEqualTo(ActionMode.SINGLE_SLOT.name());
         assertThat(saved.getEraCounter()).isZero();
         assertThat(saved.getCascadedEventIds()).containsExactly(cascadedEventId);
         assertThat(saved.isCollapsePending()).isFalse();
@@ -82,6 +84,7 @@ class GameRepositoryAdapterTest {
         entity.setLobbyId(lobbyId);
         entity.setStatus(GameStatus.IN_PROGRESS.name());
         entity.setStandingsFormat(StandingsFormat.ERA_PLACEMENT.name());
+        entity.setActionMode(ActionMode.TWO_SLOT.name());
         entity.setEraCounter(2);
         entity.setCascadedEventIds(Set.of(cascadedEventId));
         entity.setCollapsePending(true);
@@ -97,6 +100,7 @@ class GameRepositoryAdapterTest {
         assertThat(result.lobbyId()).isEqualTo(lobbyId);
         assertThat(result.status()).isEqualTo(GameStatus.IN_PROGRESS);
         assertThat(result.standingsFormat()).isEqualTo(StandingsFormat.ERA_PLACEMENT);
+        assertThat(result.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
         assertThat(result.eraCounter()).isEqualTo(2);
         assertThat(result.cascadedEventIds()).containsExactly(cascadedEventId);
         assertThat(result.collapsePending()).isTrue();
@@ -114,6 +118,7 @@ class GameRepositoryAdapterTest {
         entity.setLobbyId(UUID.randomUUID());
         entity.setStatus(GameStatus.IN_PROGRESS.name());
         entity.setStandingsFormat(StandingsFormat.TOTAL.name());
+        entity.setActionMode(ActionMode.SINGLE_SLOT.name());
         given(jpaRepository.findByIdWithLock(id)).willReturn(Optional.of(entity));
 
         var result = adapter.findByIdWithLock(id);
