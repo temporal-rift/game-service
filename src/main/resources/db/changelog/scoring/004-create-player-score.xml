@@ -56,6 +56,7 @@
             <column name="new_total" type="INT">
                 <constraints nullable="false"/>
             </column>
+          <column name="suppressed_by" type="VARCHAR(255)"/>
         </createTable>
         <createIndex tableName="player_score_history" indexName="idx_player_score_history_player_score">
             <column name="player_score_id"/>

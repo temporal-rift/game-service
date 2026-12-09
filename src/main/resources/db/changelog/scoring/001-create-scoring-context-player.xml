@@ -40,6 +40,7 @@
             <column name="player_name" type="VARCHAR(32)">
                 <constraints nullable="false"/>
             </column>
+          <column name="seat_number" type="INT"/>
         </createTable>
         <addUniqueConstraint
                 tableName="scoring_player"

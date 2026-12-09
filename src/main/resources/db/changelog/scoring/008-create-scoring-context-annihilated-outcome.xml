@@ -31,6 +31,7 @@
             <column name="was_leading" type="BOOLEAN">
                 <constraints nullable="false"/>
             </column>
+          <column name="round_number" type="INT"/>
         </createTable>
         <addUniqueConstraint
                 tableName="scoring_context_annihilated_outcome"

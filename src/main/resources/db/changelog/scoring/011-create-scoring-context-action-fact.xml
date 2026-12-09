@@ -28,6 +28,8 @@
             <column name="consumed" type="BOOLEAN">
                 <constraints nullable="false"/>
             </column>
+          <column name="target_event_id" type="UUID"/>
+          <column name="target_outcome_id" type="UUID"/>
         </createTable>
         <addUniqueConstraint
                 tableName="scoring_context_action_fact"
