@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog
+    logicalFilePath="db/changelog/action/007-create-paradox-resolution-phase.xml"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
 
-    <changeSet id="session-014-create-era-saga-scores-updated-inbox" author="game-service">
-        <createTable tableName="era_saga_scores_updated_inbox">
+    <changeSet id="action-007-create-paradox-resolution-phase" author="game-service">
+        <createTable tableName="paradox_resolution_phase">
             <column name="id" type="UUID">
                 <constraints primaryKey="true" nullable="false"/>
             </column>
@@ -16,14 +17,22 @@
             <column name="era_number" type="INT">
                 <constraints nullable="false"/>
             </column>
-            <column name="payload" type="JSONB">
+            <column name="status" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="submitted_player_ids" type="UUID[]">
+                <constraints nullable="false"/>
+            </column>
+            <column name="affected_event_ids" type="UUID[]" defaultValueComputed="'{}'::uuid[]">
                 <constraints nullable="false"/>
             </column>
         </createTable>
         <addUniqueConstraint
-                tableName="era_saga_scores_updated_inbox"
+                tableName="paradox_resolution_phase"
                 columnNames="game_id,era_number"
-                constraintName="uq_era_saga_scores_updated_inbox_game_era"/>
+                constraintName="uq_paradox_resolution_phase_game_era"/>
     </changeSet>
-
 </databaseChangeLog>
