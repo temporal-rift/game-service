@@ -26,24 +26,23 @@
     <include file="db/changelog/session/006-create-era-saga-state.xml"/>
     <include file="db/changelog/session/007-create-end-game-saga-state.xml"/>
     <include file="db/changelog/session/008-create-player-reconnect-saga-state.xml"/>
-    <include file="db/changelog/session/012-create-game-pending-carry-over-entry.xml"/>
-    <include file="db/changelog/session/013-create-game-drawn-event.xml"/>
-    <include file="db/changelog/session/014-create-era-saga-scores-updated-inbox.xml"/>
-    <include file="db/changelog/session/017-create-session-foresight-reveal.xml"/>
-    <include file="db/changelog/session/019-create-game-cascaded-event.xml"/>
-    <include file="db/changelog/session/020-add-game-standings-format.xml"/>
+    <include file="db/changelog/session/009-create-game-pending-carry-over-entry.xml"/>
+    <include file="db/changelog/session/010-create-game-drawn-event.xml"/>
+    <include file="db/changelog/session/011-create-era-saga-scores-updated-inbox.xml"/>
+    <include file="db/changelog/session/012-create-session-foresight-reveal.xml"/>
+    <include file="db/changelog/session/013-create-game-cascaded-event.xml"/>
 
     <!-- Action module -->
     <include file="db/changelog/action/001-create-action-round.xml"/>
     <include file="db/changelog/action/002-create-player-state.xml"/>
     <include file="db/changelog/action/003-create-action-future-event-definition.xml"/>
     <include file="db/changelog/action/004-create-action-round-saga-state.xml"/>
-    <include file="db/changelog/action/006-create-activist-era-state.xml"/>
-    <include file="db/changelog/action/007-create-paradox-resolution-phase.xml"/>
-    <include file="db/changelog/action/009-create-hand-selection.xml"/>
-    <include file="db/changelog/action/010-create-special-action-era-usage.xml"/>
-    <include file="db/changelog/action/011-create-declaration-phase.xml"/>
-    <include file="db/changelog/action/012-create-reactive-offer.xml"/>
+    <include file="db/changelog/action/005-create-activist-era-state.xml"/>
+    <include file="db/changelog/action/006-create-paradox-resolution-phase.xml"/>
+    <include file="db/changelog/action/007-create-hand-selection.xml"/>
+    <include file="db/changelog/action/008-create-special-action-era-usage.xml"/>
+    <include file="db/changelog/action/009-create-declaration-phase.xml"/>
+    <include file="db/changelog/action/010-create-reactive-offer.xml"/>
 
     <!-- Simulation module -->
     <include file="db/changelog/simulation/001-create-simulation-execution.xml"/>
@@ -67,16 +66,12 @@
     <include file="db/changelog/scoring/016-create-scoring-context-corrupt-correlation.xml"/>
     <include file="db/changelog/scoring/017-create-scoring-context-paradox-cascade-fact.xml"/>
     <include file="db/changelog/scoring/018-create-scoring-context-corrupt-pending-confirmation.xml"/>
-    <include file="db/changelog/scoring/019-add-scoring-context-write-and-annihilation-rounds.xml"/>
-    <include file="db/changelog/scoring/020-create-scoring-context-stabilize.xml"/>
-    <include file="db/changelog/scoring/021-add-scoring-context-action-fact-target.xml"/>
-    <include file="db/changelog/scoring/022-create-scoring-context-mimic-copy.xml"/>
-    <include file="db/changelog/scoring/023-create-scoring-context-cleared-link.xml"/>
-    <include file="db/changelog/scoring/024-add-player-score-history-suppressed-by.xml"/>
-    <include file="db/changelog/scoring/025-add-scoring-player-seat-number.xml"/>
-    <include file="db/changelog/scoring/026-create-scoring-era-score.xml"/>
-    <include file="db/changelog/scoring/027-create-scoring-era-standing.xml"/>
-    <include file="db/changelog/scoring/028-create-scoring-game-standings-rules.xml"/>
+    <include file="db/changelog/scoring/019-create-scoring-context-stabilize.xml"/>
+    <include file="db/changelog/scoring/020-create-scoring-context-mimic-copy.xml"/>
+    <include file="db/changelog/scoring/021-create-scoring-context-cleared-link.xml"/>
+    <include file="db/changelog/scoring/022-create-scoring-era-score.xml"/>
+    <include file="db/changelog/scoring/023-create-scoring-era-standing.xml"/>
+    <include file="db/changelog/scoring/024-create-scoring-game-standings-rules.xml"/>
 
 </databaseChangeLog>
 

@@ -21,6 +21,7 @@
             </column>
             <column name="written_outcome_id" type="UUID"/>
             <column name="written_by_player_id" type="UUID"/>
+          <column name="written_round_number" type="INT"/>
         </createTable>
         <addUniqueConstraint
                 tableName="scoring_context_event_outcome"
