@@ -207,7 +207,6 @@ class StartGameSagaImpl implements StartGameSaga {
                                 roster,
                                 assignments.size(),
                                 gameDeck.size(),
-                                gameRules.winScoreThreshold(),
                                 GameStarted.VictoryRules.of(
                                         standingsFormat,
                                         standingsRules.placementAwards(),
