@@ -2,6 +2,7 @@ package io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -11,14 +12,17 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryDatabase;
+import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryOutboundDeliveryQueue;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryTransactionManager;
 
 class SimulationEventSinkRelayTest {
@@ -27,7 +31,14 @@ class SimulationEventSinkRelayTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final InMemoryDatabase database = new InMemoryDatabase(Duration.ofSeconds(5));
     private final TransactionTemplate transactions = new TransactionTemplate(new InMemoryTransactionManager(database));
-    private final SimulationEventSinkRelay relay = new SimulationEventSinkRelay(sink::add, mapper, database);
+    private final InMemoryOutboundDeliveryQueue deliveries = new InMemoryOutboundDeliveryQueue();
+    private final SimulationEventSinkRelay relay =
+            new SimulationEventSinkRelay(sink::add, mapper, database, deliveries);
+
+    @AfterEach
+    void closeQueue() {
+        deliveries.close();
+    }
 
     private OutboundIntegrationEvent event(String key, String eventId) {
         return new OutboundIntegrationEvent(
@@ -95,7 +106,8 @@ class SimulationEventSinkRelayTest {
                     inSink.decrementAndGet();
                 },
                 mapper,
-                database);
+                database,
+                deliveries);
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(threads)) {
             for (var thread = 0; thread < threads; thread++) {
@@ -118,6 +130,47 @@ class SimulationEventSinkRelayTest {
         assertThat(committed).hasSize(threads).doesNotHaveDuplicates();
         assertThat(delivered).containsExactlyElementsOf(committed);
         assertThat(overlapped).hasValue(0);
+    }
+
+    @Test
+    void failedPrivateReceiptRemainsPendingAndCannotBeOvertaken() {
+        var unavailable = new AtomicBoolean(true);
+        var successfulTopics = Collections.synchronizedList(new ArrayList<String>());
+        var unreliableSink = new SimulationEventSinkRelay(
+                message -> {
+                    if (unavailable.get()) {
+                        throw new IllegalStateException("Host unavailable");
+                    }
+                    successfulTopics.add((String) message.get("topic"));
+                },
+                mapper,
+                database,
+                deliveries);
+
+        transactions.executeWithoutResult(_ -> {
+            unreliableSink.relay(new OutboundIntegrationEvent(
+                    OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL,
+                    "ActorRoundPlanLocked",
+                    "game-1",
+                    mapper.createObjectNode(),
+                    Map.of("eventId", "receipt")));
+            unreliableSink.relay(event("game-1", "ready"));
+            unreliableSink.relay(new OutboundIntegrationEvent(
+                    OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL,
+                    "RoundResolutionRequested",
+                    "game-1",
+                    mapper.createObjectNode(),
+                    Map.of("eventId", "resolution")));
+        });
+
+        assertThat(successfulTopics).isEmpty();
+        assertThat(deliveries.pendingCount()).isEqualTo(3);
+        unavailable.set(false);
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            assertThat(successfulTopics)
+                    .containsExactly("game.actor-round-plans", "game.events", "game.round-resolution");
+            assertThat(deliveries.pendingCount()).isZero();
+        });
     }
 
     private static void holdBriefly() {

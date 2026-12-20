@@ -12,12 +12,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryDatabase;
+import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryOutboundDeliveryQueue;
 
 /**
  * Hands durably registered game events to the host sink instead of Kafka, as JDK-only records. Each record is handed
  * over at its transaction's place in the database's commit order, once its writes are visible, so records leave in
- * commit order as one partition would carry them, whichever threads commit. The sink must return quickly and must not
- * re-enter the application on the calling thread.
+ * commit order as one partition would carry them, whichever threads commit. Failed deliveries remain queued for retry.
+ * The sink must return quickly and must not re-enter the application on the calling thread.
  */
 @Component
 @Profile("in-memory")
@@ -28,14 +29,17 @@ class SimulationEventSinkRelay {
     private final Consumer<Map<String, Object>> sink;
     private final ObjectMapper objectMapper;
     private final InMemoryDatabase database;
+    private final InMemoryOutboundDeliveryQueue deliveries;
 
     SimulationEventSinkRelay(
             @Qualifier("simulationEventSink") Consumer<Map<String, Object>> sink,
             ObjectMapper objectMapper,
-            InMemoryDatabase database) {
+            InMemoryDatabase database,
+            InMemoryOutboundDeliveryQueue deliveries) {
         this.sink = sink;
         this.objectMapper = objectMapper;
         this.database = database;
+        this.deliveries = deliveries;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -51,6 +55,6 @@ class SimulationEventSinkRelay {
         message.put("key", event.key());
         message.put("headers", GameEventHeaders.of(event));
         message.put("payload", objectMapper.writeValueAsBytes(event.payload()));
-        database.onCommit(() -> sink.accept(message));
+        database.onCommit(() -> deliveries.enqueue(() -> sink.accept(message)));
     }
 }

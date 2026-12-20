@@ -13,7 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.BDDMockito;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.modulith.events.core.EventPublicationRepository;
 
+import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryOutboundDeliveryQueue;
 import io.github.temporalrift.game.simulation.domain.execution.ClockAcknowledgement;
 import io.github.temporalrift.game.simulation.domain.execution.ClockAdvance;
 import io.github.temporalrift.game.simulation.domain.execution.ClockOperation;
@@ -75,5 +77,19 @@ class SimulationPersistenceAdaptersTest {
         assertThat(new OutboxProbeAdapter(jdbc).pendingPublications()).isEqualTo(3);
 
         verify(jdbc).sql(ArgumentMatchers.contains("event_publication"));
+    }
+
+    @Test
+    void inMemoryOutboxCountsAndDiscardsFailedDeliveries() {
+        var publications = mock(EventPublicationRepository.class);
+        try (var deliveries = new InMemoryOutboundDeliveryQueue()) {
+            var probe = new InMemoryOutboxProbe(publications, deliveries);
+            deliveries.enqueue(() -> {
+                throw new IllegalStateException("Host unavailable");
+            });
+            assertThat(probe.pendingPublications()).isEqualTo(1);
+            deliveries.discard();
+            assertThat(probe.pendingPublications()).isZero();
+        }
     }
 }

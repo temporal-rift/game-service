@@ -120,18 +120,18 @@ class GameEventsOutboxRelayIT {
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
                 consumer.poll(Duration.ofMillis(200)).forEach(received::add);
                 var gameRecords = received.stream()
-                        .filter(record -> gameId.toString().equals(record.key()))
+                        .filter(message -> gameId.toString().equals(message.key()))
                         .toList();
-                assertThat(gameRecords).anySatisfy(record -> {
-                    assertThat(record.topic()).isEqualTo(privateTopic);
-                    assertThat(record.value()).contains(planId.toString());
+                assertThat(gameRecords).anySatisfy(message -> {
+                    assertThat(message.topic()).isEqualTo(privateTopic);
+                    assertThat(message.value()).contains(planId.toString());
                 });
-                assertThat(gameRecords).anySatisfy(record -> {
-                    assertThat(record.topic()).isEqualTo(TOPIC);
-                    assertThat(record.value()).contains(playerId.toString()).doesNotContain(planId.toString());
+                assertThat(gameRecords).anySatisfy(message -> {
+                    assertThat(message.topic()).isEqualTo(TOPIC);
+                    assertThat(message.value()).contains(playerId.toString()).doesNotContain(planId.toString());
                 });
-                assertThat(gameRecords.stream().filter(record -> TOPIC.equals(record.topic())))
-                        .allSatisfy(record -> assertThat(record.value()).doesNotContain(planId.toString()));
+                assertThat(gameRecords.stream().filter(message -> TOPIC.equals(message.topic())))
+                        .allSatisfy(message -> assertThat(message.value()).doesNotContain(planId.toString()));
             });
         }
     }
