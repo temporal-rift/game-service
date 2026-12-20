@@ -15,6 +15,7 @@ public class OutboundIntegrationEventPublisher {
 
     public static final String GAME_EVENTS_CHANNEL = "gameEvents";
     public static final String ROUND_RESOLUTION_CHANNEL = "roundResolution";
+    public static final String ACTOR_ROUND_PLANS_CHANNEL = "actorRoundPlans";
 
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ObjectMapper objectMapper;

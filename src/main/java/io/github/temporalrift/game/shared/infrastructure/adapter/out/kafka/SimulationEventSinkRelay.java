@@ -43,6 +43,7 @@ class SimulationEventSinkRelay {
         var topic = switch (event.channel()) {
             case OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL -> TOPIC;
             case OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL -> "game.round-resolution";
+            case OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL -> "game.actor-round-plans";
             default -> throw new IllegalArgumentException("Unsupported outbound AsyncAPI channel: " + event.channel());
         };
         var message = new LinkedHashMap<String, Object>();

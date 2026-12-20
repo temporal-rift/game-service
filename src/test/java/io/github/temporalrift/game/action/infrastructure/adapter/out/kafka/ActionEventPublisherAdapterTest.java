@@ -143,8 +143,10 @@ class ActionEventPublisherAdapterTest {
         var ready = messages.getAllValues().get(1);
         var frozen = messages.getAllValues().getLast();
         assertThat(receipt.eventType()).isEqualTo("ActorRoundPlanLocked");
+        assertThat(receipt.channel()).isEqualTo(OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL);
         assertThat(receipt.payload().at("/plan/card/targetEventId").asString()).isEqualTo(target.toString());
         assertThat(ready.eventType()).isEqualTo("RoundParticipantReady");
+        assertThat(ready.channel()).isEqualTo(OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL);
         assertThat(ready.payload().toString()).doesNotContain(target.toString(), cardId.toString(), "planId");
         assertThat(frozen.channel()).isEqualTo(OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL);
         assertThat(frozen.payload().at("/plans/0/card/targetEventId").asString())

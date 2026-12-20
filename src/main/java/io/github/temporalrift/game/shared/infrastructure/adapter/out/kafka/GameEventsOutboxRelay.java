@@ -6,7 +6,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
-/** Relays durably registered game events to the single Spring Cloud Stream output binding. */
+/** Relays durably registered outbound events to their Spring Cloud Stream output bindings. */
 @Component
 @Profile("!in-memory")
 class GameEventsOutboxRelay {
@@ -28,6 +28,7 @@ class GameEventsOutboxRelay {
         var binding = switch (event.channel()) {
             case OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL -> OUTPUT_BINDING;
             case OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL -> "game-round-resolution-out";
+            case OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL -> "game-actor-round-plans-out";
             default -> throw new IllegalArgumentException("Unsupported outbound AsyncAPI channel: " + event.channel());
         };
 

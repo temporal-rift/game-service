@@ -57,7 +57,8 @@
         <sonar.coverage.exclusions>**/generated-sources/**/*</sonar.coverage.exclusions>
 
         <session-event.version>8.0.0</session-event.version>
-        <action-event.version>9.9.0</action-event.version>
+        <action-event.version>10.0.0</action-event.version>
+        <actor-round-plan-event.version>1.0.0</actor-round-plan-event.version>
         <round-resolution-event.version>1.0.0</round-resolution-event.version>
         <timeline-event.version>7.9.0</timeline-event.version>
         <scoring-event.version>3.5.0</scoring-event.version>
@@ -95,6 +96,11 @@
             <groupId>io.github.temporal-rift</groupId>
             <artifactId>round-resolution-event</artifactId>
             <version>${round-resolution-event.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.temporal-rift</groupId>
+            <artifactId>actor-round-plan-event</artifactId>
+            <version>${actor-round-plan-event.version}</version>
         </dependency>
         <!-- Spec-only: bundles each bounded context's OpenAPI specification. Codegen for these is driven by the
              openapi-generator-maven-plugin executions below. -->

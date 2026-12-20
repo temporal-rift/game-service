@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract;
+import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelContract.ActorRoundPlanLockedPayload;
 import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.FrozenRoundPlan;
 import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.RoundResolutionRequestedPayload;
 import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.RoundSlotTarget;
@@ -41,7 +42,7 @@ import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka.OutboundIntegrationEventPublisher;
 
-/** Publishes action events through the single durable {@code gameEvents} AsyncAPI channel. */
+/** Publishes action events and restricted round facts through durable outbound channels. */
 @Component
 class ActionEventPublisherAdapter implements ActionEventPublisher {
 
@@ -73,9 +74,10 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
     public void publish(DomainEventEnvelope<ActionEventPayload> event) {
         switch (event.payload()) {
             case ActorRoundPlanLocked payload ->
-                outboundEvents.publish(
+                outboundEvents.publishTo(
+                        OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL,
                         "ActorRoundPlanLocked",
-                        outboundEvents.toContract(payload, GeneratedChannelContract.ActorRoundPlanLockedPayload.class),
+                        outboundEvents.toContract(payload, ActorRoundPlanLockedPayload.class),
                         event);
             case RoundParticipantReady payload ->
                 outboundEvents.publish(

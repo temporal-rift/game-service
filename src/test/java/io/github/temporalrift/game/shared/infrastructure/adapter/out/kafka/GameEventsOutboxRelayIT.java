@@ -21,6 +21,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 
 import io.github.temporalrift.game.GameServiceIntegrationTest;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlanSnapshot;
+import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
+import io.github.temporalrift.game.action.domain.event.ActorRoundPlanLocked;
+import io.github.temporalrift.game.action.domain.event.RoundParticipantReady;
+import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.session.domain.event.LobbyCreated;
 import io.github.temporalrift.game.session.domain.lobby.Lobby;
 import io.github.temporalrift.game.session.domain.lobby.LobbyConfig;
@@ -41,6 +46,9 @@ class GameEventsOutboxRelayIT {
 
     @Autowired
     SessionEventPublisher sessionEventPublisher;
+
+    @Autowired
+    ActionEventPublisher actionEventPublisher;
 
     @Autowired
     LobbyRepository lobbyRepository;
@@ -84,6 +92,46 @@ class GameEventsOutboxRelayIT {
                     assertThat(consumedRecord.key()).isEqualTo(gameId.toString());
                     assertThat(consumedRecord.value()).contains(hostId.toString());
                 });
+            });
+        }
+    }
+
+    @Test
+    void receiptAndReadinessUseTheirSeparateKafkaTopics() {
+        var gameId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        var planId = UUID.randomUUID();
+        var roundId = UUID.randomUUID();
+        var privateTopic = "game.actor-round-plans";
+        ActionEventPayload receipt =
+                new ActorRoundPlanLocked(gameId, 1, 1, new RoundPlanSnapshot(playerId, planId, null, null, null));
+        ActionEventPayload ready = new RoundParticipantReady(gameId, 1, 1, playerId);
+
+        var received = new ArrayList<ConsumerRecord<String, String>>();
+        try (var consumer = newRawConsumer()) {
+            consumer.subscribe(List.of(TOPIC, privateTopic));
+            transactionTemplate.executeWithoutResult(_ -> {
+                actionEventPublisher.publish(
+                        DomainEventEnvelope.create(roundId, "ActionRound", gameId, 1, receipt, clock));
+                actionEventPublisher.publish(
+                        DomainEventEnvelope.create(roundId, "ActionRound", gameId, 1, ready, clock));
+            });
+
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                consumer.poll(Duration.ofMillis(200)).forEach(received::add);
+                var gameRecords = received.stream()
+                        .filter(record -> gameId.toString().equals(record.key()))
+                        .toList();
+                assertThat(gameRecords).anySatisfy(record -> {
+                    assertThat(record.topic()).isEqualTo(privateTopic);
+                    assertThat(record.value()).contains(planId.toString());
+                });
+                assertThat(gameRecords).anySatisfy(record -> {
+                    assertThat(record.topic()).isEqualTo(TOPIC);
+                    assertThat(record.value()).contains(playerId.toString()).doesNotContain(planId.toString());
+                });
+                assertThat(gameRecords.stream().filter(record -> TOPIC.equals(record.topic())))
+                        .allSatisfy(record -> assertThat(record.value()).doesNotContain(planId.toString()));
             });
         }
     }

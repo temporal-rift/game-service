@@ -64,6 +64,8 @@ spring:
           destination: game.events
         game-round-resolution-out:
           destination: game.round-resolution
+        game-actor-round-plans-out:
+          destination: game.actor-round-plans
       # Binder-level connection settings mirror spring.kafka.* above — the Spring Cloud Stream
       # Kafka binder has its own separate configuration namespace, it does not inherit spring.kafka.*.
       kafka:
@@ -89,6 +91,9 @@ spring:
               # failure as an exception GameEventsOutboxRelay's caller propagates instead.
               sync: true
           game-round-resolution-out:
+            producer:
+              sync: true
+          game-actor-round-plans-out:
             producer:
               sync: true
         default:
