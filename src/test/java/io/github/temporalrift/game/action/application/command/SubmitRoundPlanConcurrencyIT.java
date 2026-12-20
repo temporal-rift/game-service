@@ -1,9 +1,11 @@
 package io.github.temporalrift.game.action.application.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,18 +75,24 @@ class SubmitRoundPlanConcurrencyIT {
         });
         var firstHasLock = new CountDownLatch(1);
         var secondHasStarted = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        var firstPid = new AtomicInteger();
+        var secondPid = new AtomicInteger();
         try (var executor = Executors.newFixedThreadPool(2)) {
             var accepted = executor.submit(() -> {
                 try {
                     return transactions.execute(_ -> {
-                        if (!acceptanceFirst) {
+                        if (acceptanceFirst) {
+                            firstPid.set(backendPid());
+                        } else {
                             awaitLatch(firstHasLock);
+                            secondPid.set(backendPid());
                             secondHasStarted.countDown();
                         }
                         var result = handler.handle(gameId, 1, 1, command);
                         if (acceptanceFirst) {
                             firstHasLock.countDown();
-                            awaitLatch(secondHasStarted);
+                            awaitLatch(releaseFirst);
                         }
                         return result;
                     });
@@ -94,7 +103,10 @@ class SubmitRoundPlanConcurrencyIT {
             var expiry = executor.submit(() -> transactions.executeWithoutResult(_ -> {
                 if (acceptanceFirst) {
                     awaitLatch(firstHasLock);
+                    secondPid.set(backendPid());
                     secondHasStarted.countDown();
+                } else {
+                    firstPid.set(backendPid());
                 }
                 var locked = rounds.findByGameIdAndEraNumberAndRoundNumberWithLock(gameId, 1, 1)
                         .orElseThrow();
@@ -102,9 +114,17 @@ class SubmitRoundPlanConcurrencyIT {
                 rounds.save(locked);
                 if (!acceptanceFirst) {
                     firstHasLock.countDown();
-                    awaitLatch(secondHasStarted);
+                    awaitLatch(releaseFirst);
                 }
             }));
+            try {
+                awaitLatch(secondHasStarted);
+                await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(secondPid.get(), firstPid.get()));
+                assertThat(acceptanceFirst ? expiry.isDone() : accepted.isDone())
+                        .isFalse();
+            } finally {
+                releaseFirst.countDown();
+            }
             var receipt = accepted.get(15, TimeUnit.SECONDS);
             expiry.get(15, TimeUnit.SECONDS);
             assertThat(receipt).isEqualTo(acceptanceFirst ? command.planId() : null);
@@ -131,6 +151,21 @@ class SubmitRoundPlanConcurrencyIT {
                         .executeUpdate();
             });
         }
+    }
+
+    private int backendPid() {
+        return ((Number) entityManager
+                        .createNativeQuery("select pg_backend_pid()")
+                        .getSingleResult())
+                .intValue();
+    }
+
+    private boolean isBlockedBy(int waitingPid, int blockingPid) {
+        return Boolean.TRUE.equals(transactions.execute(_ -> entityManager
+                .createNativeQuery("select :blocker = any(pg_blocking_pids(:waiter))")
+                .setParameter("blocker", blockingPid)
+                .setParameter("waiter", waitingPid)
+                .getSingleResult()));
     }
 
     private static void awaitLatch(CountDownLatch latch) {

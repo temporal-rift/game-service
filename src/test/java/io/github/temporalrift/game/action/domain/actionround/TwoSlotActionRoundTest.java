@@ -39,16 +39,12 @@ class TwoSlotActionRoundTest {
         round.acceptPlan(plan, null, null, BEFORE);
         round.close("TIMER_EXPIRED");
         assertThat(round.isAcceptedReplay(plan, DEADLINE)).isTrue();
-        assertThatThrownBy(() -> round.isAcceptedReplay(
-                        new RoundPlan(
-                                plan.planId(),
-                                A,
-                                null,
-                                new RoundPlan.Special(SpecialAction.REWEAVE, EVENT, OUTCOME, null)),
-                        DEADLINE))
+        var changed = new RoundPlan(
+                plan.planId(), A, null, new RoundPlan.Special(SpecialAction.REWEAVE, EVENT, OUTCOME, null));
+        assertThatThrownBy(() -> round.isAcceptedReplay(changed, DEADLINE))
                 .isInstanceOf(RoundPlanConflictException.class);
-        assertThatThrownBy(() -> round.isAcceptedReplay(new RoundPlan(UUID.randomUUID(), B, null, null), DEADLINE))
-                .isInstanceOf(RoundPlanConflictException.class);
+        var late = new RoundPlan(UUID.randomUUID(), B, null, null);
+        assertThatThrownBy(() -> round.isAcceptedReplay(late, DEADLINE)).isInstanceOf(RoundPlanConflictException.class);
     }
 
     @Test
@@ -57,8 +53,8 @@ class TwoSlotActionRoundTest {
                 A, Faction.ACTIVISTS, SpecialAction.RALLY, null, null, EVENT, OUTCOME, null);
         var round = round(List.of(declaration));
         assertThat(round.pendingPlayerIds()).contains(A);
-        assertThatThrownBy(() -> round.isAcceptedReplay(new RoundPlan(UUID.randomUUID(), A, null, null), DEADLINE))
-                .isInstanceOf(RoundPlanConflictException.class);
+        var late = new RoundPlan(UUID.randomUUID(), A, null, null);
+        assertThatThrownBy(() -> round.isAcceptedReplay(late, DEADLINE)).isInstanceOf(RoundPlanConflictException.class);
         round.close("TIMER_EXPIRED");
         assertThat(round.liveActions()).containsExactly(declaration);
         assertThat(RoundPlanSnapshot.fromRound(round, A).declaration().mode()).isEqualTo(SpecialAction.RALLY);

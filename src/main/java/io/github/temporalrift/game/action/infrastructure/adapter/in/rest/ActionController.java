@@ -24,6 +24,7 @@ import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.mode
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.HandSelectionStatus;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ParadoxResolutionCardRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ParadoxResolutionCardResponse;
+import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.RoundPlanCard;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SpecialActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionResponse;
@@ -151,26 +152,7 @@ class ActionController implements ActionApi {
             UUID gameId, Integer eraNumber, Integer roundNumber, SubmitRoundPlanRequest request) {
         var card = request.getCard();
         var special = request.getSpecial();
-        var cardChoice = card == null
-                ? null
-                : new RoundPlan.Card(
-                        card.getCardInstanceId(),
-                        card.getTargetEventId(),
-                        card.getTargetEventIds() == null
-                                ? null
-                                : card.getTargetEventIds().stream().sorted().toList(),
-                        card.getSourceOutcomeId(),
-                        card.getTargetOutcomeId(),
-                        card.getTargetPlayerId(),
-                        card.getNullifyTargets() == null
-                                ? null
-                                : card.getNullifyTargets().stream()
-                                        .map(target -> new RoundPlan.SlotTarget(
-                                                target.getPlayerId(),
-                                                RoundPlan.Slot.valueOf(
-                                                        target.getSlot().name())))
-                                        .toList(),
-                        ActionRestMapper.toDomain(card.getDisguiseCategory()));
+        var cardChoice = card == null ? null : toCardChoice(card);
         var specialChoice = special == null
                 ? null
                 : new RoundPlan.Special(
@@ -185,6 +167,28 @@ class ActionController implements ActionApi {
                 new RoundPlan(request.getPlanId(), CurrentPlayer.id(), cardChoice, specialChoice));
         return ResponseEntity.accepted()
                 .body(new SubmitRoundPlanResponse(planId, SubmitRoundPlanResponse.StatusEnum.LOCKED));
+    }
+
+    private static RoundPlan.Card toCardChoice(RoundPlanCard card) {
+        var targetEventIds = card.getTargetEventIds() == null
+                ? null
+                : card.getTargetEventIds().stream().sorted().toList();
+        var nullifyTargets = card.getNullifyTargets() == null
+                ? null
+                : card.getNullifyTargets().stream()
+                        .map(target -> new RoundPlan.SlotTarget(
+                                target.getPlayerId(),
+                                RoundPlan.Slot.valueOf(target.getSlot().name())))
+                        .toList();
+        return new RoundPlan.Card(
+                card.getCardInstanceId(),
+                card.getTargetEventId(),
+                targetEventIds,
+                card.getSourceOutcomeId(),
+                card.getTargetOutcomeId(),
+                card.getTargetPlayerId(),
+                nullifyTargets,
+                ActionRestMapper.toDomain(card.getDisguiseCategory()));
     }
 
     @Override

@@ -188,19 +188,22 @@ class EraSagaAdvancer {
     }
 
     private void advanceRound(EraSagaState state, int roundNumber) {
-        if (roundNumber == FINAL_ROUND) {
-            eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_SCORES));
-            publishEvent(state.gameId(), new ResolutionStarted(state.gameId(), state.eraNumber()));
-        } else if (roundNumber == 2) {
-            var waiting = state.withStatus(EraSagaStatus.WAITING_BANDS);
-            eraSagaRepository.save(waiting);
-            openFinalRoundIfReady(waiting);
-        } else {
-            var nextRound = roundNumber + 1;
-            var nextStatus = EraSagaStatus.WAITING_ROUND_2;
-            eraSagaRepository.save(state.withStatus(nextStatus));
-            applicationEventPublisher.publishEvent(
-                    actionRoundRequests.open(state.gameId(), state.eraNumber(), nextRound, state.playerIds()));
+        switch (roundNumber) {
+            case FINAL_ROUND -> {
+                eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_SCORES));
+                publishEvent(state.gameId(), new ResolutionStarted(state.gameId(), state.eraNumber()));
+            }
+            case 2 -> {
+                var waiting = state.withStatus(EraSagaStatus.WAITING_BANDS);
+                eraSagaRepository.save(waiting);
+                openFinalRoundIfReady(waiting);
+            }
+            case 1 -> {
+                eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_ROUND_2));
+                applicationEventPublisher.publishEvent(
+                        actionRoundRequests.open(state.gameId(), state.eraNumber(), 2, state.playerIds()));
+            }
+            default -> throw new IllegalArgumentException("Invalid action round: " + roundNumber);
         }
     }
 

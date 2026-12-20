@@ -203,6 +203,26 @@ public class ActionRound extends AggregateRoot {
         if (isAcceptedReplay(plan, now)) {
             return;
         }
+        validateResolvedSlots(plan, card, special);
+        if (card != null) {
+            submittedActions.add(card);
+        }
+        if (special != null) {
+            submittedActions.add(special);
+        }
+        if (submittedActions.stream().noneMatch(action -> action.playerId().equals(plan.playerId()))) {
+            passedPlayerIds.add(plan.playerId());
+        }
+        pendingPlayerIds.remove(plan.playerId());
+        acceptedPlans.add(plan);
+        registerEvent(new ActorRoundPlanLocked(
+                gameId, eraNumber, roundNumber, RoundPlanSnapshot.fromRound(this, plan.playerId())));
+        registerEvent(new RoundParticipantReady(gameId, eraNumber, roundNumber, plan.playerId()));
+        registerEvent(new RoundPlanAccepted(gameId, eraNumber, roundNumber, plan.playerId()));
+    }
+
+    private void validateResolvedSlots(
+            RoundPlan plan, SubmittedAction.CardAction card, SubmittedAction.SpecialActionSubmission special) {
         if ((card == null) != (plan.card() == null) || (special == null) != (plan.special() == null)) {
             throw new IllegalArgumentException("The resolved slots must match the submitted plan");
         }
@@ -227,21 +247,6 @@ public class ActionRound extends AggregateRoot {
         if (special != null) {
             special.validate(eraNumber, roundNumber);
         }
-        if (card != null) {
-            submittedActions.add(card);
-        }
-        if (special != null) {
-            submittedActions.add(special);
-        }
-        if (submittedActions.stream().noneMatch(action -> action.playerId().equals(plan.playerId()))) {
-            passedPlayerIds.add(plan.playerId());
-        }
-        pendingPlayerIds.remove(plan.playerId());
-        acceptedPlans.add(plan);
-        registerEvent(new ActorRoundPlanLocked(
-                gameId, eraNumber, roundNumber, RoundPlanSnapshot.fromRound(this, plan.playerId())));
-        registerEvent(new RoundParticipantReady(gameId, eraNumber, roundNumber, plan.playerId()));
-        registerEvent(new RoundPlanAccepted(gameId, eraNumber, roundNumber, plan.playerId()));
     }
 
     public ActionMode actionMode() {

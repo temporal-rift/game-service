@@ -40,8 +40,8 @@ class RoundResolutionSettledKafkaConsumerTest {
     @Test
     void malformedRoundDoesNotPublishSettlement() {
         when(processed.tryMarkProcessed(EVENT, CONSUMER)).thenReturn(true);
-        assertThatThrownBy(() -> consumer.handle(message(GAME, 4, "TWO_SLOT")))
-                .isInstanceOf(IllegalArgumentException.class);
+        var malformed = message(GAME, 4, "TWO_SLOT");
+        assertThatThrownBy(() -> consumer.handle(malformed)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(events);
     }
 

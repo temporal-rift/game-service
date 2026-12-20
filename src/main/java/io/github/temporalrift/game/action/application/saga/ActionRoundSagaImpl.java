@@ -119,12 +119,22 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
     @Transactional(propagation = REQUIRES_NEW)
     public StartResult start(
             UUID gameId, int eraNumber, int roundNumber, List<UUID> playerIds, List<UUID> activePlayerIds) {
-        return start(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, ActionMode.SINGLE_SLOT);
+        return openRound(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, ActionMode.SINGLE_SLOT);
     }
 
     @Override
     @Transactional(propagation = REQUIRES_NEW)
     public StartResult start(
+            UUID gameId,
+            int eraNumber,
+            int roundNumber,
+            List<UUID> playerIds,
+            List<UUID> activePlayerIds,
+            ActionMode actionMode) {
+        return openRound(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, actionMode);
+    }
+
+    private StartResult openRound(
             UUID gameId,
             int eraNumber,
             int roundNumber,
