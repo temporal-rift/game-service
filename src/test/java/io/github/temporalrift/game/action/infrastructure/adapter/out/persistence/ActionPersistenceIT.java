@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -15,6 +16,7 @@ import io.github.temporalrift.game.PersistenceIntegrationTest;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundParticipants;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
@@ -43,6 +45,7 @@ import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraBudgetExhaustedException;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraUsage;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -53,6 +56,9 @@ class ActionPersistenceIT {
 
     @Autowired
     ActionRoundRepository actionRoundRepository;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     PlayerStateRepository playerStateRepository;
@@ -161,6 +167,43 @@ class ActionPersistenceIT {
         });
         assertThat(reactiveOfferRepository.findAllByGameIdAndEraNumberWithLock(gameId, 2))
                 .allSatisfy(candidate -> assertThat(candidate.status()).isNotEqualTo(ReactiveOfferStatus.OFFERED));
+    }
+
+    @Test
+    void twoSlotRoundPersistsCanonicalReceiptWithDeadlineAndSlotTargets() {
+        var gameId = UUID.randomUUID();
+        var player = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        var cardId = UUID.randomUUID();
+        var deadline = Instant.parse("2099-01-01T00:01:00Z");
+        var round = new ActionRound(
+                UUID.randomUUID(),
+                new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
+                List.of(player, target));
+        var choice = new RoundPlan.Card(
+                cardId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(new RoundPlan.SlotTarget(target, RoundPlan.Slot.SPECIAL)),
+                null);
+        var card = new SubmittedAction.CardAction(
+                player, cardId, CardType.NULLIFY, CardGrade.I, null, null, null, null, null, List.of(target), null);
+        var plan = new RoundPlan(UUID.randomUUID(), player, choice, null);
+        round.acceptPlan(plan, card, null, deadline.minusSeconds(1));
+        round.close("TIMER_EXPIRED");
+        actionRoundRepository.save(round);
+        entityManager.flush();
+        entityManager.clear();
+        var loaded = actionRoundRepository
+                .findByGameIdAndEraNumberAndRoundNumberWithLock(gameId, 1, 1)
+                .orElseThrow();
+        assertThat(loaded.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
+        assertThat(loaded.deadline()).isEqualTo(deadline);
+        assertThat(loaded.acceptedPlans()).containsExactly(plan);
+        assertThat(loaded.isAcceptedReplay(plan, deadline.plusSeconds(5))).isTrue();
     }
 
     @Test

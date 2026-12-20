@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
-import io.github.temporalrift.game.action.domain.actionround.RoundCancellation;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -42,7 +41,7 @@ public class StalledEventTargetLock {
             if (round == null) {
                 continue;
             }
-            stalled.addAll(uncancelledStalls(round.submittedActions()));
+            stalled.addAll(uncancelledStalls(round.liveActions()));
         }
         return Set.copyOf(stalled);
     }
@@ -60,17 +59,15 @@ public class StalledEventTargetLock {
     private static Set<UUID> uncancelledStalls(List<SubmittedAction> submittedActions) {
         // One shared cancellation rule with round resolution, including its legacy scalar-target
         // rows, so admission can never disagree with the resolved round state.
-        var cancelledPlayerIds = RoundCancellation.cancelledPlayerIds(submittedActions);
         return submittedActions.stream()
-                .filter(action -> isLiveStall(action, cancelledPlayerIds))
+                .filter(StalledEventTargetLock::isLiveStall)
                 .map(action -> ((SubmittedAction.CardAction) action).targetEventId())
                 .collect(Collectors.toSet());
     }
 
-    private static boolean isLiveStall(SubmittedAction action, Set<UUID> cancelledPlayerIds) {
+    private static boolean isLiveStall(SubmittedAction action) {
         return action instanceof SubmittedAction.CardAction card
                 && card.cardType() == CardType.STALL
-                && card.targetEventId() != null
-                && !cancelledPlayerIds.contains(card.playerId());
+                && card.targetEventId() != null;
     }
 }

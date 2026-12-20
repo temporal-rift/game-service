@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,8 +18,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -32,6 +35,28 @@ class ActionRoundRepositoryAdapterTest {
 
     @InjectMocks
     ActionRoundRepositoryAdapter adapter;
+
+    @Test
+    void restoresAcceptedReceiptAndDeadlineAfterRoundClosure() {
+        var player = UUID.randomUUID();
+        var gameId = UUID.randomUUID();
+        var deadline = Instant.parse("2026-01-01T00:01:00Z");
+        var round = new ActionRound(
+                UUID.randomUUID(),
+                new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
+                List.of(player));
+        var plan = new RoundPlan(UUID.randomUUID(), player, null, null);
+        round.acceptPlan(plan, null, null, deadline.minusSeconds(1));
+        round.close("ALL_SUBMITTED");
+        adapter.save(round);
+        var captor = ArgumentCaptor.forClass(ActionRoundJpaEntity.class);
+        then(jpaRepository).should().save(captor.capture());
+        given(jpaRepository.findById(round.id())).willReturn(Optional.of(captor.getValue()));
+        var loaded = adapter.findById(round.id()).orElseThrow();
+        assertThat(loaded.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
+        assertThat(loaded.deadline()).isEqualTo(deadline);
+        assertThat(loaded.isAcceptedReplay(plan, deadline.plusSeconds(5))).isTrue();
+    }
 
     @Test
     void save_mapsDomainToEntity() {

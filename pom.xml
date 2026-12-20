@@ -57,11 +57,12 @@
         <sonar.coverage.exclusions>**/generated-sources/**/*</sonar.coverage.exclusions>
 
         <session-event.version>8.0.0</session-event.version>
-        <action-event.version>9.7.0</action-event.version>
-        <timeline-event.version>7.8.0</timeline-event.version>
+        <action-event.version>9.9.0</action-event.version>
+        <round-resolution-event.version>1.0.0</round-resolution-event.version>
+        <timeline-event.version>7.9.0</timeline-event.version>
         <scoring-event.version>3.5.0</scoring-event.version>
         <session-api.version>3.0.0</session-api.version>
-        <action-api.version>7.5.0</action-api.version>
+        <action-api.version>7.7.0</action-api.version>
         <scoring-api.version>2.1.0</scoring-api.version>
         <simulation-control-api.version>2.3.0</simulation-control-api.version>
         <spring-retry.version>2.0.13</spring-retry.version>
@@ -89,6 +90,11 @@
             <groupId>io.github.temporal-rift</groupId>
             <artifactId>scoring-event</artifactId>
             <version>${scoring-event.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.temporal-rift</groupId>
+            <artifactId>round-resolution-event</artifactId>
+            <version>${round-resolution-event.version}</version>
         </dependency>
         <!-- Spec-only: bundles each bounded context's OpenAPI specification. Codegen for these is driven by the
              openapi-generator-maven-plugin executions below. -->
@@ -362,6 +368,9 @@
                             </apiPackage>
                             <modelPackage>io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model
                             </modelPackage>
+                            <configOptions>
+                                <containerDefaultToNull>true</containerDefaultToNull>
+                            </configOptions>
                         </configuration>
                     </execution>
                     <execution>

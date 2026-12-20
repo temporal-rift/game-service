@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.action.infrastructure.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,6 +10,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.persistence.GameEraScopedJpaEntity;
 
 @Entity
@@ -38,6 +40,40 @@ class ActionRoundJpaEntity extends GameEraScopedJpaEntity {
     @Column(name = "passed_player_ids", columnDefinition = "uuid[]", nullable = false)
     @JdbcTypeCode(SqlTypes.ARRAY)
     private UUID[] passedPlayerIds;
+
+    @Column(name = "action_mode", nullable = false)
+    private String actionMode = "SINGLE_SLOT";
+
+    @Column(name = "deadline")
+    private Instant deadline;
+
+    @Column(name = "accepted_plans", columnDefinition = "jsonb", nullable = false)
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<RoundPlan> acceptedPlans = List.of();
+
+    String getActionMode() {
+        return actionMode;
+    }
+
+    void setActionMode(String value) {
+        actionMode = value;
+    }
+
+    Instant getDeadline() {
+        return deadline;
+    }
+
+    void setDeadline(Instant value) {
+        deadline = value;
+    }
+
+    List<RoundPlan> getAcceptedPlans() {
+        return acceptedPlans;
+    }
+
+    void setAcceptedPlans(List<RoundPlan> value) {
+        acceptedPlans = value;
+    }
 
     protected ActionRoundJpaEntity() {}
 

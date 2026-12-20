@@ -130,6 +130,7 @@ class PlayCardConcurrencyIT {
         var cardA = UUID.randomUUID();
         var cardB = UUID.randomUUID();
         var targetEventId = UUID.randomUUID();
+        var targetOutcomeId = UUID.randomUUID();
 
         var roundId = UUID.randomUUID();
         transactionTemplate.executeWithoutResult(_ -> {
@@ -138,7 +139,11 @@ class PlayCardConcurrencyIT {
             playerStateRepository.save(playerStateWithCard(gameId, playerA, cardA));
             playerStateRepository.save(playerStateWithCard(gameId, playerB, cardB));
             futureEventDefinitionPort.replaceForGameEra(
-                    gameId, ERA, List.of(new FutureEventDefinitionPort.EventDefinition(targetEventId, List.of())));
+                    gameId,
+                    ERA,
+                    List.of(new FutureEventDefinitionPort.EventDefinition(
+                            targetEventId,
+                            List.of(new FutureEventDefinitionPort.OutcomeDefinition(targetOutcomeId, 50)))));
         });
 
         // Line both submissions up on a barrier so they hit the round in the same instant.
@@ -147,11 +152,11 @@ class PlayCardConcurrencyIT {
         try {
             Future<SubmitRoundActionUseCase.Result> submitA = executor.submit(() -> {
                 barrier.await();
-                return submitRoundActionUseCase.handle(command(gameId, playerA, cardA, targetEventId));
+                return submitRoundActionUseCase.handle(command(gameId, playerA, cardA, targetEventId, targetOutcomeId));
             });
             Future<SubmitRoundActionUseCase.Result> submitB = executor.submit(() -> {
                 barrier.await();
-                return submitRoundActionUseCase.handle(command(gameId, playerB, cardB, targetEventId));
+                return submitRoundActionUseCase.handle(command(gameId, playerB, cardB, targetEventId, targetOutcomeId));
             });
 
             var resultA = submitA.get(30, TimeUnit.SECONDS);
@@ -225,9 +230,9 @@ class PlayCardConcurrencyIT {
     }
 
     private SubmitRoundActionUseCase.PlayCard command(
-            UUID gameId, UUID playerId, UUID cardInstanceId, UUID targetEventId) {
+            UUID gameId, UUID playerId, UUID cardInstanceId, UUID targetEventId, UUID targetOutcomeId) {
         return new SubmitRoundActionUseCase.PlayCard(
-                gameId, ERA, ROUND, playerId, cardInstanceId, targetEventId, null, null, null);
+                gameId, ERA, ROUND, playerId, cardInstanceId, targetEventId, null, targetOutcomeId, null);
     }
 
     private PlayerState playerStateWithCard(UUID gameId, UUID playerId, UUID cardInstanceId) {

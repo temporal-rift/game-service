@@ -40,11 +40,13 @@ class SimulationEventSinkRelay {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void relay(OutboundIntegrationEvent event) {
-        if (!OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL.equals(event.channel())) {
-            throw new IllegalArgumentException("Unsupported outbound AsyncAPI channel: " + event.channel());
-        }
+        var topic = switch (event.channel()) {
+            case OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL -> TOPIC;
+            case OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL -> "game.round-resolution";
+            default -> throw new IllegalArgumentException("Unsupported outbound AsyncAPI channel: " + event.channel());
+        };
         var message = new LinkedHashMap<String, Object>();
-        message.put("topic", TOPIC);
+        message.put("topic", topic);
         message.put("key", event.key());
         message.put("headers", GameEventHeaders.of(event));
         message.put("payload", objectMapper.writeValueAsBytes(event.payload()));

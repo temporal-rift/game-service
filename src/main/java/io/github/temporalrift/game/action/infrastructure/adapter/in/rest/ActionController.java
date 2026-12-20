@@ -10,6 +10,8 @@ import io.github.temporalrift.game.action.application.port.in.RecordActivistDecl
 import io.github.temporalrift.game.action.application.port.in.SelectHandUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase;
+import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.ActionApi;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ActionSubmissionStatus;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ActionType;
@@ -25,6 +27,8 @@ import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.mode
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SpecialActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionResponse;
+import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitRoundPlanRequest;
+import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitRoundPlanResponse;
 import io.github.temporalrift.game.shared.infrastructure.config.CurrentPlayer;
 
 @RestController
@@ -37,6 +41,7 @@ class ActionController implements ActionApi {
     private final SelectHandUseCase selectHandUseCase;
 
     private final SubmitRoundActionUseCase submitRoundActionUseCase;
+    private final SubmitRoundPlanUseCase submitRoundPlanUseCase;
 
     private final SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase;
 
@@ -45,11 +50,13 @@ class ActionController implements ActionApi {
             RecordActivistDeclarationUseCase recordActivistDeclarationUseCase,
             SelectHandUseCase selectHandUseCase,
             SubmitRoundActionUseCase submitRoundActionUseCase,
+            SubmitRoundPlanUseCase submitRoundPlanUseCase,
             SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase) {
         this.declineDeclarationUseCase = declineDeclarationUseCase;
         this.recordActivistDeclarationUseCase = recordActivistDeclarationUseCase;
         this.selectHandUseCase = selectHandUseCase;
         this.submitRoundActionUseCase = submitRoundActionUseCase;
+        this.submitRoundPlanUseCase = submitRoundPlanUseCase;
         this.submitParadoxResolutionUseCase = submitParadoxResolutionUseCase;
     }
 
@@ -137,6 +144,47 @@ class ActionController implements ActionApi {
                         result.targetEventId(),
                         result.targetOutcomeId(),
                         ActivistDeclarationResponse.StatusEnum.DECLARED));
+    }
+
+    @Override
+    public ResponseEntity<SubmitRoundPlanResponse> submitRoundPlan(
+            UUID gameId, Integer eraNumber, Integer roundNumber, SubmitRoundPlanRequest request) {
+        var card = request.getCard();
+        var special = request.getSpecial();
+        var cardChoice = card == null
+                ? null
+                : new RoundPlan.Card(
+                        card.getCardInstanceId(),
+                        card.getTargetEventId(),
+                        card.getTargetEventIds() == null
+                                ? null
+                                : card.getTargetEventIds().stream().sorted().toList(),
+                        card.getSourceOutcomeId(),
+                        card.getTargetOutcomeId(),
+                        card.getTargetPlayerId(),
+                        card.getNullifyTargets() == null
+                                ? null
+                                : card.getNullifyTargets().stream()
+                                        .map(target -> new RoundPlan.SlotTarget(
+                                                target.getPlayerId(),
+                                                RoundPlan.Slot.valueOf(
+                                                        target.getSlot().name())))
+                                        .toList(),
+                        ActionRestMapper.toDomain(card.getDisguiseCategory()));
+        var specialChoice = special == null
+                ? null
+                : new RoundPlan.Special(
+                        ActionRestMapper.toDomain(special.getSpecialAction()),
+                        special.getTargetEventId(),
+                        special.getTargetOutcomeId(),
+                        special.getTargetPlayerId());
+        var planId = submitRoundPlanUseCase.handle(
+                gameId,
+                eraNumber,
+                roundNumber,
+                new RoundPlan(request.getPlanId(), CurrentPlayer.id(), cardChoice, specialChoice));
+        return ResponseEntity.accepted()
+                .body(new SubmitRoundPlanResponse(planId, SubmitRoundPlanResponse.StatusEnum.LOCKED));
     }
 
     @Override

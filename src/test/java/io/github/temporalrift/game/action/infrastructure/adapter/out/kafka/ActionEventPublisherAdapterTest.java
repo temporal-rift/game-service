@@ -1,22 +1,27 @@
 package io.github.temporalrift.game.action.infrastructure.adapter.out.kafka;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
@@ -37,6 +42,10 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Pla
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PlayerSkippedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
+import io.github.temporalrift.game.action.domain.actionround.ActionRound;
+import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
+import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
 import io.github.temporalrift.game.action.domain.activisterastate.ProbabilityInfluenceSignature;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
@@ -44,6 +53,7 @@ import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
 import io.github.temporalrift.game.action.domain.event.ActionRoundTimerExpired;
 import io.github.temporalrift.game.action.domain.event.ActivistDeclarationRecorded;
+import io.github.temporalrift.game.action.domain.event.ActorRoundPlanLocked;
 import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered;
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
@@ -56,14 +66,19 @@ import io.github.temporalrift.game.action.domain.event.ParadoxResolutionCardsOff
 import io.github.temporalrift.game.action.domain.event.ParadoxResolutionPassed;
 import io.github.temporalrift.game.action.domain.event.PlayerJammed;
 import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
+import io.github.temporalrift.game.action.domain.event.RoundParticipantReady;
+import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
 import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka.OutboundIntegrationEvent;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka.OutboundIntegrationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
@@ -77,6 +92,64 @@ class ActionEventPublisherAdapterTest {
 
     @Mock
     OutboundIntegrationEventPublisher outboundEvents;
+
+    @Test
+    void lockedPlanPublishesPrivateReceiptAndPublicReadinessAndFrozenInputUsesRestrictedChannel() {
+        var actor = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        var outcome = UUID.randomUUID();
+        var gameId = UUID.randomUUID();
+        var cardId = UUID.randomUUID();
+        var clock = Clock.systemUTC();
+        var round = new ActionRound(
+                UUID.randomUUID(),
+                new ActionRoundConfig(
+                        gameId, 1, 1, 60, ActionMode.TWO_SLOT, clock.instant().plusSeconds(60)),
+                List.of(actor));
+        var choice = new RoundPlan.Card(cardId, target, null, null, outcome, null, null, null);
+        round.acceptPlan(
+                new RoundPlan(UUID.randomUUID(), actor, choice, null),
+                new SubmittedAction.CardAction(
+                        actor, cardId, CardType.PUSH, CardGrade.I, target, null, null, outcome, null, null, null),
+                null,
+                clock.instant());
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var adapter = new ActionEventPublisherAdapter(
+                    applicationEventPublisher, mapper, JsonMapper.builder().build(), factory.getValidator());
+            round.pullEvents().forEach(event -> {
+                if (event instanceof ActorRoundPlanLocked locked) {
+                    adapter.publish(envelope(gameId, locked));
+                } else if (event instanceof RoundParticipantReady ready) {
+                    adapter.publish(envelope(gameId, ready));
+                }
+            });
+            round.close("ALL_SUBMITTED");
+            var frozenInput = round.pullEvents().stream()
+                    .filter(RoundResolutionRequested.class::isInstance)
+                    .map(RoundResolutionRequested.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            adapter.publishFrozenRound(DomainEventEnvelope.create(
+                    round.id(),
+                    ActionRound.AGGREGATE_TYPE,
+                    gameId,
+                    DomainEventEnvelope.SCHEMA_VERSION_V1,
+                    frozenInput,
+                    clock));
+        }
+        var messages = ArgumentCaptor.forClass(OutboundIntegrationEvent.class);
+        then(applicationEventPublisher).should(times(3)).publishEvent(messages.capture());
+        var receipt = messages.getAllValues().getFirst();
+        var ready = messages.getAllValues().get(1);
+        var frozen = messages.getAllValues().getLast();
+        assertThat(receipt.eventType()).isEqualTo("ActorRoundPlanLocked");
+        assertThat(receipt.payload().at("/plan/card/targetEventId").asString()).isEqualTo(target.toString());
+        assertThat(ready.eventType()).isEqualTo("RoundParticipantReady");
+        assertThat(ready.payload().toString()).doesNotContain(target.toString(), cardId.toString(), "planId");
+        assertThat(frozen.channel()).isEqualTo(OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL);
+        assertThat(frozen.payload().at("/plans/0/card/targetEventId").asString())
+                .isEqualTo(target.toString());
+    }
 
     @Test
     void publishRoundClosed_usesStableMessageType() {

@@ -7,7 +7,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
-import io.github.temporalrift.game.action.domain.actionround.RoundCancellation;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
@@ -17,10 +16,7 @@ final class RoundActions {
 
     /** The round's submissions whose player was not cancelled by a Nullify. */
     static List<SubmittedAction> live(ActionRound round) {
-        var cancelledPlayerIds = RoundCancellation.cancelledPlayerIds(round.submittedActions());
-        return round.submittedActions().stream()
-                .filter(action -> !cancelledPlayerIds.contains(action.playerId()))
-                .toList();
+        return round.liveActions();
     }
 
     static Set<UUID> obscureSubmitters(List<SubmittedAction> liveActions) {

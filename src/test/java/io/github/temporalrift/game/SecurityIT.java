@@ -19,6 +19,7 @@ import io.github.temporalrift.game.action.application.port.in.RecordActivistDecl
 import io.github.temporalrift.game.action.application.port.in.SelectHandUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase;
+import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistoryUseCase;
 import io.github.temporalrift.game.session.application.port.in.CreateLobbyUseCase;
@@ -38,6 +39,9 @@ class SecurityIT {
 
     @MockitoBean
     private SubmitRoundActionUseCase submitRoundActionUseCase;
+
+    @MockitoBean
+    private SubmitRoundPlanUseCase submitRoundPlanUseCase;
 
     @MockitoBean
     private SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase;
@@ -90,5 +94,15 @@ class SecurityIT {
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType("application/problem+json"));
         verifyNoInteractions(declineDeclarationUseCase);
+    }
+
+    @Test
+    void givenNoAuthorizationHeader_whenRoundPlanSubmitted_thenRejectsBeforeInvokingUseCase() throws Exception {
+        mockMvc.perform(post("/api/v1/games/00000000-0000-0000-0000-000000000001/eras/1/rounds/1/plan")
+                        .contentType("application/json")
+                        .content("{\"planId\":\"00000000-0000-0000-0000-000000000002\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType("application/problem+json"));
+        verifyNoInteractions(submitRoundPlanUseCase);
     }
 }

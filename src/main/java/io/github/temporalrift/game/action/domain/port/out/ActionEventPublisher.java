@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.action.domain.port.out;
 
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
+import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
@@ -21,6 +22,8 @@ public interface ActionEventPublisher {
      * Publishes the shared action-round completion event used by the session module.
      */
     void publishRoundClosed(DomainEventEnvelope<ActionRoundClosed> envelope);
+
+    void publishFrozenRound(DomainEventEnvelope<RoundResolutionRequested> envelope);
 
     /**
      * Publishes the typed payload for in-process listeners inside the Modulith.

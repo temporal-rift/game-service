@@ -25,14 +25,16 @@ class GameEventsOutboxRelay {
      */
     @ApplicationModuleListener
     void relay(OutboundIntegrationEvent event) {
-        if (!OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL.equals(event.channel())) {
-            throw new IllegalArgumentException("Unsupported outbound AsyncAPI channel: " + event.channel());
-        }
+        var binding = switch (event.channel()) {
+            case OutboundIntegrationEventPublisher.GAME_EVENTS_CHANNEL -> OUTPUT_BINDING;
+            case OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL -> "game-round-resolution-out";
+            default -> throw new IllegalArgumentException("Unsupported outbound AsyncAPI channel: " + event.channel());
+        };
 
         var message = MessageBuilder.withPayload(event.payload());
         GameEventHeaders.of(event).forEach(message::setHeader);
 
-        if (!streamBridge.send(OUTPUT_BINDING, message.build())) {
+        if (!streamBridge.send(binding, message.build())) {
             throw new IllegalStateException("Spring Cloud Stream rejected game event " + event.eventType());
         }
     }

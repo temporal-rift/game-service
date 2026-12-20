@@ -2,6 +2,7 @@ package io.github.temporalrift.game.action.infrastructure.adapter.in.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -34,6 +35,7 @@ import io.github.temporalrift.game.action.application.port.in.RecordActivistDecl
 import io.github.temporalrift.game.action.application.port.in.SelectHandUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase;
+import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.action.domain.CardNotInHandException;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundClosedException;
 import io.github.temporalrift.game.action.domain.actionround.CardNotEligibleForRoundException;
@@ -80,6 +82,9 @@ class ActionControllerTest {
     SubmitRoundActionUseCase submitRoundActionUseCase;
 
     @MockitoBean
+    SubmitRoundPlanUseCase submitRoundPlanUseCase;
+
+    @MockitoBean
     SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase;
 
     @MockitoBean
@@ -93,6 +98,23 @@ class ActionControllerTest {
 
     private RequestPostProcessor auth() {
         return authentication(new PlayerAuthenticationToken(new PlayerPrincipal(PLAYER_ID)));
+    }
+
+    @Test
+    void roundPlanAcceptsAnOrdinaryCardWithBothOptionalTargetListsOmitted() throws Exception {
+        var planId = UUID.randomUUID();
+        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
+                .willReturn(planId);
+        var json = """
+                {"planId":"%s","card":{"cardInstanceId":"%s","targetEventId":"%s","targetOutcomeId":"%s"}}
+                """.formatted(planId, CARD_INSTANCE_ID, TARGET_EVENT_ID, TARGET_OUTCOME_ID);
+        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
+                        .with(auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.planId").value(planId.toString()))
+                .andExpect(jsonPath("$.status").value("LOCKED"));
     }
 
     @Test

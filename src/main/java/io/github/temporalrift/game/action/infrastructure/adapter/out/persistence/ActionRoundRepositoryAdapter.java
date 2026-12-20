@@ -11,6 +11,7 @@ import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 @Component
 class ActionRoundRepositoryAdapter implements ActionRoundRepository {
@@ -55,6 +56,9 @@ class ActionRoundRepositoryAdapter implements ActionRoundRepository {
         entity.setRoundNumber(round.roundNumber());
         entity.setStatus(round.status().name());
         entity.setTimerSeconds(round.timerSeconds());
+        entity.setActionMode(round.actionMode().name());
+        entity.setDeadline(round.deadline());
+        entity.setAcceptedPlans(round.acceptedPlans());
         entity.setClosedReason(round.closedReason());
         entity.setPendingPlayerIds(round.pendingPlayerIds().toArray(UUID[]::new));
         entity.setSubmittedActions(round.submittedActions().stream()
@@ -66,7 +70,12 @@ class ActionRoundRepositoryAdapter implements ActionRoundRepository {
 
     private ActionRound toDomain(ActionRoundJpaEntity entity) {
         var config = new ActionRoundConfig(
-                entity.getGameId(), entity.getEraNumber(), entity.getRoundNumber(), entity.getTimerSeconds());
+                entity.getGameId(),
+                entity.getEraNumber(),
+                entity.getRoundNumber(),
+                entity.getTimerSeconds(),
+                ActionMode.valueOf(entity.getActionMode()),
+                entity.getDeadline());
         var state = new ActionRound.PersistedState(
                 RoundStatus.valueOf(entity.getStatus()),
                 entity.getClosedReason(),
@@ -74,7 +83,8 @@ class ActionRoundRepositoryAdapter implements ActionRoundRepository {
                 entity.getSubmittedActions().stream()
                         .map(StoredSubmittedAction::toDomain)
                         .collect(ArrayList::new, ArrayList::add, ArrayList::addAll),
-                new ArrayList<>(Arrays.asList(entity.getPassedPlayerIds())));
+                new ArrayList<>(Arrays.asList(entity.getPassedPlayerIds())),
+                entity.getAcceptedPlans());
         return ActionRound.reconstitute(entity.getId(), config, state);
     }
 }

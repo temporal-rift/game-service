@@ -1,0 +1,146 @@
+package io.github.temporalrift.game.action.application.command;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import io.github.temporalrift.game.PersistenceIntegrationTest;
+import io.github.temporalrift.game.action.domain.actionround.ActionRound;
+import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlanConflictException;
+import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
+import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
+import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
+import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
+import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
+
+@PersistenceIntegrationTest
+class SubmitRoundPlanConcurrencyIT {
+
+    @Autowired
+    ActionRoundRepository rounds;
+
+    @Autowired
+    PlayerStateRepository players;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    EntityManager entityManager;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void acceptanceAndExpirySerializeOnTheSameRound(boolean acceptanceFirst) throws Exception {
+        var gameId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        var roundId = UUID.randomUUID();
+        var deadline = Instant.parse("2099-01-01T00:01:00Z");
+        var command = new RoundPlan(UUID.randomUUID(), playerId, null, null);
+        var handler = new SubmitRoundPlanCommandHandler(
+                rounds,
+                players,
+                mock(PlayCardCommandHandler.class),
+                mock(PlaySpecialActionCommandHandler.class),
+                mock(ActionEventPublisher.class),
+                Clock.fixed(deadline.minusSeconds(1), ZoneOffset.UTC));
+        transactions.executeWithoutResult(_ -> {
+            rounds.save(new ActionRound(
+                    roundId,
+                    new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
+                    List.of(playerId)));
+            players.save(new PlayerState(UUID.randomUUID(), gameId, playerId));
+        });
+        var firstHasLock = new CountDownLatch(1);
+        var secondHasStarted = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var accepted = executor.submit(() -> {
+                try {
+                    return transactions.execute(_ -> {
+                        if (!acceptanceFirst) {
+                            awaitLatch(firstHasLock);
+                            secondHasStarted.countDown();
+                        }
+                        var result = handler.handle(gameId, 1, 1, command);
+                        if (acceptanceFirst) {
+                            firstHasLock.countDown();
+                            awaitLatch(secondHasStarted);
+                        }
+                        return result;
+                    });
+                } catch (RoundPlanConflictException _) {
+                    return null;
+                }
+            });
+            var expiry = executor.submit(() -> transactions.executeWithoutResult(_ -> {
+                if (acceptanceFirst) {
+                    awaitLatch(firstHasLock);
+                    secondHasStarted.countDown();
+                }
+                var locked = rounds.findByGameIdAndEraNumberAndRoundNumberWithLock(gameId, 1, 1)
+                        .orElseThrow();
+                locked.close("TIMER_EXPIRED");
+                rounds.save(locked);
+                if (!acceptanceFirst) {
+                    firstHasLock.countDown();
+                    awaitLatch(secondHasStarted);
+                }
+            }));
+            var receipt = accepted.get(15, TimeUnit.SECONDS);
+            expiry.get(15, TimeUnit.SECONDS);
+            assertThat(receipt).isEqualTo(acceptanceFirst ? command.planId() : null);
+            transactions.executeWithoutResult(_ -> {
+                var closed = rounds.findById(roundId).orElseThrow();
+                assertThat(closed.status()).isEqualTo(RoundStatus.CLOSED);
+                assertThat(closed.pendingPlayerIds()).isEmpty();
+                if (acceptanceFirst) {
+                    assertThat(closed.acceptedPlans()).containsExactly(command);
+                    assertThat(handler.handle(gameId, 1, 1, command)).isEqualTo(command.planId());
+                } else {
+                    assertThat(closed.acceptedPlans()).isEmpty();
+                }
+            });
+        } finally {
+            transactions.executeWithoutResult(_ -> {
+                entityManager
+                        .createNativeQuery("delete from action_round where game_id = :game")
+                        .setParameter("game", gameId)
+                        .executeUpdate();
+                entityManager
+                        .createNativeQuery("delete from player_state where game_id = :game")
+                        .setParameter("game", gameId)
+                        .executeUpdate();
+            });
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Concurrent round operation did not start");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Concurrent round operation was interrupted", ex);
+        }
+    }
+}

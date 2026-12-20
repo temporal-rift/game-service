@@ -15,6 +15,7 @@ import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionU
 import io.github.temporalrift.game.action.domain.CardNotInHandException;
 import io.github.temporalrift.game.action.domain.actionround.RoundNotFoundException;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
+import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
 import io.github.temporalrift.game.action.domain.playerstate.PlayerStateNotFoundException;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
@@ -71,6 +72,18 @@ class PlayCardCommandHandler {
         var playerState = playerStateRepository
                 .findByGameIdAndPlayerId(command.gameId(), command.playerId())
                 .orElseThrow(() -> new PlayerStateNotFoundException(command.gameId(), command.playerId()));
+        var action = validate(command, playerState);
+        var allSubmitted = round.submit(action);
+        playerState.removeCard(command.cardInstanceId());
+        actionRoundRepository.save(round);
+        playerStateRepository.save(playerState);
+        ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
+
+        return new Result(
+                command.gameId(), command.eraNumber(), command.roundNumber(), command.playerId(), allSubmitted);
+    }
+
+    SubmittedAction.CardAction validate(PlayCard command, PlayerState playerState) {
         var submittedCard = playerState.hand().stream()
                 .filter(card -> card.cardInstanceId().equals(command.cardInstanceId()))
                 .findFirst()
@@ -108,13 +121,6 @@ class PlayCardCommandHandler {
                 command.targetEventId());
         gameParticipantValidator.requireParticipant(command.gameId(), command.targetPlayerId());
         gameParticipantValidator.requireParticipants(command.gameId(), command.targetPlayerIds());
-        var allSubmitted = round.submit(action);
-        playerState.removeCard(command.cardInstanceId());
-        actionRoundRepository.save(round);
-        playerStateRepository.save(playerState);
-        ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
-
-        return new Result(
-                command.gameId(), command.eraNumber(), command.roundNumber(), command.playerId(), allSubmitted);
+        return action;
     }
 }

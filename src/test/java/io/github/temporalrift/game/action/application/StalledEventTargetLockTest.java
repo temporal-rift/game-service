@@ -17,7 +17,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
+import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
+import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -33,12 +35,6 @@ class StalledEventTargetLockTest {
     @Mock
     ActionRoundRepository actionRoundRepository;
 
-    @Mock
-    ActionRound round1;
-
-    @Mock
-    ActionRound round2;
-
     @InjectMocks
     StalledEventTargetLock lock;
 
@@ -52,9 +48,7 @@ class StalledEventTargetLockTest {
     @DisplayName("round 1 Stall locks the event for round 2")
     void round1StallLocksEventForRound2() {
         var eventId = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions()).willReturn(List.of(stallAction(UUID.randomUUID(), eventId)));
+        givenClosedRound(1, List.of(stallAction(UUID.randomUUID(), eventId)));
 
         assertThat(lock.stalledEventIds(GAME_ID, ERA, 2)).containsExactly(eventId);
     }
@@ -76,11 +70,8 @@ class StalledEventTargetLockTest {
         var eventId = UUID.randomUUID();
         var staller = UUID.randomUUID();
         var nullifier = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions())
-                .willReturn(List.of(
-                        stallAction(staller, eventId), nullifyAction(nullifier, CardGrade.I, List.of(staller))));
+        givenClosedRound(
+                1, List.of(stallAction(staller, eventId), nullifyAction(nullifier, CardGrade.I, List.of(staller))));
 
         assertThat(lock.stalledEventIds(GAME_ID, ERA, 2)).isEmpty();
     }
@@ -93,10 +84,9 @@ class StalledEventTargetLockTest {
         var stallerA = UUID.randomUUID();
         var stallerB = UUID.randomUUID();
         var nullifier = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions())
-                .willReturn(List.of(
+        givenClosedRound(
+                1,
+                List.of(
                         stallAction(stallerA, eventA),
                         stallAction(stallerB, eventB),
                         nullifyAction(nullifier, CardGrade.II, List.of(stallerA, stallerB))));
@@ -113,10 +103,9 @@ class StalledEventTargetLockTest {
         var staller = UUID.randomUUID();
         var nullifierA = UUID.randomUUID();
         var nullifierB = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions())
-                .willReturn(List.of(
+        givenClosedRound(
+                1,
+                List.of(
                         stallAction(staller, eventId),
                         nullifyAction(nullifierA, CardGrade.I, List.of(staller)),
                         nullifyAction(nullifierB, CardGrade.I, List.of(nullifierA))));
@@ -133,10 +122,9 @@ class StalledEventTargetLockTest {
         var staller = UUID.randomUUID();
         var nullifierA = UUID.randomUUID();
         var nullifierB = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions())
-                .willReturn(List.of(
+        givenClosedRound(
+                1,
+                List.of(
                         stallAction(staller, eventId),
                         nullifyAction(nullifierA, CardGrade.I, List.of(nullifierB)),
                         nullifyAction(nullifierB, CardGrade.I, List.of(nullifierA))));
@@ -149,12 +137,8 @@ class StalledEventTargetLockTest {
     void round3SeesBothPriorRounds() {
         var eventA = UUID.randomUUID();
         var eventB = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 2))
-                .willReturn(Optional.of(round2));
-        given(round1.submittedActions()).willReturn(List.of(stallAction(UUID.randomUUID(), eventA)));
-        given(round2.submittedActions()).willReturn(List.of(stallAction(UUID.randomUUID(), eventB)));
+        givenClosedRound(1, List.of(stallAction(UUID.randomUUID(), eventA)));
+        givenClosedRound(2, List.of(stallAction(UUID.randomUUID(), eventB)));
 
         assertThat(lock.stalledEventIds(GAME_ID, ERA, 3)).containsExactlyInAnyOrder(eventA, eventB);
     }
@@ -164,9 +148,7 @@ class StalledEventTargetLockTest {
     void stalledEventIsRejected() {
         var stalledEventId = UUID.randomUUID();
         var liveEventId = UUID.randomUUID();
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions()).willReturn(List.of(stallAction(UUID.randomUUID(), stalledEventId)));
+        givenClosedRound(1, List.of(stallAction(UUID.randomUUID(), stalledEventId)));
 
         assertThatExceptionOfType(InvalidActionTargetException.class)
                 .isThrownBy(() -> lock.requireEventNotStalled(GAME_ID, ERA, 2, stalledEventId))
@@ -195,9 +177,7 @@ class StalledEventTargetLockTest {
                 staller,
                 null,
                 null);
-        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, 1))
-                .willReturn(Optional.of(round1));
-        given(round1.submittedActions()).willReturn(List.of(stallAction(staller, eventId), legacyNullify));
+        givenClosedRound(1, List.of(stallAction(staller, eventId), legacyNullify));
 
         assertThat(lock.stalledEventIds(GAME_ID, ERA, 2)).isEmpty();
     }
@@ -208,6 +188,15 @@ class StalledEventTargetLockTest {
         assertThatCode(() -> lock.requireEventNotStalled(GAME_ID, ERA, 2, null)).doesNotThrowAnyException();
         assertThatCode(() -> lock.requireEventNotStalled(GAME_ID, ERA, 1, UUID.randomUUID()))
                 .doesNotThrowAnyException();
+    }
+
+    private void givenClosedRound(int number, List<SubmittedAction> actions) {
+        var round = ActionRound.reconstitute(
+                UUID.randomUUID(),
+                new ActionRoundConfig(GAME_ID, ERA, number, 60),
+                new ActionRound.PersistedState(RoundStatus.CLOSED, "ALL_SUBMITTED", List.of(), actions));
+        given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, number))
+                .willReturn(Optional.of(round));
     }
 
     private static SubmittedAction.CardAction stallAction(UUID playerId, UUID eventId) {
