@@ -217,6 +217,17 @@ class CardActionPlayWindowTest {
     }
 
     @Test
+    void pushAndSuppressRequireAnOutcomeCoordinate() {
+        for (var cardType : List.of(CardType.PUSH, CardType.SUPPRESS)) {
+            var action = new SubmittedAction.CardAction(
+                    UUID.randomUUID(), UUID.randomUUID(), cardType, UUID.randomUUID(), null, null);
+            assertThatExceptionOfType(InvalidActionTargetException.class)
+                    .isThrownBy(() -> action.validate(1, 1))
+                    .withMessageContaining("targetOutcomeId");
+        }
+    }
+
+    @Test
     void eventTargetingCardWithoutTargetEventIsRejected() {
         for (var cardType : new CardType[] {CardType.PUSH, CardType.SUPPRESS, CardType.SCAN}) {
             var action = new SubmittedAction.CardAction(

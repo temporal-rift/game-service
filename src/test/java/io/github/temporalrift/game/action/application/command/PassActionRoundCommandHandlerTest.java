@@ -98,7 +98,7 @@ class PassActionRoundCommandHandlerTest {
         // given
         var round = openRound();
         round.submit(new SubmittedAction.CardAction(
-                OTHER_PLAYER_ID, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, null));
+                OTHER_PLAYER_ID, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
         round.pullEvents();
         givenRound(round);
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
@@ -149,7 +149,7 @@ class PassActionRoundCommandHandlerTest {
         // given
         var round = openRound();
         round.submit(new SubmittedAction.CardAction(
-                PLAYER_ID, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, null));
+                PLAYER_ID, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
         givenRound(round);
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
 

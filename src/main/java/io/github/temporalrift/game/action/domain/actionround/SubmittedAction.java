@@ -258,6 +258,9 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
             if (targetEventId == null) {
                 throw InvalidActionTargetException.cardRequiresTargetEvent(cardType);
             }
+            if ((cardType == CardType.PUSH || cardType == CardType.SUPPRESS) && targetOutcomeId == null) {
+                throw InvalidActionTargetException.requiresTargetOutcome(cardType);
+            }
             if (!TWO_OUTCOME_CARD_TYPES.contains(cardType)) {
                 return;
             }

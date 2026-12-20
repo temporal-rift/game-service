@@ -37,7 +37,13 @@ class ActionRoundTest {
     }
 
     static SubmittedAction.CardAction card(UUID playerId, CardType cardType) {
-        return new SubmittedAction.CardAction(playerId, UUID.randomUUID(), cardType, UUID.randomUUID(), null, null);
+        return new SubmittedAction.CardAction(
+                playerId,
+                UUID.randomUUID(),
+                cardType,
+                UUID.randomUUID(),
+                null,
+                cardType == CardType.PUSH || cardType == CardType.SUPPRESS ? UUID.randomUUID() : null);
     }
 
     static SubmittedAction.CardAction card(
