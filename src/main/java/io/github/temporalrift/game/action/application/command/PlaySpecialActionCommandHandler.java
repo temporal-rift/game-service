@@ -26,6 +26,7 @@ import io.github.temporalrift.game.action.domain.activisterastate.ActivistEraSta
 import io.github.temporalrift.game.action.domain.activisterastate.ExposeTargetNotEligibleException;
 import io.github.temporalrift.game.action.domain.activisterastate.ExposeUnavailableException;
 import io.github.temporalrift.game.action.domain.activisterastate.ProbabilityInfluenceSignature;
+import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
 import io.github.temporalrift.game.action.domain.playerstate.PlayerStateNotFoundException;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
@@ -96,11 +97,7 @@ class PlaySpecialActionCommandHandler {
 
     @Transactional
     public Result handle(PlaySpecial command) {
-        // THREAD's and REWEAVE's targets are not-yet-resolved outcomes in the current era, validated the same way
-        // as every other current-era-targeting special. Whether they are still live is verified downstream by
-        // timeline-service's chain saga.
-        actionTargetValidator.validate(
-                command.gameId(), command.eraNumber(), command.targetEventId(), command.targetOutcomeId());
+        validateTarget(command);
         var round = actionRoundRepository
                 .findByGameIdAndEraNumberAndRoundNumberWithLock(
                         command.gameId(), command.eraNumber(), command.roundNumber())
@@ -109,6 +106,24 @@ class PlaySpecialActionCommandHandler {
         var playerState = playerStateRepository
                 .findByGameIdAndPlayerId(command.gameId(), command.playerId())
                 .orElseThrow(() -> new PlayerStateNotFoundException(command.gameId(), command.playerId()));
+        var action = validateAndReserve(command, playerState);
+        var allSubmitted = round.submit(action);
+        actionRoundRepository.save(round);
+        ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
+
+        return new Result(
+                command.gameId(), command.eraNumber(), command.roundNumber(), command.playerId(), allSubmitted);
+    }
+
+    void validateTarget(PlaySpecial command) {
+        // THREAD's and REWEAVE's targets are not-yet-resolved outcomes in the current era, validated the same way
+        // as every other current-era-targeting special. Whether they are still live is verified downstream by
+        // timeline-service's chain saga.
+        actionTargetValidator.validate(
+                command.gameId(), command.eraNumber(), command.targetEventId(), command.targetOutcomeId());
+    }
+
+    SubmittedAction.SpecialActionSubmission validateAndReserve(PlaySpecial command, PlayerState playerState) {
         var faction = playerState.faction();
         if (faction == null) {
             throw new FactionRequiredException(command.playerId());
@@ -175,12 +190,7 @@ class PlaySpecialActionCommandHandler {
         if (usage != null) {
             specialActionEraUsageRepository.save(usage);
         }
-        var allSubmitted = round.submit(action);
-        actionRoundRepository.save(round);
-        ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
-
-        return new Result(
-                command.gameId(), command.eraNumber(), command.roundNumber(), command.playerId(), allSubmitted);
+        return action;
     }
 
     private void recordExpose(PlaySpecial command) {
@@ -188,7 +198,8 @@ class PlaySpecialActionCommandHandler {
         var targetAction = actionRoundRepository
                 .findByGameIdAndEraNumberAndRoundNumber(command.gameId(), command.eraNumber(), 1)
                 .flatMap(round -> round.submittedActions().stream()
-                        .filter(action -> action.playerId().equals(targetPlayerId))
+                        .filter(action ->
+                                action.playerId().equals(targetPlayerId) && action.family() == ActionFamily.CARD)
                         .findFirst())
                 .filter(action -> action.family() == ActionFamily.CARD)
                 .filter(action -> action.publicCategory()

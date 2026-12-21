@@ -70,6 +70,7 @@ import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
@@ -207,6 +208,23 @@ class EraSagaAdvancerTest {
             stored.set(state);
             return state;
         });
+    }
+
+    @Test
+    void twoSlotSettlementAdvancesOnceAndRejectsLegacyMode() {
+        givenMutableState(new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_1, PLAYER_IDS));
+        var legacy = new Game(GAME_ID, LOBBY_ID, List.of());
+        var twoSlot = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(legacy), Optional.of(twoSlot));
+        var settled = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 1);
+        advancer.handleRoundSettled(settled);
+        then(applicationEventPublisher).shouldHaveNoInteractions();
+        advancer.handleRoundSettled(settled);
+        advancer.handleRoundSettled(settled);
+        then(applicationEventPublisher)
+                .should()
+                .publishEvent(new StartActionRoundRequested(GAME_ID, 1, 2, PLAYER_IDS, PLAYER_IDS));
+        then(applicationEventPublisher).shouldHaveNoMoreInteractions();
     }
 
     @Test

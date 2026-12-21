@@ -1859,7 +1859,7 @@ class ActionRoundSagaImplTest {
                     new ActionRoundConfig(GAME_ID, ERA_NUMBER, ROUND_NUMBER, TIMER_SECONDS),
                     List.of(PLAYER_1, PLAYER_2));
             round.submit(new SubmittedAction.CardAction(
-                    PLAYER_1, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, null));
+                    PLAYER_1, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
             round.pass(PLAYER_2);
             round.pullEvents();
             given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_2))

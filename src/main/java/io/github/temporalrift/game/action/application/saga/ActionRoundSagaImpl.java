@@ -27,7 +27,6 @@ import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundParticipants;
 import io.github.temporalrift.game.action.domain.actionround.CloseOutcome;
-import io.github.temporalrift.game.action.domain.actionround.RoundCancellation;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistEraState;
 import io.github.temporalrift.game.action.domain.activisterastate.ProbabilityInfluenceSignature;
@@ -50,6 +49,7 @@ import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardDrawWeights;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.EntropyCoordinate;
@@ -119,6 +119,28 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
     @Transactional(propagation = REQUIRES_NEW)
     public StartResult start(
             UUID gameId, int eraNumber, int roundNumber, List<UUID> playerIds, List<UUID> activePlayerIds) {
+        return openRound(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, ActionMode.SINGLE_SLOT);
+    }
+
+    @Override
+    @Transactional(propagation = REQUIRES_NEW)
+    public StartResult start(
+            UUID gameId,
+            int eraNumber,
+            int roundNumber,
+            List<UUID> playerIds,
+            List<UUID> activePlayerIds,
+            ActionMode actionMode) {
+        return openRound(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, actionMode);
+    }
+
+    private StartResult openRound(
+            UUID gameId,
+            int eraNumber,
+            int roundNumber,
+            List<UUID> playerIds,
+            List<UUID> activePlayerIds,
+            ActionMode actionMode) {
         // Declaration handlers lock one player row before checking the Round-1 boundary. Locking
         // every player row here prevents a declaration from being accepted after we read it but
         // before the round is created: either this transaction sees it, or the handler sees Round 1.
@@ -127,8 +149,10 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         var timerSeconds = gameRules.actionRoundTimerSeconds(playerIds.size());
         var timerExpiresAt = clock.instant().plusSeconds(timerSeconds);
 
+        var roundPlayerIds = actionMode == ActionMode.TWO_SLOT ? activePlayerIds : playerIds;
         List<SubmittedAction> declaredActions = roundNumber == 1
                 ? activistEraStateRepository.findDeclaredByGameIdAndEraNumber(gameId, eraNumber).stream()
+                        .filter(state -> roundPlayerIds.contains(state.activistPlayerId()))
                         .<SubmittedAction>map(state -> new SubmittedAction.SpecialActionSubmission(
                                 state.activistPlayerId(),
                                 Faction.ACTIVISTS,
@@ -140,15 +164,16 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                                 null))
                         .toList()
                 : List.<SubmittedAction>of();
-        var pendingPlayerIds = playerIds.stream()
-                .filter(playerId -> declaredActions.stream()
-                        .noneMatch(action -> action.playerId().equals(playerId)))
+        var pendingPlayerIds = roundPlayerIds.stream()
+                .filter(playerId -> actionMode == ActionMode.TWO_SLOT
+                        || declaredActions.stream()
+                                .noneMatch(action -> action.playerId().equals(playerId)))
                 .toList();
         stateManager.initWaiting(sagaId, gameId, eraNumber, roundNumber, pendingPlayerIds, timerExpiresAt);
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(gameId, eraNumber, roundNumber, timerSeconds),
-                new ActionRoundParticipants(playerIds, declaredActions));
+                new ActionRoundConfig(gameId, eraNumber, roundNumber, timerSeconds, actionMode, timerExpiresAt),
+                new ActionRoundParticipants(roundPlayerIds, declaredActions));
         actionRoundRepository.save(round);
         ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
         // Before any close below: a round whose players all declared closes inside this call, and the
@@ -200,7 +225,11 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 .orElseThrow(() -> new IllegalStateException(
                         "ActionRound not found for game " + gameId + " era " + eraNumber + " round " + roundNumber));
 
-        var outcome = round.close(closeReason);
+        var effectiveCloseReason = round.actionMode() == ActionMode.TWO_SLOT
+                        && round.pendingPlayerIds().isEmpty()
+                ? CLOSE_REASON_ALL_SUBMITTED
+                : closeReason;
+        var outcome = round.close(effectiveCloseReason);
 
         switch (outcome) {
             case CloseOutcome.AlreadyClosing _ -> {
@@ -210,7 +239,7 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 stateManager.complete(gameId, eraNumber, roundNumber);
             }
             case CloseOutcome.Closed(var skippedPlayerIds) -> {
-                if (closeReason.equals(CLOSE_REASON_TIMER_EXPIRED)) {
+                if (effectiveCloseReason.equals(CLOSE_REASON_TIMER_EXPIRED)) {
                     actionEventPublisher.publish(DomainEventEnvelope.create(
                             round.id(),
                             ActionRound.AGGREGATE_TYPE,
@@ -422,21 +451,18 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
     // see publishFinalRoundActionFacts, which applies this same round-scoped correlation across every
     // round of the era in one synchronous, non-racing pass.
     private List<EraActionFactsFinalized.CorruptCorrelationFact> correlateCorruptCardsForRound(ActionRound round) {
-        var cancelledPlayerIds = RoundCancellation.cancelledPlayerIds(round.submittedActions());
-        var shiftCardsByPlayer = round.submittedActions().stream()
+        var shiftCardsByPlayer = round.liveActions().stream()
                 .filter(SubmittedAction.CardAction.class::isInstance)
                 .map(SubmittedAction.CardAction.class::cast)
-                .filter(card -> !cancelledPlayerIds.contains(card.playerId()))
                 .filter(card -> card.cardType() == CardType.PUSH
                         || card.cardType() == CardType.SUPPRESS
                         || card.cardType() == CardType.SWING)
                 .collect(Collectors.toMap(SubmittedAction.CardAction::playerId, card -> card));
 
         var correlations = new ArrayList<EraActionFactsFinalized.CorruptCorrelationFact>();
-        round.submittedActions().stream()
+        round.liveActions().stream()
                 .filter(SubmittedAction.SpecialActionSubmission.class::isInstance)
                 .map(SubmittedAction.SpecialActionSubmission.class::cast)
-                .filter(special -> !cancelledPlayerIds.contains(special.playerId()))
                 .filter(special -> special.specialAction() == SpecialAction.CORRUPT)
                 .forEach(corrupt -> {
                     var targetCard = shiftCardsByPlayer.get(corrupt.targetPlayerId());
@@ -486,8 +512,7 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         }
         var cancelledExposePlayerIds = actionRoundRepository
                 .findByGameIdAndEraNumberAndRoundNumber(gameId, eraNumber, SIGNATURE_REVEAL_ROUND_NUMBER)
-                .map(ActionRound::submittedActions)
-                .map(RoundCancellation::cancelledPlayerIds)
+                .map(ActionRoundSagaImpl::cancelledSpecialPlayerIds)
                 .orElseGet(Set::of);
         exposedStates.stream()
                 .filter(state -> !cancelledExposePlayerIds.contains(state.activistPlayerId()))
@@ -666,8 +691,16 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         return eraRounds.stream()
                 .filter(actionRound -> actionRound.roundNumber() == roundNumber)
                 .findFirst()
-                .map(ActionRound::submittedActions)
-                .map(RoundCancellation::cancelledPlayerIds)
+                .map(ActionRoundSagaImpl::cancelledSpecialPlayerIds)
                 .orElseGet(Set::of);
+    }
+
+    private static Set<UUID> cancelledSpecialPlayerIds(ActionRound round) {
+        var live = round.liveActions();
+        return round.submittedActions().stream()
+                .filter(SubmittedAction.SpecialActionSubmission.class::isInstance)
+                .filter(action -> !live.contains(action))
+                .map(SubmittedAction::playerId)
+                .collect(Collectors.toSet());
     }
 }

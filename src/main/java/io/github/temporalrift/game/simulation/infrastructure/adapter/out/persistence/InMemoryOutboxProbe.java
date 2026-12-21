@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.modulith.events.core.EventPublicationRepository;
 import org.springframework.stereotype.Component;
 
+import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryOutboundDeliveryQueue;
 import io.github.temporalrift.game.simulation.domain.port.out.OutboxProbe;
 
 @Component
@@ -14,12 +15,15 @@ class InMemoryOutboxProbe implements OutboxProbe {
 
     private final EventPublicationRepository publications;
 
-    InMemoryOutboxProbe(EventPublicationRepository publications) {
+    private final InMemoryOutboundDeliveryQueue deliveries;
+
+    InMemoryOutboxProbe(EventPublicationRepository publications, InMemoryOutboundDeliveryQueue deliveries) {
         this.publications = publications;
+        this.deliveries = deliveries;
     }
 
     @Override
     public int pendingPublications() {
-        return publications.findIncompletePublications().size();
+        return publications.findIncompletePublications().size() + deliveries.pendingCount();
     }
 }

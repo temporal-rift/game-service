@@ -14,6 +14,8 @@ import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 public class OutboundIntegrationEventPublisher {
 
     public static final String GAME_EVENTS_CHANNEL = "gameEvents";
+    public static final String ROUND_RESOLUTION_CHANNEL = "roundResolution";
+    public static final String ACTOR_ROUND_PLANS_CHANNEL = "actorRoundPlans";
 
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ObjectMapper objectMapper;
@@ -28,15 +30,19 @@ public class OutboundIntegrationEventPublisher {
 
     /** Persists the event and relays it through the single channel-level outbound path. */
     public void publish(String eventType, Object payload, DomainEventEnvelope<?> envelope) {
+        publishTo(GAME_EVENTS_CHANNEL, eventType, payload, envelope);
+    }
+
+    public <T> T toContract(Object source, Class<T> contract) {
+        return objectMapper.convertValue(source, contract);
+    }
+
+    public void publishTo(String channel, String eventType, Object payload, DomainEventEnvelope<?> envelope) {
         validatePayload(eventType, payload);
         var headers = new LinkedHashMap<String, Object>();
         DomainEventHeaders.populate(headers, envelope, eventType);
         applicationEventPublisher.publishEvent(new OutboundIntegrationEvent(
-                GAME_EVENTS_CHANNEL,
-                eventType,
-                envelope.gameId().toString(),
-                objectMapper.valueToTree(payload),
-                headers));
+                channel, eventType, envelope.gameId().toString(), objectMapper.valueToTree(payload), headers));
     }
 
     private void validatePayload(String eventType, Object payload) {

@@ -1,16 +1,24 @@
 package io.github.temporalrift.game.action.infrastructure.adapter.out.kafka;
 
+import static io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.ActionMode.TWO_SLOT;
+
 import jakarta.validation.Validator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract;
+import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelContract.ActorRoundPlanLockedPayload;
+import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.FrozenRoundPlan;
+import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.RoundResolutionRequestedPayload;
+import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.RoundSlotTarget;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
 import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
 import io.github.temporalrift.game.action.domain.event.ActionRoundTimerExpired;
 import io.github.temporalrift.game.action.domain.event.ActivistDeclarationRecorded;
+import io.github.temporalrift.game.action.domain.event.ActorRoundPlanLocked;
 import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered;
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
@@ -23,6 +31,9 @@ import io.github.temporalrift.game.action.domain.event.ParadoxResolutionCardsOff
 import io.github.temporalrift.game.action.domain.event.ParadoxResolutionPassed;
 import io.github.temporalrift.game.action.domain.event.PlayerJammed;
 import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
+import io.github.temporalrift.game.action.domain.event.RoundActionModeSelected;
+import io.github.temporalrift.game.action.domain.event.RoundParticipantReady;
+import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
 import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
@@ -31,7 +42,7 @@ import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka.OutboundIntegrationEventPublisher;
 
-/** Publishes action events through the single durable {@code gameEvents} AsyncAPI channel. */
+/** Publishes action events and restricted round facts through durable outbound channels. */
 @Component
 class ActionEventPublisherAdapter implements ActionEventPublisher {
 
@@ -62,6 +73,23 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
     @Override
     public void publish(DomainEventEnvelope<ActionEventPayload> event) {
         switch (event.payload()) {
+            case ActorRoundPlanLocked payload ->
+                outboundEvents.publishTo(
+                        OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL,
+                        "ActorRoundPlanLocked",
+                        outboundEvents.toContract(payload, ActorRoundPlanLockedPayload.class),
+                        event);
+            case RoundParticipantReady payload ->
+                outboundEvents.publish(
+                        "RoundParticipantReady",
+                        outboundEvents.toContract(payload, GeneratedChannelContract.RoundParticipantReadyPayload.class),
+                        event);
+            case RoundActionModeSelected payload ->
+                outboundEvents.publish(
+                        "RoundActionModeSelected",
+                        outboundEvents.toContract(
+                                payload, GeneratedChannelContract.RoundActionModeSelectedPayload.class),
+                        event);
             case DeclarationWindowOpened payload ->
                 outboundEvents.publish("DeclarationWindowOpened", mapper.toWire(payload), event);
             case DeclarationOptionsOffered payload ->
@@ -102,6 +130,21 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
     @Override
     public void publishRoundClosed(DomainEventEnvelope<ActionRoundClosed> event) {
         outboundEvents.publish("ActionRoundClosed", mapper.toWire(event.payload()), event);
+    }
+
+    @Override
+    public void publishFrozenRound(DomainEventEnvelope<RoundResolutionRequested> event) {
+        var frozen = event.payload();
+        var plans = frozen.plans().stream()
+                .map(plan -> outboundEvents.toContract(plan, FrozenRoundPlan.class))
+                .toList();
+        var cancellations = frozen.cancelledSlots().stream()
+                .map(target -> outboundEvents.toContract(target, RoundSlotTarget.class))
+                .toList();
+        var payload = new RoundResolutionRequestedPayload(
+                frozen.gameId(), frozen.eraNumber(), frozen.roundNumber(), TWO_SLOT, plans, cancellations);
+        outboundEvents.publishTo(
+                OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL, "RoundResolutionRequested", payload, event);
     }
 
     @Override

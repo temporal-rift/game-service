@@ -38,6 +38,11 @@ class EraSagaEventListener {
     }
 
     @ApplicationModuleListener
+    void onRoundResolutionSettled(RoundResolutionSettledApplicationEvent event) {
+        eraSagaAdvancer.handleRoundSettled(event);
+    }
+
+    @ApplicationModuleListener
     void onScoresUpdated(ScoresUpdated event) {
         eraSagaAdvancer.handleScoresUpdated(event.gameId(), event);
     }

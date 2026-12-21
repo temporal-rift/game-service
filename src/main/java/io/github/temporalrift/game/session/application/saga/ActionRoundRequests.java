@@ -39,6 +39,7 @@ class ActionRoundRequests {
                 eraNumber,
                 roundNumber,
                 playerIds,
-                playerIds.stream().filter(activePlayerIds::contains).toList());
+                playerIds.stream().filter(activePlayerIds::contains).toList(),
+                game.actionMode());
     }
 }

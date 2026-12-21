@@ -7,7 +7,10 @@ package io.github.temporalrift.game.action.domain.event;
  * an un-routed action event cannot reach production unnoticed.
  */
 public sealed interface ActionEventPayload
-        permits ActivistDeclarationRecorded,
+        permits ActorRoundPlanLocked,
+                RoundParticipantReady,
+                RoundActionModeSelected,
+                ActivistDeclarationRecorded,
                 ActionRoundPassed,
                 ActionRoundStarted,
                 ActionRoundTimerExpired,

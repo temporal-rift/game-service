@@ -24,6 +24,7 @@ import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -86,7 +87,8 @@ class SessionRulesPropertiesTest {
                 2,
                 2,
                 Set.of(),
-                PROBABILITY);
+                PROBABILITY,
+                ActionMode.SINGLE_SLOT);
     }
 
     @Test
@@ -142,7 +144,8 @@ class SessionRulesPropertiesTest {
                         2,
                         2,
                         Set.of(),
-                        PROBABILITY))
+                        PROBABILITY,
+                        ActionMode.SINGLE_SLOT))
                 .withMessage("cards-per-deal must be greater than or equal to cards-per-hand");
     }
 
@@ -178,7 +181,8 @@ class SessionRulesPropertiesTest {
                                 CardType.INTERCEPT,
                                 CardType.SCAN,
                                 CardType.COLLIDE),
-                        PROBABILITY))
+                        PROBABILITY,
+                        ActionMode.SINGLE_SLOT))
                 .withMessage("hand-deal-forced-types must not exceed cards-per-deal");
     }
 
@@ -206,7 +210,8 @@ class SessionRulesPropertiesTest {
                                 2,
                                 2,
                                 Set.of(),
-                                PROBABILITY)
+                                PROBABILITY,
+                                ActionMode.SINGLE_SLOT)
                         .declarationTimerSeconds(7))
                 .isEqualTo(120);
     }
@@ -417,7 +422,8 @@ class SessionRulesPropertiesTest {
                         2,
                         2,
                         Set.of(),
-                        PROBABILITY))
+                        PROBABILITY,
+                        ActionMode.SINGLE_SLOT))
                 .withMessage("declaration-timer-seconds must contain only positive values");
     }
 }

@@ -186,7 +186,7 @@ class StartGameSagaImpl implements StartGameSaga {
         var gameDeck = buildDeck();
         // Read once: the game keeps these rules for its whole life, and GameStarted announces the same values.
         var standingsFormat = standingsRules.format();
-        var game = new Game(gameId, lobby.id(), gameDeck, standingsFormat);
+        var game = new Game(gameId, lobby.id(), gameDeck, standingsFormat, gameRules.actionMode());
         gameRepository.save(game);
 
         var playerIds = assignments.stream().map(FactionAssignment::playerId).toList();
@@ -211,7 +211,8 @@ class StartGameSagaImpl implements StartGameSaga {
                                         standingsFormat,
                                         standingsRules.placementAwards(),
                                         victoryRules.normalVictory(),
-                                        gameRules.winScoreThreshold())),
+                                        gameRules.winScoreThreshold()),
+                                game.actionMode()),
                         clock));
 
         var eraStarted = new EraStarted(gameId, 1, List.of(), playerIds);

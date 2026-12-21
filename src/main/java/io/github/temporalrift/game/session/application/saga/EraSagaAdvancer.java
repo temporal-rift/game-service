@@ -48,6 +48,7 @@ import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
@@ -121,7 +122,20 @@ class EraSagaAdvancer {
                 .ifPresent(expectedStatus -> eraSagaRepository
                         .findByGameIdWithLock(gameId)
                         .filter(s -> s.status() == expectedStatus && s.eraNumber() == arc.eraNumber())
-                        .ifPresent(state -> advanceRound(state, arc)));
+                        .ifPresent(state -> advanceRound(state, arc.roundNumber())));
+    }
+
+    @Transactional(propagation = REQUIRES_NEW)
+    void handleRoundSettled(RoundResolutionSettledApplicationEvent settled) {
+        findExpectedStatus(settled.roundNumber())
+                .ifPresent(expected -> eraSagaRepository
+                        .findByGameIdWithLock(settled.gameId())
+                        .filter(state -> state.status() == expected && state.eraNumber() == settled.eraNumber())
+                        .filter(state -> gameRepository
+                                .findById(state.gameId())
+                                .filter(game -> game.actionMode() == ActionMode.TWO_SLOT)
+                                .isPresent())
+                        .ifPresent(state -> advanceRound(state, settled.roundNumber())));
     }
 
     // Returns whether this call actually advanced the saga, so EraSagaScoresUpdatedSweep can tell a
@@ -173,20 +187,23 @@ class EraSagaAdvancer {
                 });
     }
 
-    private void advanceRound(EraSagaState state, ActionRoundClosed arc) {
-        if (arc.roundNumber() == FINAL_ROUND) {
-            eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_SCORES));
-            publishEvent(state.gameId(), new ResolutionStarted(state.gameId(), state.eraNumber()));
-        } else if (arc.roundNumber() == 2) {
-            var waiting = state.withStatus(EraSagaStatus.WAITING_BANDS);
-            eraSagaRepository.save(waiting);
-            openFinalRoundIfReady(waiting);
-        } else {
-            var nextRound = arc.roundNumber() + 1;
-            var nextStatus = EraSagaStatus.WAITING_ROUND_2;
-            eraSagaRepository.save(state.withStatus(nextStatus));
-            applicationEventPublisher.publishEvent(
-                    actionRoundRequests.open(state.gameId(), state.eraNumber(), nextRound, state.playerIds()));
+    private void advanceRound(EraSagaState state, int roundNumber) {
+        switch (roundNumber) {
+            case FINAL_ROUND -> {
+                eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_SCORES));
+                publishEvent(state.gameId(), new ResolutionStarted(state.gameId(), state.eraNumber()));
+            }
+            case 2 -> {
+                var waiting = state.withStatus(EraSagaStatus.WAITING_BANDS);
+                eraSagaRepository.save(waiting);
+                openFinalRoundIfReady(waiting);
+            }
+            case 1 -> {
+                eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_ROUND_2));
+                applicationEventPublisher.publishEvent(
+                        actionRoundRequests.open(state.gameId(), state.eraNumber(), 2, state.playerIds()));
+            }
+            default -> throw new IllegalArgumentException("Invalid action round: " + roundNumber);
         }
     }
 

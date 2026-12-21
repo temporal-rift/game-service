@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /**
@@ -11,11 +12,23 @@ import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
  * {@code victory} says how the game is won.
  */
 public record GameStarted(
-        UUID gameId, UUID lobbyId, List<Player> players, int totalFactions, int deckSize, VictoryRules victory) {
+        UUID gameId,
+        UUID lobbyId,
+        List<Player> players,
+        int totalFactions,
+        int deckSize,
+        VictoryRules victory,
+        ActionMode actionMode) {
+
+    public GameStarted(
+            UUID gameId, UUID lobbyId, List<Player> players, int totalFactions, int deckSize, VictoryRules victory) {
+        this(gameId, lobbyId, players, totalFactions, deckSize, victory, ActionMode.SINGLE_SLOT);
+    }
 
     public GameStarted {
         players = List.copyOf(players);
         Objects.requireNonNull(victory, "victory must not be null");
+        actionMode = actionMode == null ? ActionMode.SINGLE_SLOT : actionMode;
     }
 
     public record Player(UUID playerId, String playerName) {}

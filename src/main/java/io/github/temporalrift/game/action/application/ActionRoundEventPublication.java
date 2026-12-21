@@ -4,10 +4,13 @@ import java.time.Clock;
 
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
+import io.github.temporalrift.game.action.domain.event.RoundPlanAccepted;
+import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 /** Publishes all events pulled from an action round through both delivery paths. */
 public final class ActionRoundEventPublication {
@@ -23,7 +26,10 @@ public final class ActionRoundEventPublication {
         // cross-service delivery and the typed payload for the in-process action-round saga.
         for (var payload : round.pullEvents()) {
             publishExternal(round, payload, actionEventPublisher, clock);
-            actionEventPublisher.publishInternally(payload);
+            if (!(payload instanceof RoundResolutionRequested)
+                    && (!(payload instanceof ActionRoundClosed) || round.actionMode() == ActionMode.SINGLE_SLOT)) {
+                actionEventPublisher.publishInternally(payload);
+            }
         }
     }
 
@@ -46,8 +52,16 @@ public final class ActionRoundEventPublication {
                         DomainEventEnvelope.SCHEMA_VERSION_V1,
                         roundClosed,
                         clock));
-            case ForesightDeclared _ -> {
-                // Scoring-internal projection fact only — publishInternally() below is the only path.
+            case RoundResolutionRequested frozen ->
+                publisher.publishFrozenRound(DomainEventEnvelope.create(
+                        round.id(),
+                        ActionRound.AGGREGATE_TYPE,
+                        round.gameId(),
+                        DomainEventEnvelope.SCHEMA_VERSION_V1,
+                        frozen,
+                        clock));
+            case RoundPlanAccepted _, ForesightDeclared _ -> {
+                // Internal facts are delivered only through the in-process path.
             }
             default -> throw new IllegalStateException("Unsupported action aggregate event: " + payload.getClass());
         }

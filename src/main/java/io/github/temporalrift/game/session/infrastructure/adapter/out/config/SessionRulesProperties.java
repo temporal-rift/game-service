@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
 import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -44,7 +45,8 @@ public record SessionRulesProperties(
         @DefaultValue("2") @Min(1) @Max(3) int annihilateEarliestRound,
         @DefaultValue("2") @Min(1) @Max(3) int factionBetLatestRound,
         Set<CardType> handDealForcedTypes,
-        @NotNull ProbabilityBounds probability)
+        @NotNull ProbabilityBounds probability,
+        @DefaultValue("SINGLE_SLOT") @NotNull ActionMode actionMode)
         implements SessionGameRulesPort {
 
     private static final int DEFAULT_ACTION_ROUND_TIMER_SECONDS = 180;

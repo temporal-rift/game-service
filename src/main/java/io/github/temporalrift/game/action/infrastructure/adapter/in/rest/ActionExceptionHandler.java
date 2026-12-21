@@ -17,6 +17,8 @@ import io.github.temporalrift.game.action.domain.actionround.InvalidActionTarget
 import io.github.temporalrift.game.action.domain.actionround.InvalidSpecialActionException;
 import io.github.temporalrift.game.action.domain.actionround.JammedPlayerException;
 import io.github.temporalrift.game.action.domain.actionround.RoundNotFoundException;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlanConflictException;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlanValidationException;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionNotEligibleForEraException;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionNotEligibleForRoundException;
 import io.github.temporalrift.game.action.domain.actionround.UnknownActionTargetException;
@@ -52,6 +54,18 @@ class ActionExceptionHandler {
     @ExceptionHandler({RoundNotFoundException.class, PlayerStateNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         return ProblemDetails.of(HttpStatus.NOT_FOUND, ex.getMessage(), "404-01");
+    }
+
+    @ExceptionHandler(RoundPlanValidationException.class)
+    ProblemDetail handlePlanValidation(RoundPlanValidationException ex) {
+        var problem = ProblemDetails.of(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), "422-14");
+        problem.setProperty("slot", ex.slot().name());
+        return problem;
+    }
+
+    @ExceptionHandler(RoundPlanConflictException.class)
+    ProblemDetail handlePlanConflict(RoundPlanConflictException ex) {
+        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), "409-11");
     }
 
     @ExceptionHandler(ActionRoundClosedException.class)
