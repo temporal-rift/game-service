@@ -400,7 +400,7 @@ class ParadoxResolutionPhaseKafkaConsumerTest {
     }
 
     private static EraResolutionCompletedPayload eraCompleted(UUID gameId) {
-        return new EraResolutionCompletedPayload(gameId, ERA, List.of());
+        return new EraResolutionCompletedPayload(gameId, ERA, null, List.of());
     }
 
     private static ParadoxResolutionPhaseStartedPayload phaseStarted(UUID gameId, List<UUID> affectedEventIds) {

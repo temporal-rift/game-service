@@ -351,7 +351,7 @@ class EraResolutionCompletedKafkaConsumerTest {
     @DisplayName("barrier naming a different game than the header is discarded without mutating a game")
     void handle_mismatchedPayloadGameId_noGameMutation() {
         var otherGame = UUID.randomUUID();
-        var resolution = new EraResolutionCompletedPayload(otherGame, 1, List.of(cascaded(UUID.randomUUID(), 0)));
+        var resolution = new EraResolutionCompletedPayload(otherGame, 1, null, List.of(cascaded(UUID.randomUUID(), 0)));
         givenClaimedBarrier();
 
         consumer.handle(messageFor(resolution));
@@ -400,7 +400,7 @@ class EraResolutionCompletedKafkaConsumerTest {
 
     private static EraResolutionCompletedPayload resolution(
             int eraNumber, EraTerminalResolution... terminalResolutions) {
-        return new EraResolutionCompletedPayload(GAME_ID, eraNumber, List.of(terminalResolutions));
+        return new EraResolutionCompletedPayload(GAME_ID, eraNumber, null, List.of(terminalResolutions));
     }
 
     private static EraTerminalResolution cascaded(UUID eventId, int revealIndex) {

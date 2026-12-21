@@ -455,7 +455,7 @@ class TimelineScoringKafkaConsumerIT {
             boolean erased,
             boolean wasLeading) {
         var resolution = new AnnihilationResolvedPayload(
-                gameId, eraNumber, 1, playerId, eventId, erasedOutcomeId, erased, wasLeading, null);
+                gameId, eraNumber, 1, playerId, eventId, erasedOutcomeId, erased, null, wasLeading, null);
         return message("AnnihilationResolved", gameId, "FutureEvent", resolution);
     }
 
@@ -514,7 +514,10 @@ class TimelineScoringKafkaConsumerIT {
     private static Message<Object> terminalBarrierEnvelope(
             UUID gameId, int eraNumber, UUID eventId, UUID winningOutcomeId) {
         var barrier = new EraResolutionCompletedPayload(
-                gameId, eraNumber, List.of(new EraTerminalResolution(eventId, 0, "OUTCOME_APPLIED", winningOutcomeId)));
+                gameId,
+                eraNumber,
+                null,
+                List.of(new EraTerminalResolution(eventId, 0, "OUTCOME_APPLIED", winningOutcomeId)));
         return message("EraResolutionCompleted", gameId, "Game", barrier);
     }
 

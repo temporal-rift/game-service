@@ -249,7 +249,7 @@ class TimelineScoringKafkaConsumerTest {
     void handle_eraResolutionCompleted_persistsBarrierThenResolvesDeclarations() {
         var cascadedEventId = UUID.randomUUID();
         var payload = new EraResolutionCompletedPayload(
-                GAME_ID, ERA_NUMBER, List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null)));
+                GAME_ID, ERA_NUMBER, null, List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null)));
         var message = message("EraResolutionCompleted", json(payload));
         givenClaim(message, true);
         given(contextRepository.resolveActivistDeclarations(GAME_ID, ERA_NUMBER))
@@ -416,7 +416,7 @@ class TimelineScoringKafkaConsumerTest {
         var targetEventId = UUID.randomUUID();
         var targetOutcomeId = UUID.randomUUID();
         var payload = new GeneratedChannelContract.AnnihilationResolvedPayload(
-                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false, true);
+                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, null, false, true);
         var message = message("AnnihilationResolved", json(payload));
         givenClaim(message, true);
 
@@ -540,7 +540,7 @@ class TimelineScoringKafkaConsumerTest {
         var targetEventId = UUID.randomUUID();
         var targetOutcomeId = UUID.randomUUID();
         var payload = new GeneratedChannelContract.AnnihilationResolvedPayload(
-                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, false, null);
+                GAME_ID, ERA_NUMBER, 2, playerId, targetEventId, targetOutcomeId, true, null, false, null);
         var message = message("AnnihilationResolved", json(payload));
         givenClaim(message, true);
 
@@ -556,7 +556,16 @@ class TimelineScoringKafkaConsumerTest {
     @DisplayName("duplicate AnnihilationResolved eventId — claimed as duplicate, nothing recorded")
     void handle_duplicateAnnihilationResolved_ignored() {
         var payload = new GeneratedChannelContract.AnnihilationResolvedPayload(
-                GAME_ID, ERA_NUMBER, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true, null);
+                GAME_ID,
+                ERA_NUMBER,
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                true,
+                null,
+                true,
+                null);
         var message = message("AnnihilationResolved", json(payload));
         givenClaim(message, false);
 
