@@ -84,7 +84,7 @@ class SimulationPersistenceAdaptersTest {
         var publications = mock(EventPublicationRepository.class);
         try (var deliveries = new InMemoryOutboundDeliveryQueue()) {
             var probe = new InMemoryOutboxProbe(publications, deliveries);
-            deliveries.enqueue(() -> {
+            deliveries.enqueue("game.actor-round-plans", () -> {
                 throw new IllegalStateException("Host unavailable");
             });
             assertThat(probe.pendingPublications()).isEqualTo(1);

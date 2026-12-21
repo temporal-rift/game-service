@@ -17,7 +17,7 @@ import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMe
 /**
  * Hands durably registered game events to the host sink instead of Kafka, as JDK-only records. Each record is handed
  * over at its transaction's place in the database's commit order, once its writes are visible, so records leave in
- * commit order as one partition would carry them, whichever threads commit. Failed deliveries remain queued for retry.
+ * commit order within each topic, whichever threads commit. Failed deliveries remain queued for retry.
  * The sink must return quickly and must not re-enter the application on the calling thread.
  */
 @Component
@@ -55,6 +55,6 @@ class SimulationEventSinkRelay {
         message.put("key", event.key());
         message.put("headers", GameEventHeaders.of(event));
         message.put("payload", objectMapper.writeValueAsBytes(event.payload()));
-        database.onCommit(() -> deliveries.enqueue(() -> sink.accept(message)));
+        database.onCommit(() -> deliveries.enqueue(topic, () -> sink.accept(message)));
     }
 }

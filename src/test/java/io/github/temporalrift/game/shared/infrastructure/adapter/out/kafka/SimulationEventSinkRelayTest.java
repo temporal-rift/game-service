@@ -133,15 +133,16 @@ class SimulationEventSinkRelayTest {
     }
 
     @Test
-    void failedPrivateReceiptRemainsPendingAndCannotBeOvertaken() {
+    void failedReceiptCannotBlockOtherTopicsOrBeOvertakenByAnotherReceipt() {
         var unavailable = new AtomicBoolean(true);
-        var successfulTopics = Collections.synchronizedList(new ArrayList<String>());
+        var deliveredIds = Collections.synchronizedList(new ArrayList<String>());
         var unreliableSink = new SimulationEventSinkRelay(
                 message -> {
-                    if (unavailable.get()) {
-                        throw new IllegalStateException("Host unavailable");
+                    if ("game.actor-round-plans".equals(message.get("topic")) && unavailable.get()) {
+                        throw new IllegalStateException("Receipt sink unavailable");
                     }
-                    successfulTopics.add((String) message.get("topic"));
+                    var headers = (Map<?, ?>) message.get("headers");
+                    deliveredIds.add(headers.get("eventId").toString());
                 },
                 mapper,
                 database,
@@ -153,7 +154,7 @@ class SimulationEventSinkRelayTest {
                     "ActorRoundPlanLocked",
                     "game-1",
                     mapper.createObjectNode(),
-                    Map.of("eventId", "receipt")));
+                    Map.of("eventId", "receipt-1")));
             unreliableSink.relay(event("game-1", "ready"));
             unreliableSink.relay(new OutboundIntegrationEvent(
                     OutboundIntegrationEventPublisher.ROUND_RESOLUTION_CHANNEL,
@@ -161,14 +162,19 @@ class SimulationEventSinkRelayTest {
                     "game-1",
                     mapper.createObjectNode(),
                     Map.of("eventId", "resolution")));
+            unreliableSink.relay(new OutboundIntegrationEvent(
+                    OutboundIntegrationEventPublisher.ACTOR_ROUND_PLANS_CHANNEL,
+                    "ActorRoundPlanLocked",
+                    "game-1",
+                    mapper.createObjectNode(),
+                    Map.of("eventId", "receipt-2")));
         });
 
-        assertThat(successfulTopics).isEmpty();
-        assertThat(deliveries.pendingCount()).isEqualTo(3);
+        assertThat(deliveredIds).containsExactly("ready", "resolution");
+        assertThat(deliveries.pendingCount()).isEqualTo(2);
         unavailable.set(false);
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            assertThat(successfulTopics)
-                    .containsExactly("game.actor-round-plans", "game.events", "game.round-resolution");
+            assertThat(deliveredIds).containsExactly("ready", "resolution", "receipt-1", "receipt-2");
             assertThat(deliveries.pendingCount()).isZero();
         });
     }
