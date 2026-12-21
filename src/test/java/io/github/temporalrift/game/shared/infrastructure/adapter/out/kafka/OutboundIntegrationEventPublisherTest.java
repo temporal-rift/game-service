@@ -68,7 +68,8 @@ class OutboundIntegrationEventPublisherTest {
                 List.of(new GameStartedPlayer(UUID.randomUUID(), "Ada")),
                 3,
                 30,
-                new VictoryRules(StandingsFormat.TOTAL, null, true, 20));
+                new VictoryRules(StandingsFormat.TOTAL, null, true, 20),
+                null);
 
         outboundEvents.publish("GameStarted", payload, envelope(gameId));
 
@@ -122,7 +123,13 @@ class OutboundIntegrationEventPublisherTest {
     void publish_rejectedPayload_doesNotExposeEventData() {
         var gameId = UUID.randomUUID();
         var payload = new GameStartedPayload(
-                null, UUID.randomUUID(), List.of(), 3, 30, new VictoryRules(StandingsFormat.TOTAL, null, true, 20));
+                null,
+                UUID.randomUUID(),
+                List.of(),
+                3,
+                30,
+                new VictoryRules(StandingsFormat.TOTAL, null, true, 20),
+                null);
 
         var envelope = envelope(gameId);
         var thrown = Assertions.assertThrows(
