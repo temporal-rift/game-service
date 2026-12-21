@@ -4,11 +4,25 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-public record FutureEventDefinition(UUID eventId, String title, List<OutcomeDefinition> outcomes) {
+import io.github.temporalrift.game.shared.domain.model.EventTheme;
+
+public record FutureEventDefinition(
+        UUID eventId,
+        String title,
+        EventTheme theme,
+        List<EventTheme> successorThemes,
+        List<OutcomeDefinition> outcomes) {
 
     public FutureEventDefinition {
         Objects.requireNonNull(eventId, "eventId must not be null");
         Objects.requireNonNull(title, "title must not be null");
+        Objects.requireNonNull(theme, "theme must not be null");
+        successorThemes = List.copyOf(successorThemes);
+        if (successorThemes.size() != 2
+                || successorThemes.getFirst() == successorThemes.getLast()
+                || successorThemes.contains(theme)) {
+            throw new IllegalArgumentException("Expected two distinct successor themes excluding " + theme);
+        }
         Objects.requireNonNull(outcomes, "outcomes must not be null");
 
         if (outcomes.size() != 3) {

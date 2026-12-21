@@ -46,8 +46,11 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
+import io.github.temporalrift.game.shared.domain.model.EventTheme;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.StubExecutionEntropy;
 
 @ExtendWith(MockitoExtension.class)
@@ -121,6 +124,8 @@ class EraSagaImplTest {
         return new FutureEventDefinition(
                 eventId,
                 "Test Event",
+                EventTheme.CONFLICT,
+                List.of(EventTheme.POLITICS, EventTheme.SURVIVAL),
                 List.of(
                         new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "Good", 40),
                         new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "Bad", 40),
@@ -181,6 +186,9 @@ class EraSagaImplTest {
 
         // then
         assertThat(eventA.eventId()).isNotEqualTo(eventB.eventId());
+        assertThat(eventA.catalogEventId()).isNull();
+        assertThat(eventA.outcomes())
+                .allSatisfy(outcome -> assertThat(outcome.catalogOutcomeIndex()).isNull());
         assertThat(eventA.eventId()).isNotEqualTo(cardId);
         assertThat(eventB.eventId()).isNotEqualTo(cardId);
         var outcomeIdsA =
@@ -201,6 +209,8 @@ class EraSagaImplTest {
         var favored = new FutureEventDefinition(
                 UUID.randomUUID(),
                 "Favored",
+                EventTheme.CONFLICT,
+                List.of(EventTheme.POLITICS, EventTheme.SURVIVAL),
                 List.of(
                         new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "A", 60),
                         new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "B", 25),
@@ -208,6 +218,8 @@ class EraSagaImplTest {
         var contested = new FutureEventDefinition(
                 UUID.randomUUID(),
                 "Contested",
+                EventTheme.CONFLICT,
+                List.of(EventTheme.POLITICS, EventTheme.SURVIVAL),
                 List.of(
                         new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "A", 42),
                         new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "B", 42),
@@ -228,6 +240,43 @@ class EraSagaImplTest {
                         .map(EventsDrawn.Outcome::initialProbability)
                         .toList())
                 .containsExactly(List.of(60, 25, 15), List.of(42, 42, 16));
+    }
+
+    @Test
+    void objectiveDrawKeepsDeckOrderAndOriginalOutcomeCoordinatesOnCarryWithoutAMatch() {
+        var deck = buildDeck(4);
+        var game = new Game(GAME_ID, LOBBY_ID, deck, StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+        given(gameRules.eventsPerEra(PLAYER_IDS.size())).willReturn(2);
+        given(futureEventCatalog.findByEventIds(any()))
+                .willAnswer(invocation -> invocation.<List<UUID>>getArgument(0).stream()
+                        .map(EraSagaImplTest::buildEventDef)
+                        .toList());
+        var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
+        eraSaga.start(GAME_ID, 1, PLAYER_IDS, List.of());
+        then(eventPublisher).should(atLeastOnce()).publish(captor.capture());
+        var first = eventsDrawnFrom(captor).events();
+        assertThat(first).extracting(EventsDrawn.FutureEvent::catalogEventId).containsExactly(deck.get(0), deck.get(1));
+        var card = first.getFirst();
+        assertThat(card.theme()).isEqualTo(EventTheme.CONFLICT);
+        assertThat(card.successorThemes()).containsExactly(EventTheme.POLITICS, EventTheme.SURVIVAL);
+        assertThat(card.outcomes())
+                .extracting(EventsDrawn.Outcome::catalogOutcomeIndex)
+                .containsExactly(0, 1, 2);
+        assertThat(game.drawnEvent(card.eventId()).outcomeIds().get(1))
+                .isEqualTo(card.outcomes().get(1).outcomeId());
+
+        eraSaga.start(
+                GAME_ID, 2, PLAYER_IDS, List.of(new PendingCarryOverEvent(card.eventId(), CarryOverState.STALLED)));
+        then(eventPublisher).should(atLeastOnce()).publish(captor.capture());
+        var next = eventsDrawnFrom(captor).events();
+        assertThat(next)
+                .extracting(EventsDrawn.FutureEvent::catalogEventId)
+                .containsExactly(deck.get(2), deck.getFirst());
+        assertThat(next.getLast().eventId()).isEqualTo(card.eventId());
+        assertThat(next.getLast().outcomes()).isEqualTo(card.outcomes());
+        assertThat(next.getLast().successorThemes()).isEqualTo(card.successorThemes());
+        assertThat(game.eventDeck()).containsExactly(deck.getLast());
     }
 
     private static EventsDrawn eventsDrawnFrom(ArgumentCaptor<DomainEventEnvelope> captor) {

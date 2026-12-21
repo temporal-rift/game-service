@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import io.github.temporalrift.game.session.domain.futureevent.FutureEventDefinition;
 import io.github.temporalrift.game.session.domain.port.out.FutureEventCatalogPort;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.shared.domain.model.EventTheme;
 
 @Component
 class FutureEventCatalogAdapter implements FutureEventCatalogPort {
@@ -29,6 +30,13 @@ class FutureEventCatalogAdapter implements FutureEventCatalogPort {
                 }));
         var bounds = rules.probabilityBounds();
         events.forEach(event -> event.requireStartWithin(bounds));
+        var counts =
+                events.stream().collect(Collectors.groupingBy(FutureEventDefinition::theme, Collectors.counting()));
+        for (var theme : EventTheme.values()) {
+            if (counts.getOrDefault(theme, 0L) != 5) {
+                throw new IllegalStateException("Expected five catalog events for " + theme);
+            }
+        }
     }
 
     @Override

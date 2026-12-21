@@ -2,6 +2,21 @@
 
 Spring Modulith service that owns the full game lifecycle: lobby management, game sessions, action rounds, and scoring.
 
+## Objective games and printed events
+
+New two-slot games pin five eras and at most one mark per player per era in
+`GameStarted.objectiveMarkRules`. The saved edition determines the limit after recovery.
+Games without an edition keep their original rules, even if they already used two slots.
+
+Each of the six themes appears on five cards. A card names two different successor themes
+other than its own. The deck advances in order regardless of matches or private previews.
+`EventsDrawn` publishes these relationships and the catalog ID only for revealed objective cards.
+The position of each saved outcome UUID gives its zero-based `catalogOutcomeIndex`. A carry
+reuses the event and outcome UUIDs and the printed weights. Timeline supplies the restored opening weights.
+
+Only the viewer receives `ForesightRevealed`. Its catalog outcome IDs and indices follow the same
+printed order, so the viewer can identify a later fresh reveal even when carries shorten the draw.
+
 ## Requirements
 
 - Java 26+

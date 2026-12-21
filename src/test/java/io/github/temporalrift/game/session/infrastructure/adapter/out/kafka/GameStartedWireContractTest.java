@@ -13,7 +13,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 class GameStartedWireContractTest {
@@ -23,6 +25,25 @@ class GameStartedWireContractTest {
             .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
             .build();
     private final SessionEventWireMapper mapper = Mappers.getMapper(SessionEventWireMapper.class);
+
+    @Test
+    void onlyObjectiveGamesPublishThePinnedEdition() {
+        var legacy = gameStarted(GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(), true, 25));
+        var objective = new GameStarted(
+                legacy.gameId(),
+                legacy.lobbyId(),
+                legacy.players(),
+                1,
+                30,
+                legacy.victory(),
+                ActionMode.TWO_SLOT,
+                ObjectiveMarkRules.FIVE_ERAS);
+        assertThat(objectMapper.valueToTree(mapper.toWire(legacy)).has("objectiveMarkRules"))
+                .isFalse();
+        var rules = mapper.toWire(objective).objectiveMarkRules();
+        assertThat(rules.maxEras()).isEqualTo(5);
+        assertThat(rules.maxMarksPerEra()).isOne();
+    }
 
     @Test
     void wirePayload_underTotal_carriesTheThresholdAndOmitsTheAwards() {

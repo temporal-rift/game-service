@@ -10,11 +10,15 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 @Entity
 @Table(name = "game")
@@ -43,6 +47,10 @@ class GameJpaEntity {
 
     @Column(name = "action_mode", nullable = false)
     private String actionMode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "objective_mark_rules")
+    private ObjectiveMarkRules objectiveMarkRules;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "game_cascaded_event", joinColumns = @JoinColumn(name = "game_id"))
@@ -104,6 +112,14 @@ class GameJpaEntity {
 
     void setActionMode(String actionMode) {
         this.actionMode = actionMode;
+    }
+
+    ObjectiveMarkRules getObjectiveMarkRules() {
+        return objectiveMarkRules;
+    }
+
+    void setObjectiveMarkRules(ObjectiveMarkRules rules) {
+        objectiveMarkRules = rules;
     }
 
     int getEraCounter() {

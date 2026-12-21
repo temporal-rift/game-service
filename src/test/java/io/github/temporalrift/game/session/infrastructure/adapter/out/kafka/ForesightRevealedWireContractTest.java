@@ -35,7 +35,7 @@ class ForesightRevealedWireContractTest {
                 List.of(new ForesightRevealed.RevealedEvent(
                         catalogEventId,
                         "Storm",
-                        List.of(new ForesightRevealed.RevealedOutcome(catalogOutcomeId, "Flood", 60)))),
+                        List.of(new ForesightRevealed.RevealedOutcome(catalogOutcomeId, "Flood", 60, 0)))),
                 null));
 
         assertThat(validator.validate(payload)).isEmpty();
@@ -53,6 +53,7 @@ class ForesightRevealedWireContractTest {
             assertThat(event.title()).isEqualTo("Storm");
             assertThat(event.outcomes()).singleElement().satisfies(outcome -> {
                 assertThat(outcome.catalogOutcomeId()).isEqualTo(catalogOutcomeId);
+                assertThat(outcome.catalogOutcomeIndex()).isZero();
                 assertThat(outcome.description()).isEqualTo("Flood");
                 assertThat(outcome.initialProbability()).isEqualTo(60);
             });

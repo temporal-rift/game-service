@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 public class Game extends AggregateRoot {
@@ -30,6 +31,7 @@ public class Game extends AggregateRoot {
     private final StandingsFormat standingsFormat;
 
     private final ActionMode actionMode;
+    private final ObjectiveMarkRules objectiveMarkRules;
 
     private int eraCounter;
     /** Whether the latest era's cascades reached the collapse threshold; recomputed every era. */
@@ -50,6 +52,7 @@ public class Game extends AggregateRoot {
     public Game(UUID id, UUID lobbyId, List<UUID> eventDeck, StandingsFormat standingsFormat, ActionMode actionMode) {
         this.standingsFormat = Objects.requireNonNull(standingsFormat, "standingsFormat must not be null");
         this.actionMode = Objects.requireNonNull(actionMode, "actionMode must not be null");
+        this.objectiveMarkRules = actionMode == ActionMode.TWO_SLOT ? ObjectiveMarkRules.FIVE_ERAS : null;
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.lobbyId = Objects.requireNonNull(lobbyId, "lobbyId must not be null");
         this.eventDeck = new ArrayList<>(Objects.requireNonNull(eventDeck, "eventDeck must not be null"));
@@ -74,6 +77,7 @@ public class Game extends AggregateRoot {
         this.status = progress.status();
         this.standingsFormat = progress.standingsFormat();
         this.actionMode = progress.actionMode();
+        this.objectiveMarkRules = progress.objectiveMarkRules();
     }
 
     /**
@@ -182,7 +186,14 @@ public class Game extends AggregateRoot {
      */
     public void recordDrawnEvents(Map<UUID, DrawnFutureEvent> eventIdToDrawnEvent) {
         requireInProgress();
-        drawnEvents.putAll(Objects.requireNonNull(eventIdToDrawnEvent, "eventIdToDrawnEvent must not be null"));
+        var draws = Map.copyOf(eventIdToDrawnEvent);
+        draws.forEach((eventId, draw) -> {
+            var original = drawnEvents.get(eventId);
+            if (original != null && !original.equals(draw)) {
+                throw new IllegalStateException("Cannot replace the original draw for event " + eventId);
+            }
+        });
+        drawnEvents.putAll(draws);
     }
 
     /** The catalog card and original per-game outcome IDs a drawn event's {@code eventId} was drawn with. */
@@ -260,6 +271,14 @@ public class Game extends AggregateRoot {
 
     public ActionMode actionMode() {
         return actionMode;
+    }
+
+    public ObjectiveMarkRules objectiveMarkRules() {
+        return objectiveMarkRules;
+    }
+
+    public int maxEras(int legacyMaxEras) {
+        return objectiveMarkRules == null ? legacyMaxEras : objectiveMarkRules.maxEras();
     }
 
     public List<UUID> eventDeck() {

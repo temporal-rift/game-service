@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /**
@@ -18,11 +19,12 @@ public record GameStarted(
         int totalFactions,
         int deckSize,
         VictoryRules victory,
-        ActionMode actionMode) {
+        ActionMode actionMode,
+        ObjectiveMarkRules objectiveMarkRules) {
 
     public GameStarted(
             UUID gameId, UUID lobbyId, List<Player> players, int totalFactions, int deckSize, VictoryRules victory) {
-        this(gameId, lobbyId, players, totalFactions, deckSize, victory, ActionMode.SINGLE_SLOT);
+        this(gameId, lobbyId, players, totalFactions, deckSize, victory, ActionMode.SINGLE_SLOT, null);
     }
 
     public GameStarted {

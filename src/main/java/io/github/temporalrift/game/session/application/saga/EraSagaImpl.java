@@ -97,7 +97,7 @@ class EraSagaImpl implements EraSaga {
 
         try {
             var drawnIds = game.startEra(carryOverEvents.size(), gameRules.eventsPerEra(playerIds.size()));
-            var freshDraw = toFreshFutureEvents(eraNumber, drawnIds);
+            var freshDraw = toFreshFutureEvents(eraNumber, drawnIds, game.objectiveMarkRules() != null);
             game.recordDrawnEvents(freshDraw.eventIdToDrawnEvent());
             gameRepository.save(game);
 
@@ -148,26 +148,17 @@ class EraSagaImpl implements EraSaga {
      * Returns the resulting {@code eventId -> DrawnFutureEvent} mapping alongside the events so the
      * caller can record it on {@link Game} for later carry-over lookups.
      */
-    private FreshDraw toFreshFutureEvents(int eraNumber, List<UUID> ids) {
+    private FreshDraw toFreshFutureEvents(int eraNumber, List<UUID> ids, boolean objective) {
         var eventIdToDrawnEvent = new HashMap<UUID, DrawnFutureEvent>();
         var events = futureEventCatalog.findByEventIds(ids).stream()
                 .map(def -> {
                     var catalogEvent = EntropyCoordinate.none().era(eraNumber).subject(def.eventId());
                     var eventId = entropy.identity(IdentityKind.DRAWN_EVENT, catalogEvent);
-                    var outcomes = IntStream.range(0, def.outcomes().size())
-                            .mapToObj(index -> new EventsDrawn.Outcome(
-                                    entropy.identity(IdentityKind.DRAWN_OUTCOME, catalogEvent.slot(index)),
-                                    def.outcomes().get(index).description(),
-                                    def.outcomes().get(index).probability()))
+                    var outcomeIds = IntStream.range(0, def.outcomes().size())
+                            .mapToObj(index -> entropy.identity(IdentityKind.DRAWN_OUTCOME, catalogEvent.slot(index)))
                             .toList();
-                    eventIdToDrawnEvent.put(
-                            eventId,
-                            new DrawnFutureEvent(
-                                    def.eventId(),
-                                    outcomes.stream()
-                                            .map(EventsDrawn.Outcome::outcomeId)
-                                            .toList()));
-                    return new EventsDrawn.FutureEvent(eventId, def.title(), outcomes, CarryOverState.FRESH);
+                    eventIdToDrawnEvent.put(eventId, new DrawnFutureEvent(def.eventId(), outcomeIds));
+                    return toFutureEvent(eventId, outcomeIds, def, CarryOverState.FRESH, objective);
                 })
                 .toList();
         return new FreshDraw(events, Map.copyOf(eventIdToDrawnEvent));
@@ -199,13 +190,18 @@ class EraSagaImpl implements EraSaga {
                             carryOverEvent.eventId(),
                             drawnEvent.outcomeIds(),
                             definitionsByCardId.get(drawnEvent.cardId()),
-                            carryOverEvent.carryOverState());
+                            carryOverEvent.carryOverState(),
+                            game.objectiveMarkRules() != null);
                 })
                 .toList();
     }
 
     private EventsDrawn.FutureEvent toFutureEvent(
-            UUID eventId, List<UUID> outcomeIds, FutureEventDefinition definition, CarryOverState carryOverState) {
+            UUID eventId,
+            List<UUID> outcomeIds,
+            FutureEventDefinition definition,
+            CarryOverState carryOverState,
+            boolean objective) {
         if (definition == null) {
             throw new IllegalStateException("Missing future event definition for carry-over event " + eventId);
         }
@@ -214,9 +210,20 @@ class EraSagaImpl implements EraSaga {
                 .mapToObj(i -> new EventsDrawn.Outcome(
                         outcomeIds.get(i),
                         catalogOutcomes.get(i).description(),
-                        catalogOutcomes.get(i).probability()))
+                        catalogOutcomes.get(i).probability(),
+                        objective ? i : null))
                 .toList();
-        return new EventsDrawn.FutureEvent(eventId, definition.title(), outcomes, carryOverState);
+        if (!objective) {
+            return new EventsDrawn.FutureEvent(eventId, definition.title(), outcomes, carryOverState);
+        }
+        return new EventsDrawn.FutureEvent(
+                eventId,
+                definition.title(),
+                outcomes,
+                carryOverState,
+                definition.eventId(),
+                definition.theme(),
+                definition.successorThemes());
     }
 
     private void publishHandDealt(Game game, UUID gameId, int eraNumber, UUID playerId) {

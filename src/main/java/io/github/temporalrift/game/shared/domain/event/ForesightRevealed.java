@@ -42,7 +42,12 @@ public record ForesightRevealed(
     }
 
     /** {@code initialProbability} is the card's printed starting weight, never a live probability. */
-    public record RevealedOutcome(UUID catalogOutcomeId, String description, int initialProbability) {
+    public record RevealedOutcome(
+            UUID catalogOutcomeId, String description, int initialProbability, Integer catalogOutcomeIndex) {
+
+        public RevealedOutcome(UUID catalogOutcomeId, String description, int initialProbability) {
+            this(catalogOutcomeId, description, initialProbability, null);
+        }
 
         public RevealedOutcome {
             Objects.requireNonNull(catalogOutcomeId, "catalogOutcomeId must not be null");

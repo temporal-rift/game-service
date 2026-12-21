@@ -26,15 +26,23 @@ import io.github.temporalrift.game.session.domain.futureevent.FutureEventDefinit
 import io.github.temporalrift.game.session.domain.futureevent.FutureEventDefinition.OutcomeDefinition;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.shared.domain.model.EventTheme;
 
 class FutureEventCatalogAdapterTest {
 
     private static final ProbabilityBounds BOUNDS = new ProbabilityBounds(0, 90);
 
     static FutureEventDefinition event(int first, int second, int third) {
+        return event(0, first, second, third);
+    }
+
+    static FutureEventDefinition event(int index, int first, int second, int third) {
+        var themes = EventTheme.values();
         return new FutureEventDefinition(
                 UUID.randomUUID(),
                 "Event Title",
+                themes[index % themes.length],
+                List.of(themes[(index + 1) % themes.length], themes[(index + 2) % themes.length]),
                 List.of(
                         new OutcomeDefinition(UUID.randomUUID(), "Outcome A", first),
                         new OutcomeDefinition(UUID.randomUUID(), "Outcome B", second),
@@ -42,7 +50,16 @@ class FutureEventCatalogAdapterTest {
     }
 
     static List<FutureEventDefinition> catalogOf(int size) {
-        return IntStream.range(0, size).mapToObj(i -> event(33, 33, 34)).toList();
+        return IntStream.range(0, size).mapToObj(i -> event(i, 33, 33, 34)).toList();
+    }
+
+    @Test
+    void rejectsUnbalancedCatalog() {
+        var cards = new java.util.ArrayList<>(catalogOf(30));
+        cards.set(0, event(1, 33, 33, 34));
+        assertThatExceptionOfType(IllegalStateException.class)
+                .isThrownBy(() -> adapter(cards, BOUNDS))
+                .withMessageContaining("POLITICS");
     }
 
     static FutureEventCatalogAdapter adapter(List<FutureEventDefinition> events, ProbabilityBounds bounds) {

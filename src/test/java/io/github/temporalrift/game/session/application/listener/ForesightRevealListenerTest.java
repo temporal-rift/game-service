@@ -39,6 +39,9 @@ import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.event.ForesightRevealed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.EventTheme;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
 class ForesightRevealListenerTest {
@@ -259,6 +262,34 @@ class ForesightRevealListenerTest {
                 .containsExactlyElementsOf(reveal.getValue().catalogEventIds().subList(0, 2));
     }
 
+    @Test
+    void objectivePreviewBindsCatalogOrderOnlyForTheViewer() {
+        given(gameRules.maxEras()).willReturn(1);
+        givenDealRules();
+        var gameId = UUID.randomUUID();
+        var viewer = UUID.randomUUID();
+        var deck = deck(4);
+        var game = new Game(gameId, UUID.randomUUID(), deck, StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        game.startEra(0, 1);
+        var preview = deck.subList(1, 4);
+        var printed = definitions(preview);
+        given(gameRepository.findById(gameId)).willReturn(Optional.of(game));
+        given(reveals.saveIfAbsent(any())).willReturn(true);
+        given(catalog.findByEventIds(preview)).willReturn(printed);
+        listener.onForesightDeclared(new ForesightDeclared(gameId, 1, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        var envelope = ArgumentCaptor.forClass(DomainEventEnvelope.class);
+        then(eventPublisher).should().publish(envelope.capture());
+        var payload = (ForesightRevealed) envelope.getValue().payload();
+        assertThat(payload.playerId()).isEqualTo(viewer);
+        var outcomes = payload.revealedEvents().getFirst().outcomes();
+        assertThat(outcomes)
+                .extracting(ForesightRevealed.RevealedOutcome::catalogOutcomeIndex)
+                .containsExactly(0, 1, 2);
+        assertThat(outcomes.get(1).catalogOutcomeId())
+                .isEqualTo(printed.getFirst().outcomes().get(1).outcomeId());
+        assertThat(game.eventDeck()).containsExactlyElementsOf(preview);
+    }
+
     private static Game gameAtEra(UUID gameId, List<UUID> deck, int eraNumber) {
         return Game.reconstitute(
                 gameId, UUID.randomUUID(), new ArrayList<>(deck), eraNumber, 0, GameStatus.IN_PROGRESS);
@@ -273,6 +304,8 @@ class ForesightRevealListenerTest {
                 .map(id -> new FutureEventDefinition(
                         id,
                         "Event " + id,
+                        EventTheme.CONFLICT,
+                        List.of(EventTheme.POLITICS, EventTheme.SURVIVAL),
                         List.of(
                                 new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "Outcome A", 40),
                                 new FutureEventDefinition.OutcomeDefinition(UUID.randomUUID(), "Outcome B", 30),

@@ -101,6 +101,8 @@ class GameRepositoryAdapterTest {
         assertThat(result.status()).isEqualTo(GameStatus.IN_PROGRESS);
         assertThat(result.standingsFormat()).isEqualTo(StandingsFormat.ERA_PLACEMENT);
         assertThat(result.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
+        assertThat(result.objectiveMarkRules()).isNull();
+        assertThat(result.maxEras(7)).isEqualTo(7);
         assertThat(result.eraCounter()).isEqualTo(2);
         assertThat(result.cascadedEventIds()).containsExactly(cascadedEventId);
         assertThat(result.collapsePending()).isTrue();
