@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.session.domain.ending.NormalVictoryPolicy;
+import io.github.temporalrift.game.session.domain.ending.ObjectiveEndingPolicy;
 import io.github.temporalrift.game.session.domain.ending.SpecialEndingPolicy;
 import io.github.temporalrift.game.session.domain.event.EraEnded;
 import io.github.temporalrift.game.session.domain.event.EraFailed;
@@ -46,6 +48,7 @@ import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
@@ -158,6 +161,9 @@ class EraSagaAdvancer {
                     var game = gameRepository
                             .findByIdWithLock(gameId)
                             .orElseThrow(() -> new GameNotFoundException(gameId));
+                    if (game.objectiveMarkRules() != null) {
+                        return false;
+                    }
                     if (game.status() == GameStatus.IN_PROGRESS && !game.resolutionApplied(su.eraNumber())) {
                         return false;
                     }
@@ -173,16 +179,47 @@ class EraSagaAdvancer {
                 .findByGameIdWithLock(gameId)
                 .filter(s -> s.status() == EraSagaStatus.WAITING_SCORES && s.eraNumber() == eraNumber)
                 .ifPresent(state -> {
-                    eraSagaRepository.save(state.withStatus(EraSagaStatus.FAILED));
-                    publishEvent(gameId, new EraFailed(gameId, state.eraNumber(), RESOLUTION_FAILED_REASON));
                     var game = gameRepository
                             .findByIdWithLock(gameId)
                             .orElseThrow(() -> new GameNotFoundException(gameId));
+                    if (game.objectiveMarkRules() != null && game.resolutionApplied(eraNumber)) {
+                        return;
+                    }
+                    eraSagaRepository.save(state.withStatus(EraSagaStatus.FAILED));
+                    publishEvent(gameId, new EraFailed(gameId, state.eraNumber(), RESOLUTION_FAILED_REASON));
                     if (game.status() == GameStatus.IN_PROGRESS) {
                         game.endAbnormally();
                         gameRepository.save(game);
                         var ended = new GameEndedAbnormally(gameId, GameEndedAbnormally.Reason.RESOLUTION_FAILED);
                         sagaHandoffPublisher.publish(eventPublisher::publish, envelope(gameId, ended));
+                    }
+                });
+    }
+
+    @Transactional(propagation = REQUIRES_NEW)
+    void handleMarksBanked(ObjectiveMarksBanked banked) {
+        var gameId = banked.gameId();
+        eraSagaRepository
+                .findByGameIdWithLock(gameId)
+                .filter(state ->
+                        state.status() == EraSagaStatus.WAITING_SCORES && state.eraNumber() == banked.eraNumber())
+                .ifPresent(state -> {
+                    var game = gameRepository
+                            .findByIdWithLock(gameId)
+                            .orElseThrow(() -> new GameNotFoundException(gameId));
+                    if (game.objectiveMarkRules() == null
+                            || !game.resolutionApplied(banked.eraNumber())
+                            || game.status() != GameStatus.IN_PROGRESS) {
+                        return;
+                    }
+                    var lobby = abandonmentProcessor.abandonDuePlayers(game);
+                    var contenders = lobby.contenders();
+                    if (contenders.isEmpty()) {
+                        endWithoutPlayers(game, state);
+                    } else if (contenders.size() == 1) {
+                        endWithSurvivor(game, state, contenders.getFirst(), 0);
+                    } else {
+                        finishEra(game, state, () -> ObjectiveEndingPolicy.stabilize(banked, lobby));
                     }
                 });
     }
@@ -292,10 +329,7 @@ class EraSagaAdvancer {
             Game game, Lobby lobby, EraSagaState state, ScoresUpdated su, Map<UUID, MatchPoints> matchPoints) {
         var gameId = game.id();
         if (lobby.contenders().isEmpty()) {
-            game.endAbnormally();
-            gameRepository.save(game);
-            eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
-            endingPublisher.publishAllPlayersAbandoned(game);
+            endWithoutPlayers(game, state);
             return;
         }
         var qualifiers = findQualifiers(gameId, su, lobby);
@@ -325,10 +359,7 @@ class EraSagaAdvancer {
         var contenders = lobby.contenders();
         if (contenders.size() == 1) {
             var winner = contenders.getFirst();
-            game.end();
-            gameRepository.save(game);
-            eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
-            endingPublisher.publishLastPlayerStanding(game, winner, newTotal(su, winner.playerId()));
+            endWithSurvivor(game, state, winner, newTotal(su, winner.playerId()));
             return;
         }
         if (game.collapsePending()) {
@@ -338,12 +369,31 @@ class EraSagaAdvancer {
             collapsePublisher.publishCollapse(game, su.eraNumber());
             return;
         }
+        finishEra(game, state, () -> buildTimelineStabilized(game, su, lobby, matchPoints));
+    }
+
+    private void endWithoutPlayers(Game game, EraSagaState state) {
+        game.endAbnormally();
+        gameRepository.save(game);
+        eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
+        endingPublisher.publishAllPlayersAbandoned(game);
+    }
+
+    private void endWithSurvivor(Game game, EraSagaState state, LobbyPlayer winner, int score) {
+        game.end();
+        gameRepository.save(game);
+        eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
+        endingPublisher.publishLastPlayerStanding(game, winner, score);
+    }
+
+    private void finishEra(Game game, EraSagaState state, Supplier<TimelineStabilized> result) {
+        var gameId = game.id();
         game.endEra(game.maxEras(gameRules.maxEras()));
         gameRepository.save(game);
         eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
 
         if (game.status() == GameStatus.ENDED_BY_STABILIZATION) {
-            var stabilized = buildTimelineStabilized(game, su, lobby, matchPoints);
+            var stabilized = result.get();
             sagaHandoffPublisher.publish(eventPublisher::publish, envelope(gameId, stabilized));
         } else {
             var carryOverEvents = game.drainPendingCarryOverEvents();

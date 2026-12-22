@@ -18,17 +18,32 @@ class ScoringReadRepositoryAdapter implements ScoringReadRepository {
     private final PlayerScoreJpaRepository playerScoreJpaRepository;
     private final PlayerScoreHistoryJpaRepository historyJpaRepository;
     private final ScoringPlayerJpaRepository playerJpaRepository;
+    private final ScoringContextPlayerJpaRepository factions;
     private final ScoringEraCompletionJpaRepository eraCompletionJpaRepository;
 
     ScoringReadRepositoryAdapter(
             PlayerScoreJpaRepository playerScoreJpaRepository,
             PlayerScoreHistoryJpaRepository historyJpaRepository,
             ScoringPlayerJpaRepository playerJpaRepository,
+            ScoringContextPlayerJpaRepository factions,
             ScoringEraCompletionJpaRepository eraCompletionJpaRepository) {
+        this.factions = factions;
         this.playerScoreJpaRepository = playerScoreJpaRepository;
         this.historyJpaRepository = historyJpaRepository;
         this.playerJpaRepository = playerJpaRepository;
         this.eraCompletionJpaRepository = eraCompletionJpaRepository;
+    }
+
+    @Override
+    public List<CurrentScoreRow> objectiveRoster(UUID gameId) {
+        var assigned = factions.findAllByGameId(gameId).stream()
+                .collect(Collectors.toMap(
+                        ScoringContextPlayerJpaEntity::getPlayerId, row -> Faction.valueOf(row.getFaction())));
+        return playerJpaRepository.findAllByGameId(gameId).stream()
+                .sorted(Comparator.comparing(ScoringPlayerJpaEntity::getSeatNumber))
+                .map(row -> new CurrentScoreRow(
+                        gameId, 0, row.getPlayerId(), row.getPlayerName(), 0, assigned.get(row.getPlayerId())))
+                .toList();
     }
 
     @Override

@@ -14,6 +14,8 @@ public interface ScoringReadRepository {
 
     List<CurrentScoreRow> findCurrentScores(UUID gameId);
 
+    List<CurrentScoreRow> objectiveRoster(UUID gameId);
+
     List<ScoreHistoryRow> findScoreHistory(UUID gameId);
 
     record CurrentScoreRow(UUID gameId, int eraNumber, UUID playerId, String playerName, int score, Faction faction) {}

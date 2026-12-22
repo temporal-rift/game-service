@@ -13,6 +13,7 @@
                 <constraints nullable="false"/>
             </column>
             <column name="objective_state" type="TEXT"/>
+            <column name="objective_ledger" type="TEXT"/>
         </createTable>
     </changeSet>
 </databaseChangeLog>

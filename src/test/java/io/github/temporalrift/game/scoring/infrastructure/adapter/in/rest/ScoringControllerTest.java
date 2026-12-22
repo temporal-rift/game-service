@@ -24,6 +24,7 @@ import io.github.temporalrift.game.TestSecurityConfig;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistoryUseCase;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoringGameNotFoundException;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.infrastructure.config.PlayerAuthenticationToken;
 import io.github.temporalrift.game.shared.infrastructure.config.PlayerPrincipal;
@@ -44,6 +45,30 @@ class ScoringControllerTest {
 
     @MockitoBean
     GetScoringHistoryUseCase getScoringHistoryUseCase;
+
+    @Test
+    void objectiveResponsesContainOnlyPublicMarks() throws Exception {
+        var seat = new GetScoresUseCase.PlayerScoreRow(PLAYER_ID, "Ada", 0, null, null, 1);
+        given(getScoresUseCase.handle(any())).willReturn(new GetScoresUseCase.Result(GAME_ID, 1, List.of(seat)));
+        var snapshot = new ObjectiveMarksBanked(GAME_ID, 1, List.of(new ObjectiveMarksBanked.Mark(PLAYER_ID, 1, 1)));
+        given(getScoringHistoryUseCase.handle(any()))
+                .willReturn(new GetScoringHistoryUseCase.Result(GAME_ID, List.of(), List.of(snapshot)));
+
+        mockMvc.perform(get("/api/v1/games/{gameId}/scores", GAME_ID).with(auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scores[0].objectiveMarks").value(1))
+                .andExpect(jsonPath("$.scores[0].score").value(0))
+                .andExpect(jsonPath("$.scores[0].faction").doesNotExist())
+                .andExpect(jsonPath("$.scores[0].matchPoints").doesNotExist());
+        mockMvc.perform(get("/api/v1/games/{gameId}/scores/history", GAME_ID).with(auth()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.objectiveMarkHistory[0].marks[0].playerId").value(PLAYER_ID.toString()))
+                .andExpect(jsonPath("$.objectiveMarkHistory[0].marks[0].delta").value(1))
+                .andExpect(jsonPath("$.objectiveMarkHistory[0].marks[0].total").value(1))
+                .andExpect(jsonPath("$..reason").doesNotExist())
+                .andExpect(jsonPath("$..targetOutcomeId").doesNotExist());
+    }
 
     private RequestPostProcessor auth() {
         return authentication(new PlayerAuthenticationToken(new PlayerPrincipal(PLAYER_ID)));

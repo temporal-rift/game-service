@@ -32,6 +32,7 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class GetScoresQueryHandlerTest {
@@ -55,6 +56,9 @@ class GetScoresQueryHandlerTest {
 
     @Mock
     GameStandingsRulesRepository standingsRules;
+
+    @Mock
+    private ObjectiveLedgerRepository ledgers;
 
     @InjectMocks
     GetScoresQueryHandler handler;

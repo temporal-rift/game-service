@@ -20,6 +20,17 @@ class GameEditionJpaEntity {
     @Column(name = "objective_state", columnDefinition = "text")
     private String objectiveState;
 
+    @Column(name = "objective_ledger", columnDefinition = "text")
+    private String objectiveLedger;
+
+    String ledger() {
+        return objectiveLedger;
+    }
+
+    void ledger(String value) {
+        objectiveLedger = value;
+    }
+
     String state() {
         return objectiveState;
     }

@@ -38,6 +38,7 @@ import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.MessagePayloads;
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.TimelineEventEnvelope;
@@ -67,6 +68,7 @@ class TimelineScoringKafkaConsumer {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TimelineScoringWireMapper wireMapper;
     private final ObjectMapper objectMapper;
+    private final GameEditionRepository editions;
 
     TimelineScoringKafkaConsumer(
             ProcessedEventRepository processedEventRepository,
@@ -75,7 +77,9 @@ class TimelineScoringKafkaConsumer {
             EraScoringCompletionChecker completionChecker,
             ApplicationEventPublisher applicationEventPublisher,
             TimelineScoringWireMapper wireMapper,
+            GameEditionRepository editions,
             ObjectMapper objectMapper) {
+        this.editions = editions;
         this.processedEventRepository = processedEventRepository;
         this.outcomeInboxRepository = outcomeInboxRepository;
         this.contextRepository = contextRepository;
@@ -201,6 +205,9 @@ class TimelineScoringKafkaConsumer {
 
     private void handleEraResolutionCompleted(Message<Object> message) {
         var resolution = wireMapper.fromWire(read(message, EraResolutionCompletedPayload.class));
+        if (editions.find(resolution.gameId()).isPresent()) {
+            return;
+        }
         contextRepository.saveEraResolutionCompleted(resolution);
         contextRepository.resolveRevisionistActions(resolution.gameId(), resolution.eraNumber());
         contextRepository

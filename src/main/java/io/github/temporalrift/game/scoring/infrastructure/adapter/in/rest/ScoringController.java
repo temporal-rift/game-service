@@ -9,9 +9,11 @@ import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistoryUseCase;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.ScoringApi;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.EraHistory;
+import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.EraObjectiveMarks;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.EraStanding;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.Faction;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.MatchPoints;
+import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.ObjectiveMark;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.PlayerScore;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.ScoreDelta;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.in.rest.v1.model.ScoresHistoryResponse;
@@ -42,7 +44,16 @@ class ScoringController implements ScoringApi {
         var result = getScoringHistoryUseCase.handle(new GetScoringHistoryUseCase.Query(gameId, CurrentPlayer.id()));
         var history =
                 result.history().stream().map(ScoringController::toEraHistory).toList();
-        return ResponseEntity.ok(new ScoresHistoryResponse(result.gameId(), history));
+        var snapshots = result.objectiveMarkHistory() == null
+                ? null
+                : result.objectiveMarkHistory().stream()
+                        .map(era -> new EraObjectiveMarks(
+                                era.eraNumber(),
+                                era.marks().stream()
+                                        .map(mark -> new ObjectiveMark(mark.playerId(), mark.delta(), mark.total()))
+                                        .toList()))
+                        .toList();
+        return ResponseEntity.ok(new ScoresHistoryResponse(result.gameId(), history).objectiveMarkHistory(snapshots));
     }
 
     private static PlayerScore toPlayerScore(GetScoresUseCase.PlayerScoreRow row) {
@@ -53,7 +64,7 @@ class ScoringController implements ScoringApi {
         if (row.matchPoints() != null) {
             playerScore.matchPoints(toMatchPoints(row.matchPoints()));
         }
-        return playerScore;
+        return playerScore.objectiveMarks(row.objectiveMarks());
     }
 
     private static EraHistory toEraHistory(GetScoringHistoryUseCase.EraScoreHistory era) {

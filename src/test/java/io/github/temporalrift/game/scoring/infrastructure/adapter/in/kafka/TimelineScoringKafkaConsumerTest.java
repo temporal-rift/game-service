@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 import java.nio.charset.StandardCharsets;
@@ -47,6 +48,7 @@ import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
 /**
@@ -89,6 +91,7 @@ class TimelineScoringKafkaConsumerTest {
                 completionChecker,
                 applicationEventPublisher,
                 new TimelineScoringWireMapperImpl(),
+                mock(GameEditionRepository.class),
                 JSON_MAPPER);
     }
 
