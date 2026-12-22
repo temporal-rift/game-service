@@ -22,7 +22,7 @@ class InMemoryGameJpaRepository extends InMemoryJpaRepository<GameJpaEntity, UUI
     }
 
     @Override
-    public Optional<GameJpaEntity> findByIdWithLock(UUID id) {
+    public Optional<GameJpaEntity> findLockedById(UUID id) {
         return findByIdForUpdate(id);
     }
 }

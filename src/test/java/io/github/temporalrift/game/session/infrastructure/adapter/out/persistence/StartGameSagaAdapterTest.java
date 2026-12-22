@@ -99,7 +99,7 @@ class StartGameSagaAdapterTest {
     void findByGameIdWithLock_found_returnsMappedState() {
         // given
         var saga = sagaState();
-        given(jpaRepository.findByGameIdWithLock(saga.gameId())).willReturn(Optional.of(entityFor(saga)));
+        given(jpaRepository.findLockedByGameId(saga.gameId())).willReturn(Optional.of(entityFor(saga)));
 
         // when
         var result = adapter.findByGameIdWithLock(saga.gameId());
@@ -115,7 +115,7 @@ class StartGameSagaAdapterTest {
     void findByGameIdWithLock_notFound_returnsEmpty() {
         // given
         var gameId = UUID.randomUUID();
-        given(jpaRepository.findByGameIdWithLock(gameId)).willReturn(Optional.empty());
+        given(jpaRepository.findLockedByGameId(gameId)).willReturn(Optional.empty());
 
         // when
         var result = adapter.findByGameIdWithLock(gameId);

@@ -121,7 +121,7 @@ class GameRepositoryAdapterTest {
         entity.setStatus(GameStatus.IN_PROGRESS.name());
         entity.setStandingsFormat(StandingsFormat.TOTAL.name());
         entity.setActionMode(ActionMode.SINGLE_SLOT.name());
-        given(jpaRepository.findByIdWithLock(id)).willReturn(Optional.of(entity));
+        given(jpaRepository.findLockedById(id)).willReturn(Optional.of(entity));
 
         var result = adapter.findByIdWithLock(id);
 

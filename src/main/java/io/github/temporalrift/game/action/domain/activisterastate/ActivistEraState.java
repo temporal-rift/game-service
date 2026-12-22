@@ -3,13 +3,11 @@ package io.github.temporalrift.game.action.domain.activisterastate;
 import java.util.Objects;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
-
 /**
  * The era-scoped action state that owns an Activist's declaration and eligibility independently of an individual
  * action-round aggregate.
  */
-public final class ActivistEraState extends AggregateRoot {
+public final class ActivistEraState {
 
     public static final String AGGREGATE_TYPE = "ActivistEraState";
 

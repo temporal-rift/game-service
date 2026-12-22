@@ -19,7 +19,7 @@ class InMemoryLobbyJpaRepository extends InMemoryJpaRepository<LobbyJpaEntity, U
     }
 
     @Override
-    public Optional<LobbyJpaEntity> findByIdWithLock(UUID id) {
+    public Optional<LobbyJpaEntity> findLockedById(UUID id) {
         return findByIdForUpdate(id);
     }
 

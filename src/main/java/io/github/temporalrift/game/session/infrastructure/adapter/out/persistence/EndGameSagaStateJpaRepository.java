@@ -13,8 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface EndGameSagaStateJpaRepository extends JpaRepository<EndGameSagaStateJpaEntity, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM EndGameSagaStateJpaEntity s WHERE s.gameId = :gameId")
-    Optional<EndGameSagaStateJpaEntity> findByGameIdWithLock(@Param("gameId") UUID gameId);
+    Optional<EndGameSagaStateJpaEntity> findLockedByGameId(UUID gameId);
 
     // Native upsert, not save(): a manually-assigned @Id with no @Version can't detect concurrent
     // first-time inserts for the same gameId, so save() would silently overwrite instead of one losing.

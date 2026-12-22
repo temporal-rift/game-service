@@ -31,7 +31,7 @@ public class StartGameSagaAdapter implements StartGameSagaRepository {
 
     @Override
     public Optional<StartGameSagaState> findByGameIdWithLock(UUID id) {
-        return jpaRepository.findByGameIdWithLock(id).map(this::toDomain);
+        return jpaRepository.findLockedByGameId(id).map(this::toDomain);
     }
 
     private StartGameSagaStateJpaEntity toEntity(StartGameSagaState saga) {

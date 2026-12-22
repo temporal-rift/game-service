@@ -3,15 +3,11 @@ package io.github.temporalrift.game.action.domain.specialactionerausage;
 import java.util.Objects;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
-
 /**
  * The game-scoped record of how many accepted Seal uses a player has spent. The per-era budget stays in
  * {@link SpecialActionEraUsage}; this aggregate enforces the additional game-wide maximum.
  */
-public final class SealGameUsage extends AggregateRoot {
-
-    public static final String AGGREGATE_TYPE = "SealGameUsage";
+public final class SealGameUsage {
 
     private final UUID id;
     private final UUID gameId;

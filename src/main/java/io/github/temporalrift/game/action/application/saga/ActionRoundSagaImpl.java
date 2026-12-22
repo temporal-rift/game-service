@@ -54,7 +54,6 @@ import io.github.temporalrift.game.shared.domain.model.CardDrawWeights;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.EntropyCoordinate;
 import io.github.temporalrift.game.shared.domain.model.EntropyPurpose;
-import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.IdentityKind;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionEntropy;
@@ -153,15 +152,11 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         List<SubmittedAction> declaredActions = roundNumber == 1
                 ? activistEraStateRepository.findDeclaredByGameIdAndEraNumber(gameId, eraNumber).stream()
                         .filter(state -> roundPlayerIds.contains(state.activistPlayerId()))
-                        .<SubmittedAction>map(state -> new SubmittedAction.SpecialActionSubmission(
+                        .<SubmittedAction>map(state -> SubmittedAction.SpecialActionSubmission.activistDeclaration(
                                 state.activistPlayerId(),
-                                Faction.ACTIVISTS,
-                                state.declarationMode().toSpecialAction(),
-                                null,
-                                null,
+                                state.declarationMode(),
                                 state.targetEventId(),
-                                state.targetOutcomeId(),
-                                null))
+                                state.targetOutcomeId()))
                         .toList()
                 : List.<SubmittedAction>of();
         var pendingPlayerIds = roundPlayerIds.stream()

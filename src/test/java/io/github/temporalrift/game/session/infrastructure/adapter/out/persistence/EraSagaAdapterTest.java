@@ -92,7 +92,7 @@ class EraSagaAdapterTest {
     void findByGameIdWithLock_found_returnsMappedState() {
         // given
         var state = sagaState();
-        given(jpaRepository.findByGameIdWithLock(state.gameId())).willReturn(Optional.of(entityFor(state)));
+        given(jpaRepository.findLockedByGameId(state.gameId())).willReturn(Optional.of(entityFor(state)));
 
         // when
         var result = adapter.findByGameIdWithLock(state.gameId());
@@ -107,7 +107,7 @@ class EraSagaAdapterTest {
     void findByGameIdWithLock_notFound_returnsEmpty() {
         // given
         var gameId = UUID.randomUUID();
-        given(jpaRepository.findByGameIdWithLock(gameId)).willReturn(Optional.empty());
+        given(jpaRepository.findLockedByGameId(gameId)).willReturn(Optional.empty());
 
         // when
         var result = adapter.findByGameIdWithLock(gameId);

@@ -2,11 +2,8 @@ package io.github.temporalrift.game.action.infrastructure.adapter.out.kafka;
 
 import static io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.ActionMode.TWO_SLOT;
 
-import jakarta.validation.Validator;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelContract.ActorRoundPlanLockedPayload;
@@ -49,17 +46,6 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ActionEventWireMapper mapper;
     private final OutboundIntegrationEventPublisher outboundEvents;
-
-    @Autowired
-    ActionEventPublisherAdapter(
-            ApplicationEventPublisher applicationEventPublisher,
-            ActionEventWireMapper mapper,
-            ObjectMapper objectMapper,
-            Validator validator) {
-        this.applicationEventPublisher = applicationEventPublisher;
-        this.mapper = mapper;
-        this.outboundEvents = new OutboundIntegrationEventPublisher(applicationEventPublisher, objectMapper, validator);
-    }
 
     ActionEventPublisherAdapter(
             ApplicationEventPublisher applicationEventPublisher,

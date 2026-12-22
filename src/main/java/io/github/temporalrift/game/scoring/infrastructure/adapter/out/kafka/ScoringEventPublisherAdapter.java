@@ -2,11 +2,7 @@ package io.github.temporalrift.game.scoring.infrastructure.adapter.out.kafka;
 
 import static io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE;
 
-import jakarta.validation.Validator;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ObjectiveMarksBankedPayload;
 import io.github.temporalrift.game.scoring.domain.placement.EraStandingsUpdated;
@@ -22,16 +18,6 @@ class ScoringEventPublisherAdapter implements ScoringEventPublisher {
 
     private final ScoringEventWireMapper mapper;
     private final OutboundIntegrationEventPublisher outboundEvents;
-
-    @Autowired
-    ScoringEventPublisherAdapter(
-            ScoringEventWireMapper mapper,
-            ApplicationEventPublisher applicationEventPublisher,
-            ObjectMapper objectMapper,
-            Validator validator) {
-        this.mapper = mapper;
-        this.outboundEvents = new OutboundIntegrationEventPublisher(applicationEventPublisher, objectMapper, validator);
-    }
 
     ScoringEventPublisherAdapter(ScoringEventWireMapper mapper, OutboundIntegrationEventPublisher outboundEvents) {
         this.mapper = mapper;

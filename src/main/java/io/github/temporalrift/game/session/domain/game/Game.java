@@ -10,12 +10,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
-public class Game extends AggregateRoot {
+public class Game {
 
     public static final String AGGREGATE_TYPE = "Game";
 

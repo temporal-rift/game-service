@@ -65,7 +65,7 @@ class LobbyRepositoryAdapter implements LobbyRepository {
 
     @Override
     public Optional<Lobby> findByIdWithLock(UUID id) {
-        return jpaRepository.findByIdWithLock(id).map(this::toDomain);
+        return jpaRepository.findLockedById(id).map(this::toDomain);
     }
 
     @Override

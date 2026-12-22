@@ -115,7 +115,10 @@ class ActionEventPublisherAdapterTest {
                 clock.instant());
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var adapter = new ActionEventPublisherAdapter(
-                    applicationEventPublisher, mapper, JsonMapper.builder().build(), factory.getValidator());
+                    applicationEventPublisher,
+                    mapper,
+                    new OutboundIntegrationEventPublisher(
+                            applicationEventPublisher, JsonMapper.builder().build(), factory.getValidator()));
             round.pullEvents().forEach(event -> {
                 if (event instanceof ActorRoundPlanLocked locked) {
                     adapter.publish(envelope(gameId, locked));

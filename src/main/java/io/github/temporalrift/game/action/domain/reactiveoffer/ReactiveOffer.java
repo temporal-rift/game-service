@@ -5,7 +5,6 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.github.temporalrift.game.action.domain.CardNotInHandException;
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 
 /**
@@ -14,9 +13,7 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
  * hand; a single accepted resolution submission consumes the offer, and unused offers expire when the
  * paradox-resolution phase closes.
  */
-public class ReactiveOffer extends AggregateRoot {
-
-    public static final String AGGREGATE_TYPE = "ReactiveOffer";
+public class ReactiveOffer {
 
     private final UUID id;
     private final UUID gameId;

@@ -18,7 +18,7 @@ class InMemoryEndGameSagaStateJpaRepository extends InMemoryJpaRepository<EndGam
     }
 
     @Override
-    public Optional<EndGameSagaStateJpaEntity> findByGameIdWithLock(UUID gameId) {
+    public Optional<EndGameSagaStateJpaEntity> findLockedByGameId(UUID gameId) {
         return findByIdForUpdate(gameId);
     }
 

@@ -248,7 +248,7 @@ class EraScoringContextLoader {
 
     private List<MimicCopyFact> mimicCopies(UUID gameId, int eraNumber) {
         return mimicCopyJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
-                .map(entity -> new MimicCopyFact(
+                .map(entity -> MimicCopyFact.fromResolution(
                         entity.getPlayerId(),
                         entity.getTargetEventId(),
                         entity.getTargetOutcomeId(),

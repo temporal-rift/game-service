@@ -6,11 +6,13 @@ import java.util.stream.Collectors;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
 /** Publishes an outbound event for durable delivery by Spring Modulith. */
+@Component
 public class OutboundIntegrationEventPublisher {
 
     public static final String GAME_EVENTS_CHANNEL = "gameEvents";
