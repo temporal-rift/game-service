@@ -15,7 +15,7 @@ public record Execution(ExecutionContext context, long revision, Instant logical
             if (!recorded.request().equals(request)) {
                 throw new IdempotencyConflictException(request.operationId());
             }
-            return new Advance(this, recorded, false);
+            return new Advance.Replayed(recorded);
         }
         if (request.expectedRevision() != revision) {
             throw new StaleExecutionRevisionException(request.expectedRevision(), revision);
@@ -26,8 +26,14 @@ public record Execution(ExecutionContext context, long revision, Instant logical
         var advanced = new Execution(context, revision + 1, request.targetTime());
         var operation = new ClockOperation(
                 request, new ClockAcknowledgement(request.operationId(), advanced.revision, advanced.logicalTime));
-        return new Advance(advanced, operation, true);
+        return new Advance.Applied(advanced, operation);
     }
 
-    public record Advance(Execution execution, ClockOperation operation, boolean applied) {}
+    public sealed interface Advance {
+        ClockOperation operation();
+
+        record Applied(Execution execution, ClockOperation operation) implements Advance {}
+
+        record Replayed(ClockOperation operation) implements Advance {}
+    }
 }

@@ -41,7 +41,7 @@ class GameRepositoryAdapter implements GameRepository {
 
     @Override
     public Optional<Game> findByIdWithLock(UUID id) {
-        return jpaRepository.findByIdWithLock(id).map(this::toDomain);
+        return jpaRepository.findLockedById(id).map(this::toDomain);
     }
 
     private GameJpaEntity toEntity(Game game) {

@@ -463,6 +463,7 @@ class EraSagaAdvancerTest {
 
         // then
         then(gameRepository).should().save(argThat(g -> g.status() == GameStatus.ENDED_BY_WIN));
+        then(gameRepository).should().findByIdWithLock(GAME_ID);
         then(eraSagaRepository).should().save(argThat(s -> s.status() == EraSagaStatus.COMPLETED));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
         then(eventPublisher).should().publish(captor.capture());

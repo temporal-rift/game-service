@@ -11,7 +11,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 
@@ -125,7 +124,7 @@ class ScanCardActionTest {
         assertThatExceptionOfType(UnsupportedOperationException.class)
                 .isThrownBy(() -> immutableTargetEventIds.add(EVENT_3));
 
-        var played = (CardPlayed) action.toPlayedEvent(UUID.randomUUID(), 1, 1);
+        var played = action.toPlayedEvent(UUID.randomUUID(), 1, 1);
         assertThat(played.targetEventId()).isNull();
         assertThat(played.targetEventIds()).containsExactly(EVENT_1, EVENT_2);
     }

@@ -6,10 +6,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 
-public class ParadoxResolutionPhase extends AggregateRoot {
+public class ParadoxResolutionPhase {
 
     public static final String AGGREGATE_TYPE = "ParadoxResolutionPhase";
 

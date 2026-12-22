@@ -17,7 +17,7 @@ class InMemoryEraSagaStateJpaRepository extends InMemoryJpaRepository<EraSagaSta
     }
 
     @Override
-    public Optional<EraSagaStateJpaEntity> findByGameIdWithLock(UUID gameId) {
+    public Optional<EraSagaStateJpaEntity> findLockedByGameId(UUID gameId) {
         return findByIdForUpdate(gameId);
     }
 }

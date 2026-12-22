@@ -120,12 +120,12 @@ class EraSagaAdvancer {
     }
 
     @Transactional(propagation = REQUIRES_NEW)
-    void handleRoundClosed(UUID gameId, ActionRoundClosed arc) {
-        findExpectedStatus(arc.roundNumber())
+    void handleRoundClosed(UUID gameId, ActionRoundClosed roundClosed) {
+        findExpectedStatus(roundClosed.roundNumber())
                 .ifPresent(expectedStatus -> eraSagaRepository
                         .findByGameIdWithLock(gameId)
-                        .filter(s -> s.status() == expectedStatus && s.eraNumber() == arc.eraNumber())
-                        .ifPresent(state -> advanceRound(state, arc.roundNumber())));
+                        .filter(s -> s.status() == expectedStatus && s.eraNumber() == roundClosed.eraNumber())
+                        .ifPresent(state -> advanceRound(state, roundClosed.roundNumber())));
     }
 
     @Transactional(propagation = REQUIRES_NEW)
@@ -145,7 +145,7 @@ class EraSagaAdvancer {
     // real recovery apart from a no-op caused by a concurrent sweep pass or listener redelivery
     // already having advanced (or claimed) this same era first.
     @Transactional(propagation = REQUIRES_NEW)
-    boolean handleScoresUpdated(UUID gameId, ScoresUpdated su) {
+    boolean handleScoresUpdated(UUID gameId, ScoresUpdated scoresUpdated) {
         // Recorded durably before the status check below: ActionRoundClosed (round 3) sets
         // WAITING_SCORES and ScoresUpdated fires from an independent async chain (timeline-service
         // resolution -> scoring), so either can arrive first. If this one loses the race, the record
@@ -153,10 +153,10 @@ class EraSagaAdvancer {
         // The era-end decision also waits for the era's timeline resolution to be recorded on the game: it carries the
         // events the next era inherits, and its consumer runs in an independent group that may be behind this one.
         // ResolutionAppliedApplicationEvent replays the recorded result once that consumer has caught up.
-        scoresUpdatedInbox.save(su);
+        scoresUpdatedInbox.save(scoresUpdated);
         return eraSagaRepository
                 .findByGameIdWithLock(gameId)
-                .filter(s -> s.status() == EraSagaStatus.WAITING_SCORES && s.eraNumber() == su.eraNumber())
+                .filter(s -> s.status() == EraSagaStatus.WAITING_SCORES && s.eraNumber() == scoresUpdated.eraNumber())
                 .map(state -> {
                     var game = gameRepository
                             .findByIdWithLock(gameId)
@@ -164,10 +164,10 @@ class EraSagaAdvancer {
                     if (game.objectiveMarkRules() != null) {
                         return false;
                     }
-                    if (game.status() == GameStatus.IN_PROGRESS && !game.resolutionApplied(su.eraNumber())) {
+                    if (game.status() == GameStatus.IN_PROGRESS && !game.resolutionApplied(scoresUpdated.eraNumber())) {
                         return false;
                     }
-                    processScoresUpdated(gameId, state, su);
+                    processScoresUpdated(game, state, scoresUpdated);
                     return true;
                 })
                 .orElse(false);
@@ -267,10 +267,8 @@ class EraSagaAdvancer {
                 actionRoundRequests.open(state.gameId(), state.eraNumber(), FINAL_ROUND, state.playerIds()));
     }
 
-    private void processScoresUpdated(UUID gameId, EraSagaState state, ScoresUpdated su) {
-        // Locked before qualifiers are evaluated, so an abandonment committed first is always
-        // visible here: it records the forfeit and can itself end the game under this same lock.
-        var game = gameRepository.findByIdWithLock(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+    private void processScoresUpdated(Game game, EraSagaState state, ScoresUpdated scoresUpdated) {
+        var gameId = game.id();
         // A late collapse (a separate saga) or last player standing can end the game before this
         // era's scoring lands; both already published their ending.
         if (game.status() != GameStatus.IN_PROGRESS) {
@@ -286,10 +284,10 @@ class EraSagaAdvancer {
         if (game.standingsFormat() == StandingsFormat.ERA_PLACEMENT) {
             eraSagaRepository.save(state.withStatus(EraSagaStatus.WAITING_STANDINGS));
             applicationEventPublisher.publishEvent(
-                    new EraPlacementRequested(gameId, su.eraNumber(), abandonedPlayerIds(lobby)));
+                    new EraPlacementRequested(gameId, scoresUpdated.eraNumber(), abandonedPlayerIds(lobby)));
             return;
         }
-        decideEraEnd(game, lobby, state, su, Map.of());
+        decideEraEnd(game, lobby, state, scoresUpdated, Map.of());
     }
 
     /**
@@ -303,7 +301,7 @@ class EraSagaAdvancer {
                 .findByGameIdWithLock(gameId)
                 .filter(s -> s.status() == EraSagaStatus.WAITING_STANDINGS && s.eraNumber() == placed.eraNumber())
                 .ifPresent(state -> {
-                    var su = scoresUpdatedInbox
+                    var scoresUpdated = scoresUpdatedInbox
                             .find(gameId, placed.eraNumber())
                             .orElseThrow(() -> new IllegalStateException(
                                     "No recorded scores for game " + gameId + " era " + placed.eraNumber()));
@@ -317,7 +315,7 @@ class EraSagaAdvancer {
                     var lobby = lobbyRepository
                             .findByIdWithLock(game.lobbyId())
                             .orElseThrow(() -> new LobbyNotFoundException(game.lobbyId()));
-                    decideEraEnd(game, lobby, state, su, placed.matchPoints());
+                    decideEraEnd(game, lobby, state, scoresUpdated, placed.matchPoints());
                 });
     }
 
@@ -326,13 +324,17 @@ class EraSagaAdvancer {
      * era; it is empty when the game ranks by total score.
      */
     private void decideEraEnd(
-            Game game, Lobby lobby, EraSagaState state, ScoresUpdated su, Map<UUID, MatchPoints> matchPoints) {
+            Game game,
+            Lobby lobby,
+            EraSagaState state,
+            ScoresUpdated scoresUpdated,
+            Map<UUID, MatchPoints> matchPoints) {
         var gameId = game.id();
         if (lobby.contenders().isEmpty()) {
             endWithoutPlayers(game, state);
             return;
         }
-        var qualifiers = findQualifiers(gameId, su, lobby);
+        var qualifiers = findQualifiers(gameId, scoresUpdated, lobby);
         if (!qualifiers.isEmpty()) {
             // Normal victory outranks a same-era collapse: the resolution consumer defers the
             // collapse decision while this saga awaits scoring, so reaching this branch with
@@ -359,17 +361,17 @@ class EraSagaAdvancer {
         var contenders = lobby.contenders();
         if (contenders.size() == 1) {
             var winner = contenders.getFirst();
-            endWithSurvivor(game, state, winner, newTotal(su, winner.playerId()));
+            endWithSurvivor(game, state, winner, newTotal(scoresUpdated, winner.playerId()));
             return;
         }
         if (game.collapsePending()) {
             game.endByCollapse();
             gameRepository.save(game);
             eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
-            collapsePublisher.publishCollapse(game, su.eraNumber());
+            collapsePublisher.publishCollapse(game, scoresUpdated.eraNumber());
             return;
         }
-        finishEra(game, state, () -> buildTimelineStabilized(game, su, lobby, matchPoints));
+        finishEra(game, state, () -> buildTimelineStabilized(game, scoresUpdated, lobby, matchPoints));
     }
 
     private void endWithoutPlayers(Game game, EraSagaState state) {
@@ -406,8 +408,10 @@ class EraSagaAdvancer {
     }
 
     /** One entry per player: an exclusive credit group adds zero-point entries for suppressed reasons. */
-    private static List<ScoresUpdated.ScoreUpdate> credited(ScoresUpdated su) {
-        return su.updates().stream().filter(update -> !update.suppressed()).toList();
+    private static List<ScoresUpdated.ScoreUpdate> credited(ScoresUpdated scoresUpdated) {
+        return scoresUpdated.updates().stream()
+                .filter(update -> !update.suppressed())
+                .toList();
     }
 
     private static Set<UUID> abandonedPlayerIds(Lobby lobby) {
@@ -417,8 +421,8 @@ class EraSagaAdvancer {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private static int newTotal(ScoresUpdated su, UUID playerId) {
-        return su.updates().stream()
+    private static int newTotal(ScoresUpdated scoresUpdated, UUID playerId) {
+        return scoresUpdated.updates().stream()
                 .filter(update -> update.playerId().equals(playerId))
                 .mapToInt(ScoresUpdated.ScoreUpdate::newTotal)
                 .findFirst()
@@ -428,16 +432,16 @@ class EraSagaAdvancer {
     private record Qualifier(
             UUID playerId, Faction faction, int newTotal, String winType, List<String> winConditions) {}
 
-    private List<Qualifier> findQualifiers(UUID gameId, ScoresUpdated su, Lobby lobby) {
+    private List<Qualifier> findQualifiers(UUID gameId, ScoresUpdated scoresUpdated, Lobby lobby) {
         if (!victoryRules.normalVictory()) {
             return List.of();
         }
         var metByPlayer = new HashMap<UUID, Boolean>();
-        for (var progress : factionObjectives.evaluate(gameId, su.eraNumber())) {
+        for (var progress : factionObjectives.evaluate(gameId, scoresUpdated.eraNumber())) {
             metByPlayer.put(progress.playerId(), progress.objectiveMet());
         }
         var qualifiers = new ArrayList<Qualifier>();
-        for (var update : credited(su)) {
+        for (var update : credited(scoresUpdated)) {
             if (lobby.isAbandoned(update.playerId())) {
                 continue;
             }
@@ -477,13 +481,13 @@ class EraSagaAdvancer {
     }
 
     private TimelineStabilized buildTimelineStabilized(
-            Game game, ScoresUpdated su, Lobby lobby, Map<UUID, MatchPoints> matchPoints) {
+            Game game, ScoresUpdated scoresUpdated, Lobby lobby, Map<UUID, MatchPoints> matchPoints) {
         var gameId = game.id();
         var progressByPlayer = new HashMap<UUID, SessionFactionObjectivePort.ObjectiveProgress>();
-        for (var progress : factionObjectives.evaluate(gameId, su.eraNumber())) {
+        for (var progress : factionObjectives.evaluate(gameId, scoresUpdated.eraNumber())) {
             progressByPlayer.put(progress.playerId(), progress);
         }
-        var standings = credited(su).stream()
+        var standings = credited(scoresUpdated).stream()
                 .map(update -> {
                     var progress = progressByPlayer.get(update.playerId());
                     return new SpecialEndingPolicy.Standing(

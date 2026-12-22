@@ -9,7 +9,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 
@@ -136,7 +135,7 @@ class NullifyCardActionTest {
     void toPlayedEventCarriesTheResolvedTargetList() {
         var action = nullify(CardGrade.II, List.of(TARGET_1, TARGET_2));
 
-        var played = (CardPlayed) action.toPlayedEvent(UUID.randomUUID(), 1, 1);
+        var played = action.toPlayedEvent(UUID.randomUUID(), 1, 1);
 
         assertThat(played.targetPlayerId()).isNull();
         assertThat(played.targetPlayerIds()).containsExactly(TARGET_1, TARGET_2);

@@ -31,7 +31,7 @@ public class EraSagaAdapter implements EraSagaRepository {
 
     @Override
     public Optional<EraSagaState> findByGameIdWithLock(UUID gameId) {
-        return jpaRepository.findByGameIdWithLock(gameId).map(this::toDomain);
+        return jpaRepository.findLockedByGameId(gameId).map(this::toDomain);
     }
 
     private EraSagaStateJpaEntity toEntity(EraSagaState state) {

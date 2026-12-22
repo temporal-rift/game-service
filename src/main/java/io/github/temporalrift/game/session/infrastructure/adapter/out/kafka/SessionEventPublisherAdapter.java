@@ -1,10 +1,6 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.out.kafka;
 
-import jakarta.validation.Validator;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.game.session.domain.event.EraEnded;
 import io.github.temporalrift.game.session.domain.event.EraFailed;
@@ -42,16 +38,6 @@ class SessionEventPublisherAdapter implements SessionEventPublisher {
 
     private final SessionEventWireMapper mapper;
     private final OutboundIntegrationEventPublisher outboundEvents;
-
-    @Autowired
-    SessionEventPublisherAdapter(
-            SessionEventWireMapper mapper,
-            ApplicationEventPublisher applicationEventPublisher,
-            ObjectMapper objectMapper,
-            Validator validator) {
-        this.mapper = mapper;
-        this.outboundEvents = new OutboundIntegrationEventPublisher(applicationEventPublisher, objectMapper, validator);
-    }
 
     SessionEventPublisherAdapter(SessionEventWireMapper mapper, OutboundIntegrationEventPublisher outboundEvents) {
         this.mapper = mapper;

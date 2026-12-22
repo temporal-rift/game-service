@@ -8,13 +8,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.github.temporalrift.game.action.domain.activisterastate.DeclarationWindowClosedException;
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
 
 /**
  * The explicit timed declaration opportunity between hand selection and Action Round 1. Exactly one
  * phase exists per game and era; Round 1 follows completion of its eligible decisions or expiry.
  */
-public class DeclarationPhase extends AggregateRoot {
+public class DeclarationPhase {
 
     public static final String AGGREGATE_TYPE = "DeclarationPhase";
 

@@ -37,7 +37,7 @@ class EndGameSagaAdapter implements EndGameSagaRepository {
 
     @Override
     public Optional<EndGameSagaState> findByGameIdWithLock(UUID gameId) {
-        return jpaRepository.findByGameIdWithLock(gameId).map(this::toDomain);
+        return jpaRepository.findLockedByGameId(gameId).map(this::toDomain);
     }
 
     private EndGameSagaStateJpaEntity toEntity(EndGameSagaState state) {

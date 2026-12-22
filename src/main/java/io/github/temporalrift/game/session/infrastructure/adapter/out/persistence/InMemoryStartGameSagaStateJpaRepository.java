@@ -26,7 +26,7 @@ class InMemoryStartGameSagaStateJpaRepository extends InMemoryJpaRepository<Star
     }
 
     @Override
-    public Optional<StartGameSagaStateJpaEntity> findByGameIdWithLock(UUID gameId) {
+    public Optional<StartGameSagaStateJpaEntity> findLockedByGameId(UUID gameId) {
         return findFirstForUpdate(saga -> saga.getGameId().equals(gameId));
     }
 }

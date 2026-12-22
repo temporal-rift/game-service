@@ -5,6 +5,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
+import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
 import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
@@ -54,7 +56,7 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
     default void validateFinalEra(int eraNumber, int roundNumber, int maxEras) {}
 
     /** The round-level event recorded for every submission, regardless of type. */
-    Object toPlayedEvent(UUID gameId, int eraNumber, int roundNumber);
+    ActionEventPayload toPlayedEvent(UUID gameId, int eraNumber, int roundNumber);
 
     /** Whether a Trace of {@code eventId} lists this submission's player as having directly influenced it. */
     boolean isTracedInfluenceOn(UUID eventId);
@@ -63,7 +65,7 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
      * A private, scoring-internal fact this submission produces, if any. Never published to Kafka —
      * see {@code ActionRoundEventPublication}.
      */
-    Optional<Object> scoringFact(UUID gameId, int eraNumber, int roundNumber);
+    Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber);
 
     /** The family every other player sees for this submission in the public round summary. */
     ActionFamily family();
@@ -324,7 +326,7 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         }
 
         @Override
-        public Object toPlayedEvent(UUID gameId, int eraNumber, int roundNumber) {
+        public CardPlayed toPlayedEvent(UUID gameId, int eraNumber, int roundNumber) {
             return new CardPlayed(
                     gameId,
                     eraNumber,
@@ -343,7 +345,7 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         }
 
         @Override
-        public Optional<Object> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
+        public Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
             return Optional.empty();
         }
 
@@ -368,6 +370,19 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
             UUID targetOutcomeId,
             UUID targetPlayerId)
             implements SubmittedAction {
+
+        public static SpecialActionSubmission activistDeclaration(
+                UUID playerId, ActivistDeclarationMode mode, UUID targetEventId, UUID targetOutcomeId) {
+            return new SpecialActionSubmission(
+                    playerId,
+                    Faction.ACTIVISTS,
+                    mode.toSpecialAction(),
+                    null,
+                    null,
+                    targetEventId,
+                    targetOutcomeId,
+                    null);
+        }
 
         @Override
         public void validate(int eraNumber, int roundNumber, int maxEras) {
@@ -475,7 +490,7 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         }
 
         @Override
-        public Object toPlayedEvent(UUID gameId, int eraNumber, int roundNumber) {
+        public SpecialActionPlayed toPlayedEvent(UUID gameId, int eraNumber, int roundNumber) {
             return new SpecialActionPlayed(
                     gameId,
                     eraNumber,
@@ -491,7 +506,7 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         }
 
         @Override
-        public Optional<Object> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
+        public Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
             return switch (specialAction) {
                 case FORESIGHT ->
                     targetOutcomeId == null

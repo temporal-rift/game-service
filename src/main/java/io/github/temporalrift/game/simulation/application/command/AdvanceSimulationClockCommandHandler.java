@@ -12,6 +12,7 @@ import io.github.temporalrift.game.shared.domain.event.LogicalClockAdvanced;
 import io.github.temporalrift.game.simulation.application.port.in.AdvanceSimulationClockUseCase;
 import io.github.temporalrift.game.simulation.domain.execution.ClockAcknowledgement;
 import io.github.temporalrift.game.simulation.domain.execution.ClockAdvance;
+import io.github.temporalrift.game.simulation.domain.execution.Execution;
 import io.github.temporalrift.game.simulation.domain.execution.ExecutionNotConfiguredException;
 import io.github.temporalrift.game.simulation.domain.port.out.ClockOperationRepository;
 import io.github.temporalrift.game.simulation.domain.port.out.ExecutionRepository;
@@ -60,9 +61,9 @@ class AdvanceSimulationClockCommandHandler implements AdvanceSimulationClockUseC
         var execution = executions.findWithLock().orElseThrow(ExecutionNotConfiguredException::new);
         var recorded = operations.find(advance.operationId()).orElse(null);
         var outcome = execution.advance(advance, recorded);
-        if (outcome.applied()) {
-            executions.update(outcome.execution());
-            operations.save(outcome.operation());
+        if (outcome instanceof Execution.Advance.Applied applied) {
+            executions.update(applied.execution());
+            operations.save(applied.operation());
         }
         return outcome.operation().acknowledgement();
     }

@@ -6,14 +6,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 /**
  * The era-scoped record of which once-per-era-budgeted specials a player has already used, independently of any
  * individual action-round aggregate.
  */
-public final class SpecialActionEraUsage extends AggregateRoot {
+public final class SpecialActionEraUsage {
 
     public static final String AGGREGATE_TYPE = "SpecialActionEraUsage";
 

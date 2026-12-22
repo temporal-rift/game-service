@@ -408,12 +408,13 @@ class EraScoreEvaluatorTest {
         final UUID outcomeId = UUID.randomUUID();
 
         @ParameterizedTest
-        @CsvSource({"true, true, true", "true, false, false", "false, false, false"})
+        @CsvSource({"true, true, true", "true, false, false", "false, false, false", "false, true, false"})
         @DisplayName("scores only when the Mimic copied another player's transfer that took effect")
         void scoresOnlyAnEffectiveCopy(boolean copied, boolean tookEffect, boolean credited) {
             var decisions = new EraScoreEvaluator(ScoreRulesTestValues.rules(Map.of(), List.of(), true), UNCONTESTED)
                     .evaluate(
-                            context(List.of(new MimicCopyFact(revisionistId, eventId, outcomeId, copied, tookEffect))),
+                            context(List.of(MimicCopyFact.fromResolution(
+                                    revisionistId, eventId, outcomeId, copied, tookEffect))),
                             List.of());
 
             assertThat(decisions)

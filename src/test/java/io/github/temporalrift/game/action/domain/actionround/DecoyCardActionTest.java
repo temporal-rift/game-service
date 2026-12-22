@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -70,7 +69,7 @@ class DecoyCardActionTest {
 
     @Test
     void cardPlayedCarriesTheDisguiseAndNoTarget() {
-        var played = (CardPlayed) decoy(CardCategory.PARADOX).toPlayedEvent(GAME_ID, 1, 2);
+        var played = decoy(CardCategory.PARADOX).toPlayedEvent(GAME_ID, 1, 2);
 
         assertThat(played.cardType()).isEqualTo(CardType.DECOY);
         assertThat(played.disguiseCategory()).isEqualTo(CardCategory.PARADOX);
@@ -85,8 +84,7 @@ class DecoyCardActionTest {
     void otherCardsPlayWithoutDisguise() {
         var push = new SubmittedAction.CardAction(PLAYER_ID, CARD_ID, CardType.PUSH, EVENT_ID, null, OUTCOME_ID);
 
-        assertThat(((CardPlayed) push.toPlayedEvent(GAME_ID, 1, 1)).disguiseCategory())
-                .isNull();
+        assertThat(push.toPlayedEvent(GAME_ID, 1, 1).disguiseCategory()).isNull();
     }
 
     @Test

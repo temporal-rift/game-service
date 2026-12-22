@@ -3,6 +3,7 @@ package io.github.temporalrift.game.simulation.domain.execution;
 import static io.github.temporalrift.game.simulation.domain.execution.ExecutionContextTestData.START;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -28,9 +29,8 @@ class ExecutionTest {
     void advance_atExpectedRevision_appliesOnce() {
         var target = START.plusSeconds(61);
 
-        var outcome = execution.advance(new ClockAdvance(OPERATION, 0, target), null);
-
-        assertThat(outcome.applied()).isTrue();
+        var outcome = assertInstanceOf(
+                Execution.Advance.Applied.class, execution.advance(new ClockAdvance(OPERATION, 0, target), null));
         assertThat(outcome.execution().revision()).isEqualTo(1);
         assertThat(outcome.execution().logicalTime()).isEqualTo(target);
         assertThat(outcome.operation().acknowledgement()).isEqualTo(new ClockAcknowledgement(OPERATION, 1, target));
@@ -40,15 +40,15 @@ class ExecutionTest {
     @DisplayName("a repeat of an applied operation returns the original acknowledgement and changes nothing")
     void advance_repeatedOperation_returnsOriginalAcknowledgement() {
         var request = new ClockAdvance(OPERATION, 0, START.plusSeconds(61));
-        var first = execution.advance(request, null);
-        var movedOn = first.execution()
-                .advance(new ClockAdvance(UUID.randomUUID(), 1, START.plusSeconds(500)), null)
+        var first = assertInstanceOf(Execution.Advance.Applied.class, execution.advance(request, null));
+        var movedOn = assertInstanceOf(
+                        Execution.Advance.Applied.class,
+                        first.execution().advance(new ClockAdvance(UUID.randomUUID(), 1, START.plusSeconds(500)), null))
                 .execution();
 
-        var repeat = movedOn.advance(request, first.operation());
-
-        assertThat(repeat.applied()).isFalse();
-        assertThat(repeat.execution()).isSameAs(movedOn);
+        var repeat = assertInstanceOf(Execution.Advance.Replayed.class, movedOn.advance(request, first.operation()));
+        assertThat(movedOn.revision()).isEqualTo(2);
+        assertThat(movedOn.logicalTime()).isEqualTo(START.plusSeconds(500));
         assertThat(repeat.operation().acknowledgement())
                 .isEqualTo(first.operation().acknowledgement());
     }
@@ -56,7 +56,9 @@ class ExecutionTest {
     @Test
     @DisplayName("an operation identifier reused with a different body is an idempotency conflict")
     void advance_changedBodyForKnownOperation_isIdempotencyConflict() {
-        var first = execution.advance(new ClockAdvance(OPERATION, 0, START.plusSeconds(61)), null);
+        var first = assertInstanceOf(
+                Execution.Advance.Applied.class,
+                execution.advance(new ClockAdvance(OPERATION, 0, START.plusSeconds(61)), null));
         var changed = new ClockAdvance(OPERATION, 0, START.plusSeconds(62));
 
         var applied = first.execution();
@@ -84,9 +86,8 @@ class ExecutionTest {
     @Test
     @DisplayName("an equal-time advance is legal and still counts as a new revision")
     void advance_equalTime_isLegal() {
-        var outcome = execution.advance(new ClockAdvance(OPERATION, 0, START), null);
-
-        assertThat(outcome.applied()).isTrue();
+        var outcome = assertInstanceOf(
+                Execution.Advance.Applied.class, execution.advance(new ClockAdvance(OPERATION, 0, START), null));
         assertThat(outcome.execution().logicalTime()).isEqualTo(START);
         assertThat(outcome.execution().revision()).isEqualTo(1);
     }
