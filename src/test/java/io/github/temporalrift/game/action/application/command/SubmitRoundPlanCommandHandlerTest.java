@@ -34,6 +34,7 @@ import io.github.temporalrift.game.action.domain.port.out.ActivistEraStateReposi
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.SealGameUsageRepository;
 import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageRepository;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -58,7 +59,9 @@ class SubmitRoundPlanCommandHandlerTest {
         var stalled = mock(StalledEventTargetLock.class);
         var rules = mock(GameRulesPort.class);
         var usage = mock(SpecialActionEraUsageRepository.class);
-        var cards = new PlayCardCommandHandler(rounds, players, events, targets, participants, stalled, rules, clock);
+        var eraLimits = mock(GameEraLimits.class);
+        var cards =
+                new PlayCardCommandHandler(rounds, players, events, targets, participants, stalled, eraLimits, clock);
         var specials = new PlaySpecialActionCommandHandler(
                 rounds,
                 players,
@@ -71,6 +74,7 @@ class SubmitRoundPlanCommandHandlerTest {
                 participants,
                 stalled,
                 rules,
+                eraLimits,
                 clock);
         var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, clock);
         var round = new ActionRound(

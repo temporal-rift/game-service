@@ -11,7 +11,7 @@ import io.github.temporalrift.game.scoring.FactionObjectiveQuery;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.VictoryRulesPort;
 import io.github.temporalrift.game.scoring.domain.victory.FactionObjectiveEvaluator;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 
 @Service
 @Transactional(readOnly = true)
@@ -19,19 +19,19 @@ public class FactionObjectiveQueryService implements FactionObjectiveQuery {
 
     private final PlayerScoreRepository playerScoreRepository;
     private final VictoryRulesPort victoryRulesPort;
-    private final GameRulesPort gameRules;
+    private final GameEraLimits eraLimits;
 
     public FactionObjectiveQueryService(
-            PlayerScoreRepository playerScoreRepository, VictoryRulesPort victoryRulesPort, GameRulesPort gameRules) {
+            PlayerScoreRepository playerScoreRepository, VictoryRulesPort victoryRulesPort, GameEraLimits eraLimits) {
         this.playerScoreRepository = playerScoreRepository;
         this.victoryRulesPort = victoryRulesPort;
-        this.gameRules = gameRules;
+        this.eraLimits = eraLimits;
     }
 
     @Override
     public List<ObjectiveProgress> evaluate(UUID gameId, int eraNumber) {
         Objects.requireNonNull(gameId, "gameId must not be null");
-        boolean finalEra = eraNumber == gameRules.maxEras();
+        boolean finalEra = eraNumber == eraLimits.maxEras(gameId);
         var scores = playerScoreRepository.findAllByGameId(gameId);
         int playerCount = scores.size();
         return scores.stream()

@@ -20,6 +20,7 @@ import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.SealGameUsageRepository;
 import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageRepository;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraUsage;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
@@ -38,6 +39,7 @@ public class SpecialActionAvailabilityReporter {
     private final SealGameUsageRepository sealGameUsageRepository;
     private final ActionEventPublisher actionEventPublisher;
     private final GameRulesPort gameRules;
+    private final GameEraLimits eraLimits;
     private final Clock clock;
 
     SpecialActionAvailabilityReporter(
@@ -46,12 +48,14 @@ public class SpecialActionAvailabilityReporter {
             SealGameUsageRepository sealGameUsageRepository,
             ActionEventPublisher actionEventPublisher,
             GameRulesPort gameRules,
+            GameEraLimits eraLimits,
             Clock clock) {
         this.playerStateRepository = playerStateRepository;
         this.eraUsageRepository = eraUsageRepository;
         this.sealGameUsageRepository = sealGameUsageRepository;
         this.actionEventPublisher = actionEventPublisher;
         this.gameRules = gameRules;
+        this.eraLimits = eraLimits;
         this.clock = clock;
     }
 
@@ -60,7 +64,7 @@ public class SpecialActionAvailabilityReporter {
         var rules = new RoundRules(
                 eraNumber,
                 roundNumber,
-                gameRules.maxEras(),
+                eraLimits.maxEras(gameId),
                 new SpecialActionRoundWindows(gameRules.annihilateEarliestRound(), gameRules.factionBetLatestRound()),
                 gameRules.onceEraBudgetedSpecials(),
                 gameRules.sealMaxUsesPerGame());

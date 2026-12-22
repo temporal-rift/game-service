@@ -41,16 +41,14 @@ import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationResolved;
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.CardCategory;
-import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @DisplayName("UpdateScoresCommandHandler")
 class UpdateScoresCommandHandlerTest {
@@ -68,7 +66,7 @@ class UpdateScoresCommandHandlerTest {
     static final List<Faction> OPPONENTS_OF_THREE = List.of(Faction.ACTIVISTS, Faction.WEAVERS);
 
     final FakeRevisionistExposureRepository exposures = new FakeRevisionistExposureRepository();
-    final GameRulesPort gameRules = new FinalEraRules();
+    final GameEraLimits eraLimits = gameId -> FINAL_ERA;
 
     @Test
     @DisplayName("creates new PlayerScore aggregates for players with no existing score rows")
@@ -85,7 +83,7 @@ class UpdateScoresCommandHandlerTest {
                 ctxRepo,
                 new EraScoreEvaluator(ScoreRulesTestValues.rules(), ScoreRulesTestValues.paradoxRules(false)),
                 exposures,
-                gameRules,
+                eraLimits,
                 scoreRules(),
                 scoringPublisher,
                 eraScores,
@@ -249,7 +247,7 @@ class UpdateScoresCommandHandlerTest {
                 ctxRepo,
                 new EraScoreEvaluator(ScoreRulesTestValues.rules(), ScoreRulesTestValues.paradoxRules(false)),
                 exposures,
-                gameRules,
+                eraLimits,
                 scoreRules(),
                 scoringPublisher,
                 eraScores,
@@ -409,7 +407,7 @@ class UpdateScoresCommandHandlerTest {
                 ctxRepo,
                 new EraScoreEvaluator(ScoreRulesTestValues.rules(), ScoreRulesTestValues.paradoxRules(false)),
                 exposures,
-                gameRules,
+                eraLimits,
                 scoreRules(),
                 scoringPublisher,
                 eraScores,
@@ -561,7 +559,7 @@ class UpdateScoresCommandHandlerTest {
                 // One rules instance for both, so a test's rule choice reaches the evaluator too.
                 new EraScoreEvaluator(scoreRules, ScoreRulesTestValues.paradoxRules(false)),
                 exposures,
-                gameRules,
+                eraLimits,
                 scoreRules,
                 scoringPublisher,
                 eraScores,
@@ -585,54 +583,6 @@ class UpdateScoresCommandHandlerTest {
         @Override
         public Set<UUID> exposedPlayerIds(UUID gameId) {
             return Set.copyOf(exposed);
-        }
-    }
-
-    static class FinalEraRules implements GameRulesPort {
-
-        @Override
-        public int maxEras() {
-            return FINAL_ERA;
-        }
-
-        @Override
-        public int actionRoundTimerSeconds(int playerCount) {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public int declarationTimerSeconds(int playerCount) {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public Set<SpecialAction> onceEraBudgetedSpecials() {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public int sealMaxUsesPerGame() {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public int annihilateEarliestRound() {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public int factionBetLatestRound() {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public Map<CardCategory, Integer> cardCategoryWeights() {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-
-        @Override
-        public Map<CardGrade, Integer> cardGradeWeights() {
-            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
         }
     }
 

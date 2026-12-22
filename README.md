@@ -7,6 +7,8 @@ Spring Modulith service that owns the full game lifecycle: lobby management, gam
 New two-slot games pin five eras and at most one mark per player per era in
 `GameStarted.objectiveMarkRules`. The saved edition determines the limit after recovery.
 Games without an edition keep their original rules, even if they already used two slots.
+Action validation, special availability, scoring, and objective progress read the same
+edition by game ID. The service records it in the game-start transaction before the first round can open.
 
 Each of the six themes appears on five cards. A card names two different successor themes
 other than its own. The deck advances in order regardless of matches or private previews.

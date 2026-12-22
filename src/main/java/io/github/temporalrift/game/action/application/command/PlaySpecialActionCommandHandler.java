@@ -36,6 +36,7 @@ import io.github.temporalrift.game.action.domain.port.out.SealGameUsageRepositor
 import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageRepository;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SealGameUsage;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraUsage;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
@@ -65,6 +66,7 @@ class PlaySpecialActionCommandHandler {
     private final StalledEventTargetLock stalledEventTargetLock;
 
     private final GameRulesPort gameRules;
+    private final GameEraLimits eraLimits;
 
     private final Clock clock;
 
@@ -80,6 +82,7 @@ class PlaySpecialActionCommandHandler {
             GameParticipantValidator gameParticipantValidator,
             StalledEventTargetLock stalledEventTargetLock,
             GameRulesPort gameRules,
+            GameEraLimits eraLimits,
             Clock clock) {
         this.actionRoundRepository = actionRoundRepository;
         this.playerStateRepository = playerStateRepository;
@@ -92,6 +95,7 @@ class PlaySpecialActionCommandHandler {
         this.gameParticipantValidator = gameParticipantValidator;
         this.stalledEventTargetLock = stalledEventTargetLock;
         this.gameRules = gameRules;
+        this.eraLimits = eraLimits;
         this.clock = clock;
     }
 
@@ -156,7 +160,7 @@ class PlaySpecialActionCommandHandler {
         action.validateEligibility(
                 command.eraNumber(),
                 command.roundNumber(),
-                gameRules.maxEras(),
+                eraLimits.maxEras(command.gameId()),
                 new SpecialActionRoundWindows(gameRules.annihilateEarliestRound(), gameRules.factionBetLatestRound()));
         if (SpecialActionRoundRules.exposeOutsideItsRound(command.specialAction(), command.roundNumber())) {
             throw new ExposeUnavailableException();
