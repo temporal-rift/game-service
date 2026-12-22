@@ -43,7 +43,11 @@ import io.github.temporalrift.game.session.domain.saga.EndGameTrigger;
 import io.github.temporalrift.game.shared.domain.event.FactionRevealed;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class EndGameSagaImplTest {
@@ -71,6 +75,28 @@ class EndGameSagaImplTest {
 
     @Mock
     FinalScoreQueryPort finalScoreQueryPort;
+
+    @Mock
+    ObjectiveLedgerRepository ledgers;
+
+    @Test
+    void abandonmentBeforeFirstSettlementStillReportsZeroMarksForEverySeat() {
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        game.endAbnormally();
+        var roster = lobby();
+        given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
+        given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
+        given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(roster));
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
+        saga.start(GAME_ID, EndGameTrigger.ALL_PLAYERS_ABANDONED);
+        then(eventPublisher)
+                .should()
+                .publish(argThat(e -> e.payload() instanceof GameEnded ended
+                        && ended.finalScores().size() == roster.currentPlayers().size()
+                        && ended.finalScores().stream()
+                                .allMatch(row -> row.objectiveMarks() == 0 && row.matchPoints() == null)));
+        then(finalScoreQueryPort).shouldHaveNoInteractions();
+    }
 
     @Spy
     Clock clock = Clock.systemUTC();

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -29,8 +30,11 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibility
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.CurrentScoreRow;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
@@ -64,6 +68,26 @@ class GetScoresQueryHandlerTest {
     GetScoresQueryHandler handler;
 
     static final GameStandingsRules PLACEMENT = new GameStandingsRules(StandingsFormat.ERA_PLACEMENT, List.of(2, 1));
+
+    @Test
+    void objectiveModeReadsOnlyBankedSnapshots() {
+        authorize(PLAYER_1);
+        var snapshot = new ObjectiveMarksBanked(
+                GAME_ID, 1, List.of(new Mark(PLAYER_1, 1, 1), new Mark(PLAYER_2, 0, 0), new Mark(PLAYER_3, 1, 1)));
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(snapshot))));
+        given(scoringReadRepository.objectiveRoster(GAME_ID)).willReturn(rows());
+        var result = handler.handle(new GetScoresUseCase.Query(GAME_ID, PLAYER_1));
+        assertThat(result.eraNumber()).isEqualTo(1);
+        assertThat(result.scores())
+                .extracting(GetScoresUseCase.PlayerScoreRow::objectiveMarks)
+                .containsExactly(1, 0, 1);
+        assertThat(result.scores()).allSatisfy(row -> {
+            assertThat(row.score()).isZero();
+            assertThat(row.faction()).isNull();
+            assertThat(row.matchPoints()).isNull();
+        });
+        then(eraStandingRepository).shouldHaveNoInteractions();
+    }
 
     @BeforeEach
     void rankByTotalUnlessStubbed() {
