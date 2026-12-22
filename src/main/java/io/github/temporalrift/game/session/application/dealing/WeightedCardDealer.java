@@ -3,6 +3,7 @@ package io.github.temporalrift.game.session.application.dealing;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
 
@@ -39,15 +40,13 @@ public class WeightedCardDealer {
                 .limit(cardCount)
                 .toList();
         var weights = drawWeights();
-        var conditioned = actionMode == ActionMode.TWO_SLOT
+        Function<RandomGenerator, CardType> drawType = actionMode == ActionMode.TWO_SLOT
                 ? new ConditionedHandOffer(
-                        weights, Set.copyOf(forcedTypes), cardCount, gameRules.minimumOfferedInwardCards())
-                : null;
+                        weights, Set.copyOf(forcedTypes), cardCount, gameRules.minimumOfferedInwardCards())::drawType
+                : weights::drawType;
         return IntStream.range(0, cardCount)
                 .mapToObj(slot -> {
-                    var cardType = slot < forcedTypes.size()
-                            ? forcedTypes.get(slot)
-                            : conditioned == null ? weights.drawType(random) : conditioned.drawType(random);
+                    var cardType = slot < forcedTypes.size() ? forcedTypes.get(slot) : drawType.apply(random);
                     return dealCardOfType(cardType, random, dealCoordinate.slot(slot));
                 })
                 .toList();

@@ -238,6 +238,7 @@ class WeightedCardDealerTest {
                         CardGrade.III,
                         CardGrade.I);
         assertThat(nextOffer)
+                .hasSize(7)
                 .extracting(HandDealt.CardInstance::cardInstanceId)
                 .doesNotContainAnyElementsOf(firstOffer.stream()
                         .map(HandDealt.CardInstance::cardInstanceId)
