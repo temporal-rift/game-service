@@ -34,6 +34,7 @@ import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @PersistenceIntegrationTest
 class SubmitRoundPlanConcurrencyIT {
@@ -65,6 +66,7 @@ class SubmitRoundPlanConcurrencyIT {
                 mock(PlayCardCommandHandler.class),
                 mock(PlaySpecialActionCommandHandler.class),
                 mock(ActionEventPublisher.class),
+                mock(ObjectiveStateRepository.class),
                 Clock.fixed(deadline.minusSeconds(1), ZoneOffset.UTC));
         transactions.executeWithoutResult(_ -> {
             rounds.save(new ActionRound(

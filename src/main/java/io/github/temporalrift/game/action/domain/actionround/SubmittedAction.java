@@ -494,8 +494,10 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         public Optional<Object> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
             return switch (specialAction) {
                 case FORESIGHT ->
-                    Optional.of(new ForesightDeclared(
-                            gameId, eraNumber, roundNumber, targetEventId, targetOutcomeId, playerId));
+                    targetOutcomeId == null
+                            ? Optional.empty()
+                            : Optional.of(new ForesightDeclared(
+                                    gameId, eraNumber, roundNumber, targetEventId, targetOutcomeId, playerId));
                 default -> Optional.empty();
             };
         }

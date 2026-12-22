@@ -26,7 +26,7 @@ class RoundResolutionSettledKafkaConsumerTest {
     private final ProcessedEventRepository processed = mock(ProcessedEventRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final RoundResolutionSettledKafkaConsumer consumer = new RoundResolutionSettledKafkaConsumer(
-            processed, events, JsonMapper.builder().build());
+            processed, events, JsonMapper.builder().build(), mock(ObjectiveTimelineIngress.class));
 
     @Test
     void settlementIsClaimedAndPublishesOnlyItsCoordinate() {

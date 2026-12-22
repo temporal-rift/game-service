@@ -17,8 +17,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraOpeningPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OpeningEvent;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OpeningOutcome;
 import io.github.temporalrift.game.GameServiceIntegrationTest;
 import io.github.temporalrift.game.action.application.port.in.DeclineDeclarationUseCase;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
@@ -48,20 +52,66 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
+import io.github.temporalrift.game.session.infrastructure.adapter.in.kafka.RoundResolutionSettledKafkaConsumer;
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
 import io.github.temporalrift.game.shared.domain.event.HandSelected;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @GameServiceIntegrationTest
 class EraStartedToRoundStartIT {
 
     @Autowired
+    ObjectiveStateRepository objectives;
+
+    @Autowired
+    GameEditionRepository editions;
+
+    @Autowired
+    RoundResolutionSettledKafkaConsumer timeline;
+
+    @Autowired
     ApplicationEventPublisher applicationEventPublisher;
+
+    private void publishOpening(UUID gameId, List<OpeningEvent> events) {
+        timeline.handle(MessageBuilder.<Object>withPayload(new EraOpeningPublishedPayload(gameId, 1, events))
+                .setHeader("gameId", gameId.toString())
+                .setHeader("version", "1")
+                .setHeader("eventId", UUID.randomUUID().toString())
+                .setHeader("eventType", "EraOpeningPublished")
+                .build());
+    }
+
+    private void verifyOpeningBarrier(UUID gameId, UUID player) {
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> objectives.findState(gameId).orElseThrow().era() == 1);
+        var state = objectives.findState(gameId).orElseThrow();
+        var events = state.draw().stream()
+                .map(draw -> new OpeningEvent(
+                        draw.eventId(),
+                        List.of(
+                                new OpeningOutcome(draw.outcomes().get(0), 0, false),
+                                new OpeningOutcome(draw.outcomes().get(1), 65, true),
+                                new OpeningOutcome(draw.outcomes().get(2), 35, true))))
+                .toList();
+        publishOpening(gameId, events.subList(1, events.size()));
+        assertThat(objectives.findState(gameId).orElseThrow().ready()).isFalse();
+        transactionTemplate.executeWithoutResult(
+                _ -> assertThat(handSelectionRepository.findByGameIdAndEraNumberAndPlayerIdWithLock(gameId, 1, player))
+                        .isEmpty());
+        publishOpening(gameId, events);
+        publishOpening(gameId, events);
+        var restored = objectives.findState(gameId).orElseThrow();
+        var first = state.draw().getFirst();
+        assertThat(restored.weight(first.eventId(), first.outcomes().get(1))).isEqualTo(65);
+    }
 
     @Autowired
     ActionRoundRepository actionRoundRepository;
@@ -222,11 +272,17 @@ class EraStartedToRoundStartIT {
         var playerIds = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
         transactionTemplate.executeWithoutResult(_ -> {
+            if (mode == ActionMode.TWO_SLOT) {
+                editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
+            }
             gameRepository.save(
                     new Game(gameId, UUID.randomUUID(), futureEventCatalog.allEventIds(), StandingsFormat.TOTAL, mode));
             applicationEventPublisher.publishEvent(new EraStarted(gameId, 1, List.of(), playerIds));
         });
 
+        if (mode == ActionMode.TWO_SLOT) {
+            verifyOpeningBarrier(gameId, playerIds.getFirst());
+        }
         var originalSelections = playerIds.stream()
                 .map(playerId -> awaitHandSelection(gameId, 1, playerId))
                 .toList();

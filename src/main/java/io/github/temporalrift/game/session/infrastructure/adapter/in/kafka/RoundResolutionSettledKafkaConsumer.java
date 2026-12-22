@@ -18,7 +18,7 @@ import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.Messag
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.TimelineEventEnvelope;
 
 @Component
-class RoundResolutionSettledKafkaConsumer {
+public class RoundResolutionSettledKafkaConsumer {
 
     private static final String EVENT_TYPE = GeneratedChannelContract.ROUND_RESOLUTION_SETTLED_EVENT_TYPE;
     private static final String CONSUMER = "session.round-resolution-settled";
@@ -26,11 +26,14 @@ class RoundResolutionSettledKafkaConsumer {
     private final TimelineEventClaim eventClaim;
     private final ApplicationEventPublisher applicationEvents;
     private final ObjectMapper objectMapper;
+    private final ObjectiveTimelineIngress objectives;
 
     RoundResolutionSettledKafkaConsumer(
             ProcessedEventRepository processedEvents,
             ApplicationEventPublisher applicationEvents,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ObjectiveTimelineIngress objectives) {
+        this.objectives = objectives;
         this.eventClaim = new TimelineEventClaim(processedEvents, EVENT_TYPE, CONSUMER);
         this.applicationEvents = applicationEvents;
         this.objectMapper = objectMapper;
@@ -40,6 +43,10 @@ class RoundResolutionSettledKafkaConsumer {
     @Transactional(propagation = REQUIRES_NEW)
     public void handle(Message<Object> message) {
         var envelope = TimelineEventEnvelope.from(message);
+        if (!EVENT_TYPE.equals(envelope.eventType())) {
+            objectives.accept(envelope, message);
+            return;
+        }
         if (!eventClaim.tryClaim(envelope, message)) {
             return;
         }

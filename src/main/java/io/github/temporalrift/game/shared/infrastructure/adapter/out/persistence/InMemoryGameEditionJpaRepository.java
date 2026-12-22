@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.shared.infrastructure.adapter.out.persistence;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryDatabase;
@@ -12,6 +13,11 @@ class InMemoryGameEditionJpaRepository extends InMemoryJpaRepository<GameEdition
         implements GameEditionJpaRepository {
     InMemoryGameEditionJpaRepository(InMemoryDatabase database) {
         super(database, TableDefinition.of("game_edition", GameEditionJpaEntity::getGameId));
+    }
+
+    @Override
+    public Optional<GameEditionJpaEntity> lockEdition(UUID gameId) {
+        return findByIdForUpdate(gameId);
     }
 
     @Override

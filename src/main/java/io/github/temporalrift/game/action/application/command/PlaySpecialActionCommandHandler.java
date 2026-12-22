@@ -128,6 +128,11 @@ class PlaySpecialActionCommandHandler {
     }
 
     SubmittedAction.SpecialActionSubmission validateAndReserve(PlaySpecial command, PlayerState playerState) {
+        return validateAndReserve(command, playerState, false);
+    }
+
+    SubmittedAction.SpecialActionSubmission validateAndReserve(
+            PlaySpecial command, PlayerState playerState, boolean objective) {
         var faction = playerState.faction();
         if (faction == null) {
             throw new FactionRequiredException(command.playerId());
@@ -174,7 +179,11 @@ class PlaySpecialActionCommandHandler {
                     .claim(gameRules.sealMaxUsesPerGame());
         }
         SpecialActionEraUsage usage = null;
-        if (gameRules.onceEraBudgetedSpecials().contains(command.specialAction())) {
+        if (objective && command.specialAction() == SpecialAction.FORESIGHT) {
+            return action;
+        }
+        if (gameRules.onceEraBudgetedSpecials().contains(command.specialAction())
+                || (objective && command.specialAction() == SpecialAction.FULFILLMENT)) {
             usage = specialActionEraUsageRepository
                     .findByGameIdAndEraNumberAndPlayerId(command.gameId(), command.eraNumber(), command.playerId())
                     .orElseGet(() -> new SpecialActionEraUsage(

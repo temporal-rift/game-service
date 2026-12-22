@@ -12,8 +12,10 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -39,10 +41,66 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 class SubmitRoundPlanCommandHandlerTest {
+    @Test
+    void objectivePreviewLocksWithoutWritingAndRestoresExactReceipt() {
+        var game = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var rounds = mock(ActionRoundRepository.class);
+        var players = mock(PlayerStateRepository.class);
+        var states = mock(ObjectiveStateRepository.class);
+        var events = mock(ActionEventPublisher.class);
+        var rules = mock(GameRulesPort.class);
+        var usage = mock(SpecialActionEraUsageRepository.class);
+        var limits = mock(GameEraLimits.class);
+        var specials = new PlaySpecialActionCommandHandler(
+                rounds,
+                players,
+                mock(ActivistEraStateRepository.class),
+                usage,
+                mock(SealGameUsageRepository.class),
+                events,
+                mock(ActionTargetValidator.class),
+                mock(ActivistMomentumEligibility.class),
+                mock(GameParticipantValidator.class),
+                mock(StalledEventTargetLock.class),
+                rules,
+                limits,
+                clock);
+        var handler = new SubmitRoundPlanCommandHandler(
+                rounds, players, mock(PlayCardCommandHandler.class), specials, events, states, clock);
+        var player = new PlayerState(UUID.randomUUID(), game, actor);
+        player.assignFaction(Faction.PROPHETS);
+        var round = new ActionRound(
+                UUID.randomUUID(),
+                new ActionRoundConfig(
+                        game, 1, 1, 60, ActionMode.TWO_SLOT, clock.instant().plusSeconds(60)),
+                List.of(actor));
+        when(rounds.findByGameIdAndEraNumberAndRoundNumberWithLock(game, 1, 1)).thenReturn(Optional.of(round));
+        when(players.findByGameIdAndPlayerId(game, actor)).thenReturn(Optional.of(player));
+        var state = new ObjectiveState(
+                1,
+                List.of(),
+                List.of(new ObjectiveState.Opening(UUID.randomUUID(), List.of())),
+                new HashMap<>(),
+                Set.of());
+        when(states.lockState(game)).thenReturn(Optional.of(state));
+        var choice = new RoundPlan.Special(
+                SpecialAction.FORESIGHT, null, null, null, RoundPlan.ForesightMode.PREVIEW_ONLY, null);
+        var plan = new RoundPlan(UUID.randomUUID(), actor, null, choice);
+        assertThat(handler.handle(game, 1, 1, plan)).isEqualTo(plan.planId());
+        assertThat(handler.handle(game, 1, 1, plan)).isEqualTo(plan.planId());
+        assertThat(state.actor(actor).written()).isFalse();
+        verify(states).saveState(game, state);
+        verify(usage, never()).save(any());
+    }
+
     @Test
     void jammedReweaveRejectsTheWholePairThenPushAloneLocksAndReplays() {
         var gameId = UUID.randomUUID();
@@ -76,7 +134,8 @@ class SubmitRoundPlanCommandHandlerTest {
                 rules,
                 eraLimits,
                 clock);
-        var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, clock);
+        var handler = new SubmitRoundPlanCommandHandler(
+                rounds, players, cards, specials, events, mock(ObjectiveStateRepository.class), clock);
         var round = new ActionRound(
                 UUID.randomUUID(),
                 new ActionRoundConfig(

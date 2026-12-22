@@ -253,6 +253,7 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
 
                 publishRoundSummary(round, gameId, eraNumber, roundNumber, skippedPlayerIds);
+
                 var liveActions = RoundActions.live(round);
                 publishTracedInfluence(round, gameId, eraNumber, roundNumber);
                 // Must run before reconcileObscureState, while the Obscure flag still covers this round.
@@ -647,6 +648,9 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
             List<EraActionFactsFinalized.RevisionistFact> mimicFacts,
             Set<EraActionFactsFinalized.FulfillmentFact> fulfillmentFacts) {
         if (!(action instanceof SubmittedAction.SpecialActionSubmission special)) {
+            return;
+        }
+        if (special.specialAction() == SpecialAction.FORESIGHT && special.targetOutcomeId() == null) {
             return;
         }
         switch (special.specialAction()) {

@@ -37,6 +37,7 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
+import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.event.ForesightRevealed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
@@ -276,7 +277,7 @@ class ForesightRevealListenerTest {
         given(gameRepository.findById(gameId)).willReturn(Optional.of(game));
         given(reveals.saveIfAbsent(any())).willReturn(true);
         given(catalog.findByEventIds(preview)).willReturn(printed);
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 1, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 1, viewer, null));
         var envelope = ArgumentCaptor.forClass(DomainEventEnvelope.class);
         then(eventPublisher).should().publish(envelope.capture());
         var payload = (ForesightRevealed) envelope.getValue().payload();

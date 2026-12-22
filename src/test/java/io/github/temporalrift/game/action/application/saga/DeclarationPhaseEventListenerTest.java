@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
@@ -38,6 +39,7 @@ import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
 import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActivistEraStateRepository;
+import io.github.temporalrift.game.action.domain.port.out.CampaignRules;
 import io.github.temporalrift.game.action.domain.port.out.DeclarationPhaseRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.shared.domain.event.DeclarationPhaseClosed;
@@ -45,6 +47,7 @@ import io.github.temporalrift.game.shared.domain.event.HandSelectionCompleted;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("DeclarationPhaseEventListener")
@@ -83,7 +86,8 @@ class DeclarationPhaseEventListenerTest {
                 repository,
                 timerScheduler,
                 playerStateRepository,
-                new ActivistMomentumEligibility(activistEraStateRepository),
+                new ActivistMomentumEligibility(
+                        activistEraStateRepository, mock(ObjectiveStateRepository.class), mock(CampaignRules.class)),
                 actionEventPublisher,
                 gameRules,
                 Clock.fixed(NOW, ZoneOffset.UTC),

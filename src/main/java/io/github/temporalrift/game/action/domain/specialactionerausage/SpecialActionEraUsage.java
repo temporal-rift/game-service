@@ -52,6 +52,10 @@ public final class SpecialActionEraUsage extends AggregateRoot {
         }
     }
 
+    public boolean refundAnnihilate() {
+        return claimedSpecials.remove(SpecialAction.ANNIHILATE);
+    }
+
     public UUID id() {
         return id;
     }

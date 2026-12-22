@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +37,7 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
+import io.github.temporalrift.game.shared.domain.event.OpeningReady;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.EntropyCoordinate;
@@ -106,6 +108,9 @@ class EraSagaImpl implements EraSaga {
             gameRepository.save(game);
 
             publishEventsDrawn(game, gameId, eraNumber, freshDraw.events(), carryOverEvents);
+            if (game.objectiveMarkRules() != null) {
+                return;
+            }
             playerIds.forEach(playerId -> publishHandDealt(game, gameId, eraNumber, playerId));
 
             stateManager.advanceTo(gameId, EraSagaStatus.WAITING_HAND_SELECTION);
@@ -124,6 +129,22 @@ class EraSagaImpl implements EraSaga {
                             new GameEndedAbnormally(gameId, GameEndedAbnormally.Reason.DECK_EXHAUSTED),
                             clock));
         }
+    }
+
+    @ApplicationModuleListener
+    @Transactional(propagation = REQUIRES_NEW)
+    public void onOpening(OpeningReady opening) {
+        var gameId = opening.gameId();
+        var era = opening.eraNumber();
+        stateManager.pendingOpening(gameId, era).ifPresent(state -> {
+            var game = gameRepository.findByIdWithLock(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+            if (game.status() == GameStatus.IN_PROGRESS
+                    && game.eraCounter() == era
+                    && game.objectiveMarkRules() != null) {
+                state.playerIds().forEach(player -> publishHandDealt(game, gameId, era, player));
+                stateManager.advanceTo(gameId, EraSagaStatus.WAITING_HAND_SELECTION);
+            }
+        });
     }
 
     private void publishEventsDrawn(

@@ -21,7 +21,9 @@ import io.github.temporalrift.game.action.domain.event.RoundPlanAccepted;
 import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
+import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 
 public class ActionRound extends AggregateRoot {
 
@@ -244,7 +246,9 @@ public class ActionRound extends AggregateRoot {
         if (card != null) {
             card.validate(eraNumber, roundNumber);
         }
-        if (special != null) {
+        if (special != null
+                && (plan.special().foresightMode() == null
+                        || plan.special().foresightMode().writes())) {
             special.validate(eraNumber, roundNumber);
         }
     }
@@ -315,6 +319,7 @@ public class ActionRound extends AggregateRoot {
         status = RoundStatus.CLOSED;
         if (actionMode == ActionMode.TWO_SLOT) {
             registerEvent(freeze(skippedPlayerIds));
+            recordPreparation();
         }
         liveActions().stream()
                 .map(action -> action.scoringFact(gameId, eraNumber, roundNumber))
@@ -324,6 +329,29 @@ public class ActionRound extends AggregateRoot {
                 new ActionRoundClosed(gameId, eraNumber, roundNumber, closedReason, this.submittedActions.size()));
 
         return new CloseOutcome.Closed(skippedPlayerIds);
+    }
+
+    private void recordPreparation() {
+        var mask = cancelledSlots();
+        for (var plan : acceptedPlans()) {
+            var choice = plan.special();
+            if (choice == null
+                    || choice.foresightMode() == null
+                    || mask.contains(new RoundPlan.SlotTarget(plan.playerId(), RoundPlan.Slot.SPECIAL))) {
+                continue;
+            }
+            var reservation = choice.reservation();
+            if (choice.foresightMode().previews() || reservation != null) {
+                registerEvent(new ForesightPrepared(
+                        gameId(),
+                        eraNumber(),
+                        plan.playerId(),
+                        reservation == null
+                                ? null
+                                : new ObjectiveState.Reservation(
+                                        reservation.catalogEventId(), reservation.outcomeIndex())));
+            }
+        }
     }
 
     private RoundResolutionRequested freeze(List<UUID> skippedPlayerIds) {

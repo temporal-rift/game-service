@@ -43,11 +43,13 @@ import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.ActivistEraStateRepository;
+import io.github.temporalrift.game.action.domain.port.out.CampaignRules;
 import io.github.temporalrift.game.action.domain.port.out.DeclarationPhaseRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.shared.domain.event.DeclarationPhaseClosed;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RecordActivistDeclarationCommandHandler")
@@ -97,7 +99,8 @@ class RecordActivistDeclarationCommandHandlerTest {
                 declarationPhaseRepository,
                 playerStateRepository,
                 actionTargetValidator,
-                new ActivistMomentumEligibility(activistEraStateRepository),
+                new ActivistMomentumEligibility(
+                        activistEraStateRepository, mock(ObjectiveStateRepository.class), mock(CampaignRules.class)),
                 actionEventPublisher,
                 applicationEventPublisher,
                 clock);

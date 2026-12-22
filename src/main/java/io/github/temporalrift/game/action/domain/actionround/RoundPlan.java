@@ -38,7 +38,34 @@ public record RoundPlan(UUID planId, UUID playerId, Card card, Special special) 
         }
     }
 
-    public record Special(SpecialAction specialAction, UUID targetEventId, UUID targetOutcomeId, UUID targetPlayerId) {
+    public enum ForesightMode {
+        WRITE_AND_PREVIEW,
+        WRITE,
+        PREVIEW_ONLY,
+        RESERVE;
+
+        public boolean writes() {
+            return this == WRITE || this == WRITE_AND_PREVIEW;
+        }
+
+        public boolean previews() {
+            return this == PREVIEW_ONLY || this == WRITE_AND_PREVIEW;
+        }
+    }
+
+    public record Reservation(UUID catalogEventId, int outcomeIndex) {}
+
+    public record Special(
+            SpecialAction specialAction,
+            UUID targetEventId,
+            UUID targetOutcomeId,
+            UUID targetPlayerId,
+            ForesightMode foresightMode,
+            Reservation reservation) {
+        public Special(SpecialAction specialAction, UUID targetEventId, UUID targetOutcomeId, UUID targetPlayerId) {
+            this(specialAction, targetEventId, targetOutcomeId, targetPlayerId, null, null);
+        }
+
         public Special {
             Objects.requireNonNull(specialAction);
         }

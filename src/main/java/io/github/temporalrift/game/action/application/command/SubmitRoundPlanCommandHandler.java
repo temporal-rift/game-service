@@ -12,6 +12,7 @@ import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionU
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase.PlaySpecial;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.action.domain.CardNotInHandException;
+import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.CardNotEligibleForActionRoundException;
 import io.github.temporalrift.game.action.domain.actionround.CardNotEligibleForRoundException;
 import io.github.temporalrift.game.action.domain.actionround.DeclarationSpecialActionRequiredException;
@@ -19,6 +20,7 @@ import io.github.temporalrift.game.action.domain.actionround.FactionRequiredExce
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
 import io.github.temporalrift.game.action.domain.actionround.InvalidSpecialActionException;
 import io.github.temporalrift.game.action.domain.actionround.JammedPlayerException;
+import io.github.temporalrift.game.action.domain.actionround.ObjectiveEligibility;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlanConflictException;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlanValidationException;
@@ -37,6 +39,7 @@ import io.github.temporalrift.game.action.domain.specialactionerausage.SealGameB
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraBudgetExhaustedException;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @Service
 @ConditionalOnBean({ActionRoundRepository.class, PlayerStateRepository.class})
@@ -47,6 +50,7 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
     private final PlaySpecialActionCommandHandler specials;
     private final ActionEventPublisher events;
     private final Clock clock;
+    private final ObjectiveStateRepository states;
 
     SubmitRoundPlanCommandHandler(
             ActionRoundRepository rounds,
@@ -54,7 +58,9 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
             PlayCardCommandHandler cards,
             PlaySpecialActionCommandHandler specials,
             ActionEventPublisher events,
+            ObjectiveStateRepository states,
             Clock clock) {
+        this.states = states;
         this.rounds = rounds;
         this.players = players;
         this.cards = cards;
@@ -75,19 +81,19 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
         if (lockedRound.isAcceptedReplay(plan, receivedAt)) {
             return plan.planId();
         }
-        var card = plan.card() == null ? null : validateCard(gameId, eraNumber, roundNumber, plan, player);
-        var special = plan.special() == null
-                ? null
-                : validateSpecial(
-                        gameId,
-                        eraNumber,
-                        roundNumber,
-                        plan,
-                        player,
-                        card,
-                        lockedRound.submittedActions().stream()
-                                .anyMatch(action -> action.playerId().equals(plan.playerId())));
+        var eligibility = states.lockState(gameId)
+                .map(state -> new ObjectiveEligibility(state, plan.playerId(), roundNumber))
+                .orElse(null);
+        if (eligibility != null) {
+            eligibility.requireOpening(eraNumber);
+        }
+        var card = plan.card() == null ? null : validateCard(gameId, eraNumber, roundNumber, plan, player, eligibility);
+        var special = plan.special() == null ? null : validateSpecial(lockedRound, plan, player, card, eligibility);
         lockedRound.acceptPlan(plan, card, special, receivedAt);
+        if (eligibility != null && plan.special() != null) {
+            eligibility.commit(plan.special());
+            states.saveState(gameId, eligibility.state());
+        }
         if (card != null) {
             player.removeCard(card.cardInstanceId());
             players.save(player);
@@ -98,7 +104,12 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
     }
 
     private SubmittedAction.CardAction validateCard(
-            UUID gameId, int eraNumber, int roundNumber, RoundPlan plan, PlayerState player) {
+            UUID gameId,
+            int eraNumber,
+            int roundNumber,
+            RoundPlan plan,
+            PlayerState player,
+            ObjectiveEligibility eligibility) {
         var choice = plan.card();
         var targets = choice.nullifyTargets() == null
                 ? null
@@ -121,6 +132,9 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
                             targets,
                             choice.disguiseCategory()),
                     player);
+            if (eligibility != null) {
+                eligibility.validateCard(card);
+            }
             card.validate(eraNumber, roundNumber);
             return card;
         } catch (CardNotInHandException
@@ -133,14 +147,13 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
     }
 
     private SubmittedAction.SpecialActionSubmission validateSpecial(
-            UUID gameId,
-            int eraNumber,
-            int roundNumber,
+            ActionRound round,
             RoundPlan plan,
             PlayerState player,
             SubmittedAction.CardAction card,
-            boolean declarationLocked) {
-        if (declarationLocked) {
+            ObjectiveEligibility eligibility) {
+        if (round.submittedActions().stream()
+                .anyMatch(action -> action.playerId().equals(plan.playerId()))) {
             throw new RoundPlanValidationException(
                     RoundPlan.Slot.SPECIAL, "The declaration already occupies the special slot");
         }
@@ -150,9 +163,9 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
         }
         try {
             var command = new PlaySpecial(
-                    gameId,
-                    eraNumber,
-                    roundNumber,
+                    round.gameId(),
+                    round.eraNumber(),
+                    round.roundNumber(),
                     plan.playerId(),
                     choice.specialAction(),
                     null,
@@ -160,8 +173,14 @@ class SubmitRoundPlanCommandHandler implements SubmitRoundPlanUseCase {
                     choice.targetEventId(),
                     choice.targetOutcomeId(),
                     choice.targetPlayerId());
+            if (eligibility != null) {
+                eligibility.validate(choice);
+            } else if (choice.foresightMode() != null || choice.reservation() != null) {
+                throw new RoundPlanValidationException(
+                        RoundPlan.Slot.SPECIAL, "This game does not support Foresight modes");
+            }
             specials.validateTarget(command);
-            return specials.validateAndReserve(command, player);
+            return specials.validateAndReserve(command, player, eligibility != null);
         } catch (JammedPlayerException
                 | InvalidSpecialActionException
                 | FactionRequiredException

@@ -17,6 +17,7 @@ import io.github.temporalrift.game.action.domain.actionround.InvalidActionTarget
 import io.github.temporalrift.game.action.domain.actionround.InvalidSpecialActionException;
 import io.github.temporalrift.game.action.domain.actionround.JammedPlayerException;
 import io.github.temporalrift.game.action.domain.actionround.RoundNotFoundException;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlanConflictException;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlanValidationException;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionNotEligibleForEraException;
@@ -45,6 +46,7 @@ import io.github.temporalrift.game.shared.infrastructure.adapter.in.rest.RestAdv
 @Order(RestAdviceOrder.MODULE)
 @RestControllerAdvice(basePackageClasses = ActionController.class)
 class ActionExceptionHandler {
+    private static final String EXHAUSTED = "409-10";
 
     @ExceptionHandler(DeclarationAlreadyDecidedException.class)
     ProblemDetail handleDeclarationAlreadyDecided(DeclarationAlreadyDecidedException ex) {
@@ -58,9 +60,32 @@ class ActionExceptionHandler {
 
     @ExceptionHandler(RoundPlanValidationException.class)
     ProblemDetail handlePlanValidation(RoundPlanValidationException ex) {
-        var problem = ProblemDetails.of(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), "422-14");
+        var cause = ex.getCause();
+        boolean exhausted = cause instanceof SpecialActionEraBudgetExhaustedException
+                || cause instanceof SealGameBudgetExhaustedException;
+        var code = exhausted ? EXHAUSTED : validationCode(ex);
+        var status = exhausted ? HttpStatus.CONFLICT : HttpStatus.UNPROCESSABLE_CONTENT;
+        var problem = ProblemDetails.of(status, "The selected slot is unavailable for this plan", code);
         problem.setProperty("slot", ex.slot().name());
         return problem;
+    }
+
+    private static String validationCode(RoundPlanValidationException failure) {
+        var cause = failure.getCause();
+        if (cause instanceof JammedPlayerException) {
+            return "422-02";
+        }
+        if (cause instanceof CardNotEligibleForRoundException
+                || cause instanceof SpecialActionNotEligibleForEraException
+                || cause instanceof SpecialActionNotEligibleForRoundException) {
+            return "422-12";
+        }
+        if (cause instanceof InvalidActionTargetException
+                || cause instanceof UnknownActionTargetException
+                || cause instanceof ExposeTargetNotEligibleException) {
+            return "422-03";
+        }
+        return failure.slot() == RoundPlan.Slot.SPECIAL ? "422-05" : "422-14";
     }
 
     @ExceptionHandler(RoundPlanConflictException.class)
@@ -190,11 +215,11 @@ class ActionExceptionHandler {
 
     @ExceptionHandler(SpecialActionEraBudgetExhaustedException.class)
     ProblemDetail handleSpecialActionEraBudgetExhausted(SpecialActionEraBudgetExhaustedException ex) {
-        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), "409-10");
+        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), EXHAUSTED);
     }
 
     @ExceptionHandler(SealGameBudgetExhaustedException.class)
     ProblemDetail handleSealGameBudgetExhausted(SealGameBudgetExhaustedException ex) {
-        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), "409-10");
+        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), EXHAUSTED);
     }
 }

@@ -9,6 +9,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
+import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -101,6 +103,24 @@ class TwoSlotActionRoundTest {
         assertThat(round.cancelledSlots()).containsExactly(new RoundPlan.SlotTarget(C, RoundPlan.Slot.SPECIAL));
         assertThat(round.liveActions()).contains(push).doesNotContain(reweave);
         assertThat(RoundPlanSnapshot.fromRound(round, C).card().targetEventId()).isEqualTo(EVENT);
+    }
+
+    @Test
+    void onlyUncancelledPreviewProducesPreparationAndNeitherWrites() {
+        var round = round(List.of());
+        for (var player : List.of(B, C)) {
+            var choice = new RoundPlan.Special(
+                    SpecialAction.FORESIGHT, null, null, null, RoundPlan.ForesightMode.PREVIEW_ONLY, null);
+            var special = new SubmittedAction.SpecialActionSubmission(
+                    player, Faction.PROPHETS, SpecialAction.FORESIGHT, null, null, null, null, null);
+            round.acceptPlan(new RoundPlan(UUID.randomUUID(), player, null, choice), null, special, BEFORE);
+        }
+        acceptNullify(round, A, CardGrade.I, List.of(new RoundPlan.SlotTarget(B, RoundPlan.Slot.SPECIAL)));
+        round.close("ALL_SUBMITTED");
+        var facts = round.pullEvents();
+        assertThat(facts.stream().filter(ForesightPrepared.class::isInstance))
+                .containsExactly(new ForesightPrepared(GAME, 1, C, null));
+        assertThat(facts.stream().filter(ForesightDeclared.class::isInstance)).isEmpty();
     }
 
     private static void acceptNullify(
