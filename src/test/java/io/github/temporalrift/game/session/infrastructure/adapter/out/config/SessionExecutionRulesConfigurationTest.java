@@ -3,6 +3,7 @@ package io.github.temporalrift.game.session.infrastructure.adapter.out.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -10,7 +11,10 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.InvalidExecutionRulesException;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRules;
 import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesFixture;
@@ -71,6 +75,41 @@ class SessionExecutionRulesConfigurationTest {
         var served = configuration.executionSessionRules(active, null, validator);
 
         assertThat(served.winScoreThreshold()).isEqualTo(18);
+    }
+
+    @Test
+    void objectiveRulesValidateTheEffectiveDealAndNameTheMinimum() {
+        var rules = new HashMap<>(ExecutionRulesFixture.rules());
+        rules.put("game.rules.action-mode", "TWO_SLOT");
+        rules.put("game.rules.objective-marks.minimum-offered-inward-cards", 3);
+        var served = configuration.executionSessionRules(contextWith(rules), null, validator);
+        assertThat(served.minimumOfferedInwardCards()).isEqualTo(3);
+
+        rules.put("game.rules.objective-marks.minimum-offered-inward-cards", 8);
+        var effective = new EffectiveRules(rules).bindable();
+        var sessionValidator = configuration.sessionExecutionRulesValidator(validator);
+        assertThatThrownBy(() -> sessionValidator.validate(effective))
+                .isInstanceOfSatisfying(
+                        InvalidExecutionRulesException.class,
+                        failure -> assertThat(failure.key())
+                                .isEqualTo("game.rules.objective-marks.minimum-offered-inward-cards"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SINGLE_SLOT, 10", "SINGLE_SLOT, 2147483647", "TWO_SLOT, 10", "TWO_SLOT, 2147483647"})
+    void executionAdmissionRejectsOversizedOffers(ActionMode mode, int dealSize) {
+        var rules = new HashMap<>(ExecutionRulesFixture.rules());
+        rules.put("game.rules.action-mode", mode.name());
+        rules.put("game.rules.cards-per-deal", 9);
+        var sessionValidator = configuration.sessionExecutionRulesValidator(validator);
+        sessionValidator.validate(new EffectiveRules(rules).bindable());
+
+        rules.put("game.rules.cards-per-deal", dealSize);
+        var oversized = new EffectiveRules(rules).bindable();
+        assertThatThrownBy(() -> sessionValidator.validate(oversized))
+                .isInstanceOfSatisfying(
+                        InvalidExecutionRulesException.class,
+                        failure -> assertThat(failure.key()).isEqualTo("game.rules.cards-per-deal"));
     }
 
     @Test

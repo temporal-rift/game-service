@@ -91,6 +91,20 @@ new SpringApplicationBuilder(GameServiceApplication.class)
 
 The profile listens on an ephemeral port unless `server.port` is given. State lives in the application context, so several instances can share a JVM.
 
+## Era hand offers
+
+The configured `game.rules.cards-per-deal` cannot exceed nine cards, the maximum supported by
+the `HandDealt` event contract.
+
+The pinned two-slot action mode gives every player a seven-card offer containing at least
+`game.rules.objective-marks.minimum-offered-inward-cards` Push or Swing cards (default 2).
+The weighted type distribution is conditioned on that minimum, and each card uses its normal
+enabled-grade weights. Configured forced cards count toward the minimum when they qualify;
+a profile that cannot meet the minimum is rejected. Deployments must also provide a feasible
+profile while any unfinished two-slot game remains. Players can keep any five offered cards.
+Timeout selection remains a uniformly random five-card subset. Legacy single-slot offers retain
+the original weighted deal. Re-delivery of an era start retains the original offer.
+
 ## Build and test
 
 ```bash

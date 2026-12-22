@@ -3,6 +3,9 @@ package io.github.temporalrift.game.session.infrastructure.adapter.out.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +16,7 @@ import jakarta.validation.Validation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -24,6 +28,7 @@ import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
+import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -88,7 +93,8 @@ class SessionRulesPropertiesTest {
                 2,
                 Set.of(),
                 PROBABILITY,
-                ActionMode.SINGLE_SLOT);
+                ActionMode.SINGLE_SLOT,
+                new SessionRulesProperties.ObjectiveMarks(2));
     }
 
     @Test
@@ -145,7 +151,8 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT))
+                        ActionMode.SINGLE_SLOT,
+                        new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("cards-per-deal must be greater than or equal to cards-per-hand");
     }
 
@@ -182,7 +189,8 @@ class SessionRulesPropertiesTest {
                                 CardType.SCAN,
                                 CardType.COLLIDE),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT))
+                        ActionMode.SINGLE_SLOT,
+                        new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("hand-deal-forced-types must not exceed cards-per-deal");
     }
 
@@ -211,7 +219,8 @@ class SessionRulesPropertiesTest {
                                 2,
                                 Set.of(),
                                 PROBABILITY,
-                                ActionMode.SINGLE_SLOT)
+                                ActionMode.SINGLE_SLOT,
+                                new SessionRulesProperties.ObjectiveMarks(2))
                         .declarationTimerSeconds(7))
                 .isEqualTo(120);
     }
@@ -348,6 +357,46 @@ class SessionRulesPropertiesTest {
                 .withProperty("game.rules.probability.ceiling", "90");
     }
 
+    @ParameterizedTest
+    @EnumSource(ActionMode.class)
+    void deploymentDealSizeMustFitTheHandDealtContract(ActionMode mode) {
+        var source = minimalRules().withProperty("game.rules.action-mode", mode.name());
+        source.setProperty("game.rules.cards-per-deal", "9");
+        assertThat(bindValidated(source).cardsPerDeal()).isEqualTo(9);
+
+        source.setProperty("game.rules.cards-per-deal", "10");
+        assertThatThrownBy(() -> bindValidated(source)).isInstanceOf(BindException.class);
+    }
+
+    @Test
+    void objectiveModeBindsDefaultAndRejectsImpossibleMinimum() {
+        var source = minimalRules().withProperty("game.rules.action-mode", "TWO_SLOT");
+        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(2);
+        source.setProperty("game.rules.objective-marks.minimum-offered-inward-cards", "3");
+        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
+        source.setProperty("game.rules.card-category-weights.PROBABILITY_SHIFTER", "0");
+        assertThatThrownBy(() -> bindValidated(source))
+                .isInstanceOf(BindException.class)
+                .hasRootCauseMessage("game.rules.objective-marks.minimum-offered-inward-cards: "
+                        + "cannot be satisfied by the configured deal and enabled cards");
+        source.setProperty("game.rules.action-mode", "SINGLE_SLOT");
+        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
+    }
+
+    @Test
+    void legacyDeploymentProfileMustStillSupportActiveObjectiveGames() {
+        var source = minimalRules().withProperty("game.rules.card-category-weights.PROBABILITY_SHIFTER", "0");
+        var rules = bindValidated(source);
+        var games = mock(GameRepository.class);
+        var validation = new DeploymentHandOfferValidation(rules, games);
+
+        validation.afterSingletonsInstantiated();
+
+        given(games.hasInProgressGameInMode(ActionMode.TWO_SLOT)).willReturn(true);
+        assertThatThrownBy(validation::afterSingletonsInstantiated)
+                .hasMessageContaining("game.rules.objective-marks.minimum-offered-inward-cards");
+    }
+
     private static SessionRulesProperties bindValidated(MockPropertySource source) {
         var validator = new SpringValidatorAdapter(
                 Validation.buildDefaultValidatorFactory().getValidator());
@@ -423,7 +472,8 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT))
+                        ActionMode.SINGLE_SLOT,
+                        new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("declaration-timer-seconds must contain only positive values");
     }
 }

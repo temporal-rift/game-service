@@ -1,6 +1,8 @@
 package io.github.temporalrift.game.shared.domain.model;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
@@ -20,6 +22,29 @@ public record CardDrawWeights(Map<CardCategory, Integer> categoryWeights, Map<Ca
         return eligibleTypes.get(random.nextInt(eligibleTypes.size()));
     }
 
+    /** Unconditional probability of each eligible ordinary type under the category-first draw. */
+    public Map<CardType, Double> typeProbabilities() {
+        var categories = eligibleCategories();
+        var total = categories.stream()
+                .mapToDouble(category -> categoryWeights.getOrDefault(category, 0))
+                .sum();
+        var probabilities = new EnumMap<CardType, Double>(CardType.class);
+        if (total > 0) {
+            for (var category : categories) {
+                var types = eligibleTypes(category);
+                var probability = categoryWeights.getOrDefault(category, 0) / total / types.size();
+                if (probability > 0) {
+                    types.forEach(type -> probabilities.put(type, probability));
+                }
+            }
+        }
+        return Collections.unmodifiableMap(probabilities);
+    }
+
+    public boolean hasEnabledGrade(CardType cardType) {
+        return cardType.supportedGrades().stream().anyMatch(grade -> gradeWeights.getOrDefault(grade, 0) > 0);
+    }
+
     public CardGrade drawGrade(CardType cardType, RandomGenerator random) {
         return weightedChoice(gradeWeights, cardType.supportedGrades().stream().toList(), random);
     }
@@ -34,8 +59,7 @@ public record CardDrawWeights(Map<CardCategory, Integer> categoryWeights, Map<Ca
         return Arrays.stream(CardType.values())
                 .filter(cardType -> cardType.getCategory() == category)
                 .filter(cardType -> cardType != CardType.STABILIZE && cardType != CardType.DETONATE)
-                .filter(cardType ->
-                        cardType.supportedGrades().stream().anyMatch(grade -> gradeWeights.getOrDefault(grade, 0) > 0))
+                .filter(this::hasEnabledGrade)
                 .toList();
     }
 

@@ -10,8 +10,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,9 +48,13 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
+import io.github.temporalrift.game.shared.domain.event.HandDealt;
 import io.github.temporalrift.game.shared.domain.event.HandSelected;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @GameServiceIntegrationTest
@@ -211,24 +215,77 @@ class EraStartedToRoundStartIT {
      * Regression coverage for the cross-module pending-deal handoff: each player receives seven private cards, while
      * the action hand remains empty until a terminal {@code HandSelected} fact is published.
      */
-    @Test
-    void eraStarted_createsSevenCardPendingSelectionsWithoutProjectingPlayableHands() {
+    @ParameterizedTest
+    @EnumSource(ActionMode.class)
+    void eraStarted_createsSevenCardPendingSelectionsWithoutProjectingPlayableHands(ActionMode mode) {
         var gameId = UUID.randomUUID();
         var playerIds = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
         transactionTemplate.executeWithoutResult(_ -> {
-            gameRepository.save(new Game(gameId, UUID.randomUUID(), futureEventCatalog.allEventIds()));
+            gameRepository.save(
+                    new Game(gameId, UUID.randomUUID(), futureEventCatalog.allEventIds(), StandingsFormat.TOTAL, mode));
             applicationEventPublisher.publishEvent(new EraStarted(gameId, 1, List.of(), playerIds));
         });
 
+        var originalSelections = playerIds.stream()
+                .map(playerId -> awaitHandSelection(gameId, 1, playerId))
+                .toList();
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(completedEraStartPublications(gameId)).isEqualTo(1));
+        transactionTemplate.executeWithoutResult(
+                _ -> applicationEventPublisher.publishEvent(new EraStarted(gameId, 1, List.of(), playerIds)));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(completedEraStartPublications(gameId)).isEqualTo(2));
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            assertThat(gameRepository.findById(gameId).orElseThrow().eraCounter())
+                    .isEqualTo(1);
+            for (var selection : originalSelections) {
+                assertThat(awaitHandSelection(gameId, 1, selection.playerId()).dealtCards())
+                        .isEqualTo(selection.dealtCards());
+            }
+        });
         for (var playerId : playerIds) {
             var selection = awaitHandSelection(gameId, 1, playerId);
             assertThat(selection.status()).isEqualTo(HandSelectionStatus.OPEN);
             assertThat(selection.dealtCards()).hasSize(sessionGameRules.cardsPerDeal());
+            assertThat(selection.dealtCards())
+                    .extracting(HandDealt.CardInstance::cardInstanceId)
+                    .doesNotHaveDuplicates();
+            if (mode == ActionMode.TWO_SLOT) {
+                var inwardCards = selection.dealtCards().stream()
+                        .filter(card -> card.cardType() == CardType.PUSH || card.cardType() == CardType.SWING)
+                        .toList();
+                assertThat(inwardCards).hasSizeGreaterThanOrEqualTo(2);
+                var discardedIds = inwardCards.stream()
+                        .limit(2)
+                        .map(HandDealt.CardInstance::cardInstanceId)
+                        .toList();
+                var kept = selection.dealtCards().stream()
+                        .map(HandDealt.CardInstance::cardInstanceId)
+                        .filter(id -> !discardedIds.contains(id))
+                        .collect(Collectors.toSet());
+                assertThat(selection
+                                .select(kept, selection.selectionExpiresAt().minusSeconds(1))
+                                .selectedCards())
+                        .hasSize(5)
+                        .extracting(HandDealt.CardInstance::cardInstanceId)
+                        .doesNotContainAnyElementsOf(discardedIds);
+            }
             assertThat(selection.selectedCards()).isEmpty();
             assertThat(playerStateRepository.findByGameIdAndPlayerId(gameId, playerId))
                     .isEmpty();
         }
+    }
+
+    private Integer completedEraStartPublications(UUID gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM event_publication WHERE event_type = ? AND serialized_event LIKE ? "
+                        + "AND completion_date IS NOT NULL",
+                Integer.class,
+                EraStarted.class.getName(),
+                "%" + gameId + "%");
     }
 
     private HandSelection awaitHandSelection(UUID gameId, int eraNumber, UUID playerId) {

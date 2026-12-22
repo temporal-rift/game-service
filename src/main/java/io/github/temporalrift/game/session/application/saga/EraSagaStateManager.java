@@ -20,6 +20,11 @@ class EraSagaStateManager {
     }
 
     @Transactional
+    void lock(UUID gameId) {
+        eraSagaRepository.findByGameIdWithLock(gameId);
+    }
+
+    @Transactional
     void initRunning(UUID gameId, int eraNumber, List<UUID> playerIds) {
         eraSagaRepository.save(new EraSagaState(gameId, eraNumber, EraSagaStatus.RUNNING, playerIds));
     }
