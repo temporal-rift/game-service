@@ -315,6 +315,7 @@ class StartGameSagaImplTest {
     @Test
     @DisplayName("happy path — GameStarted carries the named roster in seat order")
     void start_happyPath_gameStartedCarriesTheNamedRosterInSeatOrder() {
+        given(gameRules.actionMode()).willReturn(ActionMode.TWO_SLOT);
         // given
         stubStartableLobby();
         given(lobby.id()).willReturn(LOBBY_ID);
@@ -333,6 +334,8 @@ class StartGameSagaImplTest {
                 .map(GameStarted.class::cast)
                 .findFirst()
                 .orElseThrow();
+        assertThat(gameStarted.objectiveMarkRules().maxEras()).isEqualTo(5);
+        assertThat(gameStarted.objectiveMarkRules().maxMarksPerEra()).isOne();
         assertThat(gameStarted.players())
                 .containsExactlyElementsOf(TWO_PLAYERS.stream()
                         .map(player -> new GameStarted.Player(player.playerId(), player.playerName()))

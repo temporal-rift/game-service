@@ -5,6 +5,7 @@ import static org.springframework.transaction.annotation.Propagation.REQUIRES_NE
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,7 +83,7 @@ class ForesightRevealListener {
         }
         // Read-only peek at the deck head: the deck is never consumed, reordered, or saved here.
         var previewIds = previewIds(game, eraNumber);
-        var emptyReason = previewIds.isEmpty() ? emptyReason(eraNumber) : null;
+        var emptyReason = previewIds.isEmpty() ? emptyReason(game, eraNumber) : null;
         var stored = new ForesightReveal(gameId, eraNumber, viewer, eraNumber + 1, previewIds, emptyReason);
         if (!reveals.saveIfAbsent(stored)) {
             return;
@@ -93,12 +94,17 @@ class ForesightRevealListener {
                 gameId,
                 DomainEventEnvelope.SCHEMA_VERSION_V1,
                 new ForesightRevealed(
-                        gameId, eraNumber, viewer, eraNumber + 1, revealedEvents(previewIds), emptyReason),
+                        gameId,
+                        eraNumber,
+                        viewer,
+                        eraNumber + 1,
+                        revealedEvents(previewIds, game.objectiveMarkRules() != null),
+                        emptyReason),
                 clock));
     }
 
     private List<UUID> previewIds(Game game, int eraNumber) {
-        if (eraNumber >= gameRules.maxEras()) {
+        if (eraNumber >= game.maxEras(gameRules.maxEras())) {
             return List.of();
         }
         // The table's size is fixed at start, so the lobby's players give the count every era of this game draws.
@@ -111,14 +117,14 @@ class ForesightRevealListener {
         return List.copyOf(deck.subList(0, Math.min(gameRules.eventsPerEra(playerCount), deck.size())));
     }
 
-    private String emptyReason(int eraNumber) {
-        if (eraNumber >= gameRules.maxEras()) {
+    private String emptyReason(Game game, int eraNumber) {
+        if (eraNumber >= game.maxEras(gameRules.maxEras())) {
             return "final-era";
         }
         return "deck-exhausted";
     }
 
-    private List<ForesightRevealed.RevealedEvent> revealedEvents(List<UUID> previewIds) {
+    private List<ForesightRevealed.RevealedEvent> revealedEvents(List<UUID> previewIds, boolean objective) {
         if (previewIds.isEmpty()) {
             return List.of();
         }
@@ -126,9 +132,15 @@ class ForesightRevealListener {
                 .map(definition -> new ForesightRevealed.RevealedEvent(
                         definition.eventId(),
                         definition.title(),
-                        definition.outcomes().stream()
-                                .map(outcome -> new ForesightRevealed.RevealedOutcome(
-                                        outcome.outcomeId(), outcome.description(), outcome.probability()))
+                        IntStream.range(0, definition.outcomes().size())
+                                .mapToObj(index -> {
+                                    var outcome = definition.outcomes().get(index);
+                                    return new ForesightRevealed.RevealedOutcome(
+                                            outcome.outcomeId(),
+                                            outcome.description(),
+                                            outcome.probability(),
+                                            objective ? index : null);
+                                })
                                 .toList()))
                 .toList();
     }

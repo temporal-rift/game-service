@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
+import io.github.temporalrift.game.shared.domain.model.EventTheme;
 
 /**
  * Cross-module event: the session module draws an era's future events; the action and scoring modules
@@ -14,7 +15,27 @@ import io.github.temporalrift.game.shared.domain.model.CarryOverState;
  */
 public record EventsDrawn(UUID gameId, int eraNumber, List<FutureEvent> events) {
 
-    public record FutureEvent(UUID eventId, String title, List<Outcome> outcomes, CarryOverState carryOverState) {}
+    public record FutureEvent(
+            UUID eventId,
+            String title,
+            List<Outcome> outcomes,
+            CarryOverState carryOverState,
+            UUID catalogEventId,
+            EventTheme theme,
+            List<EventTheme> successorThemes) {
+        public FutureEvent(UUID eventId, String title, List<Outcome> outcomes, CarryOverState carryOverState) {
+            this(eventId, title, outcomes, carryOverState, null, null, null);
+        }
 
-    public record Outcome(UUID outcomeId, String description, int initialProbability) {}
+        public FutureEvent {
+            outcomes = List.copyOf(outcomes);
+            successorThemes = successorThemes == null ? null : List.copyOf(successorThemes);
+        }
+    }
+
+    public record Outcome(UUID outcomeId, String description, int initialProbability, Integer catalogOutcomeIndex) {
+        public Outcome(UUID outcomeId, String description, int initialProbability) {
+            this(outcomeId, description, initialProbability, null);
+        }
+    }
 }

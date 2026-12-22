@@ -16,8 +16,8 @@ import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.VictoryRulesPort;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 class FactionObjectiveQueryServiceTest {
@@ -29,7 +29,7 @@ class FactionObjectiveQueryServiceTest {
     VictoryRulesPort victoryRulesPort;
 
     @Mock
-    GameRulesPort gameRules;
+    GameEraLimits eraLimits;
 
     @Test
     @DisplayName("evaluate maps every player score to its objective progress")
@@ -44,9 +44,9 @@ class FactionObjectiveQueryServiceTest {
         given(playerScoreRepository.findAllByGameId(gameId)).willReturn(List.of(eraser, prophet));
         given(victoryRulesPort.eraserAnnihilations(2)).willReturn(4);
         given(victoryRulesPort.prophetWrittenResolutions(2)).willReturn(5);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(gameId)).willReturn(5);
 
-        var service = new FactionObjectiveQueryService(playerScoreRepository, victoryRulesPort, gameRules);
+        var service = new FactionObjectiveQueryService(playerScoreRepository, victoryRulesPort, eraLimits);
 
         var result = service.evaluate(gameId, 4);
 
@@ -71,9 +71,9 @@ class FactionObjectiveQueryServiceTest {
         given(playerScoreRepository.findAllByGameId(gameId)).willReturn(List.of(prophet));
         given(victoryRulesPort.prophetWrittenResolutions(1)).willReturn(3);
         given(victoryRulesPort.finalEraObjectiveDiscount()).willReturn(1);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(gameId)).willReturn(5);
 
-        var result = new FactionObjectiveQueryService(playerScoreRepository, victoryRulesPort, gameRules)
+        var result = new FactionObjectiveQueryService(playerScoreRepository, victoryRulesPort, eraLimits)
                 .evaluate(gameId, 5);
 
         assertThat(result).singleElement().matches(progress -> progress.objectiveMet() && progress.threshold() == 2);

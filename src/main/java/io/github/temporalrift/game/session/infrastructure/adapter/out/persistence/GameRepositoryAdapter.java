@@ -51,6 +51,7 @@ class GameRepositoryAdapter implements GameRepository {
         entity.setStatus(game.status().name());
         entity.setStandingsFormat(game.standingsFormat().name());
         entity.setActionMode(game.actionMode().name());
+        entity.setObjectiveMarkRules(game.objectiveMarkRules());
         entity.setEraCounter(game.eraCounter());
         entity.setCollapsePending(game.collapsePending());
         entity.setResolutionAppliedEra(game.resolutionAppliedEra());
@@ -83,6 +84,7 @@ class GameRepositoryAdapter implements GameRepository {
                         GameStatus.valueOf(entity.getStatus()),
                         entity.getResolutionAppliedEra(),
                         StandingsFormat.valueOf(entity.getStandingsFormat()),
-                        ActionMode.valueOf(entity.getActionMode())));
+                        ActionMode.valueOf(entity.getActionMode()),
+                        entity.getObjectiveMarkRules()));
     }
 }

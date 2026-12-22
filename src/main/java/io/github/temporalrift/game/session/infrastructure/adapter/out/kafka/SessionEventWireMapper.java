@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraFailedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraStartedPayload;
@@ -67,6 +68,7 @@ import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
 import io.github.temporalrift.game.shared.domain.event.HandSelected;
 import io.github.temporalrift.game.shared.domain.event.PlayerJoinedLobby;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 @Mapper(componentModel = "spring")
 interface SessionEventWireMapper {
@@ -103,6 +105,12 @@ interface SessionEventWireMapper {
     GameStartFailedPayload toWire(GameStartFailed event);
 
     GameStartedPayload toWire(GameStarted event);
+
+    default GeneratedChannelContract.ObjectiveMarkRules toWire(ObjectiveMarkRules rules) {
+        return rules == null
+                ? null
+                : new GeneratedChannelContract.ObjectiveMarkRules(rules.maxEras(), rules.maxMarksPerEra());
+    }
 
     PlayerAbandonedPayload toWire(PlayerAbandoned event);
 

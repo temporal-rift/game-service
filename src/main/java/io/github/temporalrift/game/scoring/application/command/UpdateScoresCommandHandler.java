@@ -25,11 +25,11 @@ import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @Component
 public class UpdateScoresCommandHandler {
@@ -38,7 +38,7 @@ public class UpdateScoresCommandHandler {
     private final EraScoringContextRepository contextRepository;
     private final EraScoreEvaluator eraScoreEvaluator;
     private final RevisionistExposureRepository revisionistExposureRepository;
-    private final GameRulesPort gameRules;
+    private final GameEraLimits eraLimits;
     private final ScoreRulesPort scoreRulesPort;
     private final ScoringEventPublisher scoringEventPublisher;
     private final EraScoreRepository eraScoreRepository;
@@ -50,7 +50,7 @@ public class UpdateScoresCommandHandler {
             EraScoringContextRepository contextRepository,
             EraScoreEvaluator eraScoreEvaluator,
             RevisionistExposureRepository revisionistExposureRepository,
-            GameRulesPort gameRules,
+            GameEraLimits eraLimits,
             ScoreRulesPort scoreRulesPort,
             ScoringEventPublisher scoringEventPublisher,
             EraScoreRepository eraScoreRepository,
@@ -61,7 +61,7 @@ public class UpdateScoresCommandHandler {
         this.contextRepository = Objects.requireNonNull(contextRepository);
         this.eraScoreEvaluator = Objects.requireNonNull(eraScoreEvaluator);
         this.revisionistExposureRepository = Objects.requireNonNull(revisionistExposureRepository);
-        this.gameRules = Objects.requireNonNull(gameRules);
+        this.eraLimits = Objects.requireNonNull(eraLimits);
         this.scoreRulesPort = Objects.requireNonNull(scoreRulesPort);
         this.scoringEventPublisher = Objects.requireNonNull(scoringEventPublisher);
         this.sagaHandoffPublisher = new SagaHandoffPublisher(Objects.requireNonNull(applicationEventPublisher));
@@ -86,7 +86,7 @@ public class UpdateScoresCommandHandler {
 
         var decisions = new ArrayList<>(eraScoreEvaluator.evaluate(context, command.outcomes()));
         // Scored with the final era, not at game end, so the bonus can still decide the era-end victory check.
-        if (command.eraNumber() == gameRules.maxEras()) {
+        if (command.eraNumber() == eraLimits.maxEras(command.gameId())) {
             decisions.addAll(eraScoreEvaluator.untracedRevisionistDecisions(
                     context, revisionistExposureRepository.exposedPlayerIds(command.gameId())));
         }

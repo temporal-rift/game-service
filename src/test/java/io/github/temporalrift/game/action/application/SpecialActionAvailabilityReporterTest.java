@@ -32,6 +32,7 @@ import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.SealGameUsageRepository;
 import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageRepository;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraUsage;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
@@ -57,6 +58,9 @@ class SpecialActionAvailabilityReporterTest {
     @Mock
     GameRulesPort gameRules;
 
+    @Mock
+    GameEraLimits eraLimits;
+
     SpecialActionAvailabilityReporter reporter;
 
     @BeforeEach
@@ -67,14 +71,28 @@ class SpecialActionAvailabilityReporterTest {
                 sealGameUsageRepository,
                 publisher,
                 gameRules,
+                eraLimits,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
-        Mockito.lenient().when(gameRules.maxEras()).thenReturn(5);
+        Mockito.lenient().when(eraLimits.maxEras(GAME_ID)).thenReturn(5);
         Mockito.lenient().when(gameRules.annihilateEarliestRound()).thenReturn(2);
         Mockito.lenient().when(gameRules.factionBetLatestRound()).thenReturn(2);
         Mockito.lenient().when(gameRules.sealMaxUsesPerGame()).thenReturn(2);
         Mockito.lenient()
                 .when(gameRules.onceEraBudgetedSpecials())
                 .thenReturn(Set.of(SpecialAction.ANNIHILATE, SpecialAction.SEAL));
+    }
+
+    @Test
+    void cascadeUsesTheGamesFinalEra() {
+        var eraser = player(Faction.ERASERS);
+        given(playerStateRepository.findAllByGameId(GAME_ID)).willReturn(List.of(eraser));
+        reporter.report(GAME_ID, 4, 1, List.of(eraser.playerId()));
+        reporter.report(GAME_ID, 5, 1, List.of(eraser.playerId()));
+        var reports = published();
+        assertThat(reports.getFirst().specials()).contains(new SpecialAvailability(SpecialAction.CASCADE, true, null));
+        assertThat(reports.getLast().specials())
+                .contains(new SpecialAvailability(
+                        SpecialAction.CASCADE, false, SpecialActionUnavailableReason.NOT_ELIGIBLE_THIS_ERA));
     }
 
     private static PlayerState player(Faction faction) {

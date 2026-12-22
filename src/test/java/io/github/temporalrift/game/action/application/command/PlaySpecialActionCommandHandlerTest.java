@@ -64,6 +64,7 @@ import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageR
 import io.github.temporalrift.game.action.domain.specialactionerausage.SealGameBudgetExhaustedException;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraBudgetExhaustedException;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraUsage;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -97,6 +98,9 @@ class PlaySpecialActionCommandHandlerTest {
 
     @Mock
     GameRulesPort gameRules;
+
+    @Mock
+    GameEraLimits eraLimits;
 
     @Mock
     ActionEventPublisher actionEventPublisher;
@@ -518,7 +522,7 @@ class PlaySpecialActionCommandHandlerTest {
             given(playerState.faction()).willReturn(c.faction());
             given(playerState.isJammed()).willReturn(false);
             given(gameRules.onceEraBudgetedSpecials()).willReturn(Set.of());
-            given(gameRules.maxEras()).willReturn(5);
+            given(eraLimits.maxEras(GAME_ID)).willReturn(5);
             given(gameRules.factionBetLatestRound()).willReturn(2);
             given(round.submit(any())).willReturn(false);
             given(round.id()).willReturn(UUID.randomUUID());
@@ -555,7 +559,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.ERASERS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
 
         // when / then
         assertThatExceptionOfType(SpecialActionNotEligibleForEraException.class)
@@ -585,7 +589,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.ERASERS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.annihilateEarliestRound()).willReturn(2);
 
         // when / then
@@ -618,7 +622,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.ERASERS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.annihilateEarliestRound()).willReturn(earliestRound);
         given(gameRules.onceEraBudgetedSpecials()).willReturn(EnumSet.of(SpecialAction.ANNIHILATE));
         given(specialActionEraUsageRepository.findByGameIdAndEraNumberAndPlayerId(GAME_ID, ERA, PLAYER_ID))
@@ -647,7 +651,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.ERASERS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.annihilateEarliestRound()).willReturn(2);
         given(gameRules.onceEraBudgetedSpecials()).willReturn(Set.of());
         given(round.submit(any())).willReturn(false);
@@ -683,7 +687,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.REVISIONISTS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.factionBetLatestRound()).willReturn(latestRound);
 
         // when / then
@@ -716,7 +720,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(faction);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.factionBetLatestRound()).willReturn(2);
 
         // when / then
@@ -748,7 +752,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.PROPHETS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.factionBetLatestRound()).willReturn(2);
         given(gameRules.onceEraBudgetedSpecials()).willReturn(Set.of());
         given(round.submit(any())).willReturn(false);
@@ -784,7 +788,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerState.faction()).willReturn(Faction.WEAVERS);
         Mockito.lenient().when(gameRules.factionBetLatestRound()).thenReturn(2);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.factionBetLatestRound()).willReturn(3);
         given(gameRules.onceEraBudgetedSpecials()).willReturn(Set.of());
         given(round.submit(any())).willReturn(false);
@@ -820,7 +824,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.REVISIONISTS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.factionBetLatestRound()).willReturn(latestRound);
         given(gameRules.onceEraBudgetedSpecials()).willReturn(EnumSet.of(SpecialAction.REWRITE));
         given(specialActionEraUsageRepository.findByGameIdAndEraNumberAndPlayerId(GAME_ID, ERA, PLAYER_ID))
@@ -858,7 +862,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.REVISIONISTS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(gameRules.factionBetLatestRound()).willReturn(2);
         given(gameRules.onceEraBudgetedSpecials()).willReturn(EnumSet.of(SpecialAction.REWRITE));
         given(specialActionEraUsageRepository.findByGameIdAndEraNumberAndPlayerId(GAME_ID, ERA, PLAYER_ID))
@@ -884,7 +888,7 @@ class PlaySpecialActionCommandHandlerTest {
         given(playerStateRepository.findByGameIdAndPlayerId(GAME_ID, PLAYER_ID)).willReturn(Optional.of(playerState));
         given(playerState.faction()).willReturn(Faction.REVISIONISTS);
         given(playerState.isJammed()).willReturn(false);
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
 
         // when / then
         assertThatExceptionOfType(SpecialActionNotEligibleForRoundException.class)

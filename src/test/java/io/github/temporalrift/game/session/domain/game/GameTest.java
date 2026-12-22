@@ -25,6 +25,22 @@ class GameTest {
     static final UUID GAME_ID = UUID.randomUUID();
     static final UUID LOBBY_ID = UUID.randomUUID();
 
+    @Test
+    void replayCannotChangeAnOutcomeCoordinate() {
+        var game = newGame();
+        var id = UUID.randomUUID();
+        var draw = new DrawnFutureEvent(
+                UUID.randomUUID(), List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        var draws = Map.of(id, draw);
+        game.recordDrawnEvents(draws);
+        game.recordDrawnEvents(draws);
+        var reordered =
+                Map.of(id, new DrawnFutureEvent(draw.cardId(), draw.outcomeIds().reversed()));
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> game.recordDrawnEvents(reordered));
+        assertThat(game.drawnEvent(id)).isEqualTo(draw);
+        assertThat(game.objectiveMarkRules()).isNull();
+    }
+
     Game newGame() {
         var eventIds = IntStream.range(0, NUMBER_OF_EVENTS)
                 .mapToObj(ignored -> UUID.randomUUID())

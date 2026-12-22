@@ -212,7 +212,8 @@ class StartGameSagaImpl implements StartGameSaga {
                                         standingsRules.placementAwards(),
                                         victoryRules.normalVictory(),
                                         gameRules.winScoreThreshold()),
-                                game.actionMode()),
+                                game.actionMode(),
+                                game.objectiveMarkRules()),
                         clock));
 
         var eraStarted = new EraStarted(gameId, 1, List.of(), playerIds);

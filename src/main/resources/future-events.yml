@@ -3,6 +3,8 @@ game:
     events:
       - eventId: 12606191-eafe-4d1c-a014-b676bf094db0
         title: "The Assassination Attempt on the Peace Delegate"
+        theme: POLITICS
+        successorThemes: [CONFLICT, SURVIVAL]
         outcomes:
           - outcomeId: 3cd52940-1dad-413c-8a68-b04a58b8258f
             description: "The delegate survives and the peace summit proceeds"
@@ -16,6 +18,8 @@ game:
 
       - eventId: ab0d99ea-6f75-4d8d-b1a7-7a1a063635a4
         title: "The Collapse of the Northern Trade Pact"
+        theme: INFRASTRUCTURE
+        successorThemes: [POLITICS, SURVIVAL]
         outcomes:
           - outcomeId: 1f677b68-7a6a-4d2e-91d3-faf3e10c5098
             description: "The pact holds under emergency renegotiation"
@@ -29,6 +33,8 @@ game:
 
       - eventId: 400e3361-301f-4ec1-9edd-cb0c6e14fbc6
         title: "The Quantum Reactor's First Ignition"
+        theme: ANOMALY
+        successorThemes: [INFRASTRUCTURE, KNOWLEDGE]
         outcomes:
           - outcomeId: d374fd86-e5dc-4278-8020-531f31436a6c
             description: "Ignition succeeds; a new era of clean energy begins"
@@ -42,6 +48,8 @@ game:
 
       - eventId: deafa163-28f7-4563-85af-a91dbf324360
         title: "The Lost Library of the Meridian Coast"
+        theme: KNOWLEDGE
+        successorThemes: [POLITICS, ANOMALY]
         outcomes:
           - outcomeId: b4c39f56-dc6e-44d0-8792-0ea78832b16b
             description: "The library is recovered intact and its knowledge preserved"
@@ -55,6 +63,8 @@ game:
 
       - eventId: 6b17534a-f7fa-4169-9e6a-bb4a47a51e1d
         title: "The General's Defection"
+        theme: CONFLICT
+        successorThemes: [POLITICS, INFRASTRUCTURE]
         outcomes:
           - outcomeId: 975f3ffd-5656-4d29-8212-cfce51e96850
             description: "The general defects and delivers critical intelligence"
@@ -68,6 +78,8 @@ game:
 
       - eventId: cadd24bc-9e2b-477e-a9fa-46bc34d5b218
         title: "The Plague Ship in Harbor"
+        theme: SURVIVAL
+        successorThemes: [INFRASTRUCTURE, POLITICS]
         outcomes:
           - outcomeId: fb2d2d01-df5c-4930-a4b2-aa1020b1fd35
             description: "The ship is quarantined; the outbreak is contained"
@@ -81,6 +93,8 @@ game:
 
       - eventId: 002809a2-26ca-4bf8-bbe9-15f4410ab963
         title: "The Final Broadcast of the Underground Radio"
+        theme: SURVIVAL
+        successorThemes: [CONFLICT, POLITICS]
         outcomes:
           - outcomeId: 773f9fdb-d380-4650-bf9b-84d3896fdb51
             description: "The broadcast sparks a mass uprising"
@@ -94,6 +108,8 @@ game:
 
       - eventId: a0775498-2b18-43bd-bbc0-1a9477b8c378
         title: "The Election of the Iron Chancellor"
+        theme: POLITICS
+        successorThemes: [CONFLICT, KNOWLEDGE]
         outcomes:
           - outcomeId: d79514fc-f90c-47d9-a530-abd7abeaefda
             description: "The chancellor wins by a landslide; consolidates power"
@@ -107,6 +123,8 @@ game:
 
       - eventId: 31515461-7ebb-4560-beff-78e091287acb
         title: "The Excavation of the Forbidden Ruins"
+        theme: KNOWLEDGE
+        successorThemes: [ANOMALY, SURVIVAL]
         outcomes:
           - outcomeId: bd51dfb1-6e08-4171-8fa2-a605e50aed6b
             description: "The ruins yield technology decades ahead of its time"
@@ -120,6 +138,8 @@ game:
 
       - eventId: ef09c944-721c-42d1-b30f-e261b9e48547
         title: "The Signing of the Ceasefire Accord"
+        theme: CONFLICT
+        successorThemes: [POLITICS, SURVIVAL]
         outcomes:
           - outcomeId: 5c18f966-d976-441b-87cb-8c095c4aa2a9
             description: "The accord is signed; a fragile peace takes hold"
@@ -133,6 +153,8 @@ game:
 
       - eventId: ba29e0b0-443d-401a-8d60-fcc2e9b9bfdd
         title: "The Eruption of Mount Vethara"
+        theme: SURVIVAL
+        successorThemes: [INFRASTRUCTURE, KNOWLEDGE]
         outcomes:
           - outcomeId: 1a6b6d1d-be69-4e72-b5ea-2a1c0b02bd6a
             description: "The eruption is minor; early evacuation prevents casualties"
@@ -146,6 +168,8 @@ game:
 
       - eventId: b642507f-a0a1-4e8c-a8c6-7d3e91f794ba
         title: "The Heir's Disappearance"
+        theme: POLITICS
+        successorThemes: [CONFLICT, SURVIVAL]
         outcomes:
           - outcomeId: 1b489c1e-9c62-4c7f-b8f2-843e14f29f41
             description: "The heir is found; the succession crisis is averted"
@@ -159,6 +183,8 @@ game:
 
       - eventId: f1a98cff-92eb-4e02-9e03-aa8d745567b5
         title: "The Discovery of the Paradox Engine Blueprints"
+        theme: KNOWLEDGE
+        successorThemes: [ANOMALY, INFRASTRUCTURE]
         outcomes:
           - outcomeId: 3bc58b82-91de-4b66-b4b1-93a90482d022
             description: "The blueprints are secured by temporal authorities"
@@ -172,6 +198,8 @@ game:
 
       - eventId: 6792194d-3de5-45c1-8689-bea5b3ed609d
         title: "The Parliament's Vote on the Temporal Act"
+        theme: POLITICS
+        successorThemes: [KNOWLEDGE, ANOMALY]
         outcomes:
           - outcomeId: ccd30dd0-e007-4a2a-8ae7-c5d146e83890
             description: "The act passes; time travel is regulated and taxed"
@@ -185,6 +213,8 @@ game:
 
       - eventId: 6b7b54b1-7686-4c9d-a738-b1096a5b9f32
         title: "The Collapse of the Eastern Bridge"
+        theme: INFRASTRUCTURE
+        successorThemes: [SURVIVAL, CONFLICT]
         outcomes:
           - outcomeId: b53f597e-7d88-4c55-87d0-c4f9497f5827
             description: "The bridge holds; the supply route remains open"
@@ -198,6 +228,8 @@ game:
 
       - eventId: a34e8dd7-85d2-45bd-99c1-dccabc2a856e
         title: "The Oracle's Final Prophecy"
+        theme: KNOWLEDGE
+        successorThemes: [ANOMALY, POLITICS]
         outcomes:
           - outcomeId: cfd9da96-696b-41ad-b5fc-efa35c987987
             description: "The prophecy is fulfilled exactly as spoken"
@@ -211,6 +243,8 @@ game:
 
       - eventId: 9b7911a9-a976-4840-8dbd-69bf94e1d1d3
         title: "The Synthetic Soldier's First Deployment"
+        theme: CONFLICT
+        successorThemes: [INFRASTRUCTURE, ANOMALY]
         outcomes:
           - outcomeId: b152c193-5289-4515-a337-225ba94f49d7
             description: "The deployment succeeds; synthetic forces reshape the front"
@@ -224,6 +258,8 @@ game:
 
       - eventId: fefb7c8c-b455-42f8-944b-0b4f5bc82d6b
         title: "The Last Transmission from the Frontier Station"
+        theme: SURVIVAL
+        successorThemes: [INFRASTRUCTURE, ANOMALY]
         outcomes:
           - outcomeId: 802911af-6756-468b-aa1c-b3a503ca3785
             description: "The station is rescued; its data changes the course of history"
@@ -237,6 +273,8 @@ game:
 
       - eventId: 071e77a8-13f1-4b69-94b6-c505de755ff3
         title: "The Trial of the Time Architect"
+        theme: ANOMALY
+        successorThemes: [POLITICS, KNOWLEDGE]
         outcomes:
           - outcomeId: 36febb91-3592-4020-8a74-633fbd5c72ef
             description: "The architect is convicted; temporal engineering is banned"
@@ -250,6 +288,8 @@ game:
 
       - eventId: 641db543-f364-4d62-8a33-54fdafea4345
         title: "The Fall of the Meridian Gate"
+        theme: INFRASTRUCTURE
+        successorThemes: [CONFLICT, SURVIVAL]
         outcomes:
           - outcomeId: 1c090513-c790-4a11-8efb-3b1b4e8f666b
             description: "The gate falls; the invading force floods the inner city"
@@ -263,6 +303,8 @@ game:
 
       - eventId: a7e1660a-d758-4b56-afe3-004b3ff39023
         title: "The Awakening of the Sleeping Fleet"
+        theme: INFRASTRUCTURE
+        successorThemes: [CONFLICT, ANOMALY]
         outcomes:
           - outcomeId: 8d30b8b8-dc56-4aae-816f-6754b2144702
             description: "The fleet activates and joins the dominant faction"
@@ -276,6 +318,8 @@ game:
 
       - eventId: 4e2cfe30-4ca6-4dce-9293-1aab2014ddac
         title: "The Burning of the Archive"
+        theme: KNOWLEDGE
+        successorThemes: [POLITICS, CONFLICT]
         outcomes:
           - outcomeId: 454c7001-4728-4074-8861-08d29e90fa9e
             description: "The archive burns; centuries of history are erased"
@@ -289,6 +333,8 @@ game:
 
       - eventId: 7e27e136-9959-49ac-90b5-9564decf9f1b
         title: "The Birth of the Resistance Leader"
+        theme: CONFLICT
+        successorThemes: [POLITICS, SURVIVAL]
         outcomes:
           - outcomeId: 5b059228-f755-42cb-a966-c7110c696c31
             description: "The child is born and grows into a symbol of hope"
@@ -302,6 +348,8 @@ game:
 
       - eventId: e2fbac19-eca9-49a7-95dd-07fd93be7655
         title: "The Detonation of the Null Bomb"
+        theme: ANOMALY
+        successorThemes: [SURVIVAL, CONFLICT]
         outcomes:
           - outcomeId: ee2f7a15-cfb8-4466-a17e-82488aeab280
             description: "The bomb detonates; a pocket of erased history forms"
@@ -315,6 +363,8 @@ game:
 
       - eventId: 4dd81d1e-5c35-4dcf-a7e2-1a97739db3f3
         title: "The Coronation of the Child Empress"
+        theme: POLITICS
+        successorThemes: [CONFLICT, INFRASTRUCTURE]
         outcomes:
           - outcomeId: b1d446c6-d76f-4af0-95d3-536eae0950bf
             description: "The coronation unites the fractured provinces under her rule"
@@ -328,6 +378,8 @@ game:
 
       - eventId: d0f70b4d-4efe-47f2-8d15-594cfdabf4da
         title: "The Breach of the Temporal Quarantine"
+        theme: SURVIVAL
+        successorThemes: [ANOMALY, KNOWLEDGE]
         outcomes:
           - outcomeId: 7b82f97e-d4f1-4297-babd-31a5673fd1ee
             description: "The quarantine holds; the contaminated timeline is sealed"
@@ -341,6 +393,8 @@ game:
 
       - eventId: 612f7eae-dc03-47b3-b00b-a04d8198dba2
         title: "The Revelation of the Second Timeline"
+        theme: ANOMALY
+        successorThemes: [KNOWLEDGE, POLITICS]
         outcomes:
           - outcomeId: bf9613aa-2f11-4d3b-be52-6fc6203b05c5
             description: "The second timeline is revealed; factions race to control it"
@@ -354,6 +408,8 @@ game:
 
       - eventId: 7b3aaec0-9c59-4105-a0d4-40b3faa72771
         title: "The Defection of the Double Agent"
+        theme: CONFLICT
+        successorThemes: [POLITICS, KNOWLEDGE]
         outcomes:
           - outcomeId: 84cdc9eb-4f06-4ade-a86c-440db6753d83
             description: "The agent defects and exposes an entire sleeper network"
@@ -367,6 +423,8 @@ game:
 
       - eventId: a3861263-3faf-45c2-88ec-87834fbdedb2
         title: "The Launch of the First Deep-Space Probe"
+        theme: INFRASTRUCTURE
+        successorThemes: [KNOWLEDGE, ANOMALY]
         outcomes:
           - outcomeId: 57b49d9d-9dc9-433d-8881-fab97ddfd1ea
             description: "The probe launches successfully and returns alien coordinates"
@@ -380,6 +438,8 @@ game:
 
       - eventId: deeda4b1-7b7f-47b4-88db-60e380c7ac02
         title: "The Convergence Point"
+        theme: ANOMALY
+        successorThemes: [SURVIVAL, KNOWLEDGE]
         outcomes:
           - outcomeId: 039fb183-d0c8-4b7d-b743-11d9d0686aac
             description: "All timelines converge peacefully into a single stable history"

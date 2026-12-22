@@ -16,6 +16,7 @@
       <column name="status" type="VARCHAR(50)">
         <constraints nullable="false"/>
       </column>
+      <column name="objective_mark_rules" type="VARCHAR(32)"/>
       <column name="action_mode" type="VARCHAR(16)" defaultValue="SINGLE_SLOT">
         <constraints nullable="false"/>
       </column>

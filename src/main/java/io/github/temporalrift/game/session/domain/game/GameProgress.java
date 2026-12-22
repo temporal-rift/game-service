@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /** The mutable state of an in-progress or ended {@link Game}, reconstituted from persistence. */
@@ -19,7 +20,8 @@ public record GameProgress(
         GameStatus status,
         int resolutionAppliedEra,
         StandingsFormat standingsFormat,
-        ActionMode actionMode) {
+        ActionMode actionMode,
+        ObjectiveMarkRules objectiveMarkRules) {
 
     public GameProgress(
             int eraCounter,
@@ -39,7 +41,8 @@ public record GameProgress(
                 status,
                 resolutionAppliedEra,
                 standingsFormat,
-                ActionMode.SINGLE_SLOT);
+                ActionMode.SINGLE_SLOT,
+                null);
     }
 
     public GameProgress(
@@ -79,5 +82,8 @@ public record GameProgress(
         Objects.requireNonNull(status, "status must not be null");
         Objects.requireNonNull(standingsFormat, "standingsFormat must not be null");
         Objects.requireNonNull(actionMode, "actionMode must not be null");
+        if (objectiveMarkRules != null && actionMode != ActionMode.TWO_SLOT) {
+            throw new IllegalArgumentException("Objective marks require two-slot play");
+        }
     }
 }

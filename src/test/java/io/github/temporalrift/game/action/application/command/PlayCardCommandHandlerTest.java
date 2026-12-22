@@ -45,9 +45,9 @@ import io.github.temporalrift.game.action.domain.playerstate.PlayerStateNotFound
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PlayCardCommandHandler")
@@ -84,7 +84,7 @@ class PlayCardCommandHandlerTest {
     StalledEventTargetLock stalledEventTargetLock;
 
     @Mock
-    GameRulesPort gameRules;
+    GameEraLimits eraLimits;
 
     @Spy
     Clock clock = Clock.systemUTC();
@@ -531,7 +531,7 @@ class PlayCardCommandHandlerTest {
         given(playerState.hand()).willReturn(List.of(new PlayerState.CardInstance(CARD_INSTANCE_ID, CardType.STALL)));
         given(actionTargetValidator.validateCardTargets(GAME_ID, 5, targetEventId, null, null, null))
                 .willReturn(Set.of(targetEventId));
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
 
         assertThatExceptionOfType(CardNotEligibleForRoundException.class)
                 .isThrownBy(() -> handler.handle(command))
@@ -556,7 +556,7 @@ class PlayCardCommandHandlerTest {
         given(playerState.hand()).willReturn(List.of(new PlayerState.CardInstance(CARD_INSTANCE_ID, CardType.STALL)));
         given(actionTargetValidator.validateCardTargets(GAME_ID, 4, targetEventId, null, null, null))
                 .willReturn(Set.of(targetEventId));
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         given(round.submit(any())).willReturn(false);
         given(round.id()).willReturn(UUID.randomUUID());
         given(round.gameId()).willReturn(GAME_ID);
@@ -598,7 +598,7 @@ class PlayCardCommandHandlerTest {
         given(actionTargetValidator.validateCardTargets(
                         GAME_ID, ERA, targetEventId, null, sourceOutcomeId, targetOutcomeId))
                 .willReturn(Set.of(targetEventId));
-        given(gameRules.maxEras()).willReturn(5);
+        given(eraLimits.maxEras(GAME_ID)).willReturn(5);
         willThrow(InvalidActionTargetException.stalledEventTarget(targetEventId))
                 .given(stalledEventTargetLock)
                 .requireEventNotStalled(GAME_ID, ERA, 2, targetEventId);

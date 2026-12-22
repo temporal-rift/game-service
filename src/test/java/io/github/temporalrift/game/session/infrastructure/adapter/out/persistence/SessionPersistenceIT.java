@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import io.github.temporalrift.game.PersistenceIntegrationTest;
+import io.github.temporalrift.game.session.domain.game.DrawnFutureEvent;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
@@ -24,8 +26,10 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @PersistenceIntegrationTest
 class SessionPersistenceIT {
@@ -125,6 +129,23 @@ class SessionPersistenceIT {
         assertThat(loaded.currentPlayers())
                 .singleElement()
                 .satisfies(loadedPlayer -> assertThat(loadedPlayer.playerName()).isEqualTo(boundaryName));
+    }
+
+    @Test
+    void reloadPreservesTheRuleEditionAndTheOrderedDrawMapping() {
+        var cardId = UUID.randomUUID();
+        var game = new Game(
+                UUID.randomUUID(), UUID.randomUUID(), List.of(cardId), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var eventId = UUID.randomUUID();
+        var drawn = new DrawnFutureEvent(cardId, List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        game.startEra(0, 1);
+        game.recordDrawnEvents(Map.of(eventId, drawn));
+        gameRepository.save(game);
+        var recovered = gameRepository.findById(game.id()).orElseThrow();
+        assertThat(recovered.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
+        assertThat(recovered.maxEras(9)).isEqualTo(5);
+        assertThat(recovered.objectiveMarkRules().maxMarksPerEra()).isOne();
+        assertThat(recovered.drawnEvent(eventId)).isEqualTo(drawn);
     }
 
     @Test

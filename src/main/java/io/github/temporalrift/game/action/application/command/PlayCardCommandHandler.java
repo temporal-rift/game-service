@@ -20,8 +20,8 @@ import io.github.temporalrift.game.action.domain.playerstate.PlayerStateNotFound
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
+import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.model.CardType;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @Service
 @ConditionalOnBean({ActionRoundRepository.class, PlayerStateRepository.class})
@@ -39,7 +39,7 @@ class PlayCardCommandHandler {
 
     private final StalledEventTargetLock stalledEventTargetLock;
 
-    private final GameRulesPort gameRules;
+    private final GameEraLimits eraLimits;
 
     private final Clock clock;
 
@@ -50,7 +50,7 @@ class PlayCardCommandHandler {
             ActionTargetValidator actionTargetValidator,
             GameParticipantValidator gameParticipantValidator,
             StalledEventTargetLock stalledEventTargetLock,
-            GameRulesPort gameRules,
+            GameEraLimits eraLimits,
             Clock clock) {
         this.actionRoundRepository = actionRoundRepository;
         this.playerStateRepository = playerStateRepository;
@@ -58,7 +58,7 @@ class PlayCardCommandHandler {
         this.actionTargetValidator = actionTargetValidator;
         this.gameParticipantValidator = gameParticipantValidator;
         this.stalledEventTargetLock = stalledEventTargetLock;
-        this.gameRules = gameRules;
+        this.eraLimits = eraLimits;
         this.clock = clock;
     }
 
@@ -107,7 +107,7 @@ class PlayCardCommandHandler {
                 command.targetPlayerId(),
                 command.targetPlayerIds(),
                 command.disguiseCategory());
-        action.validateFinalEra(command.eraNumber(), command.roundNumber(), gameRules.maxEras());
+        action.validateFinalEra(command.eraNumber(), command.roundNumber(), eraLimits.maxEras(command.gameId()));
         action.validateCurrentEraTargets(currentEraEventIds);
         if (submittedCard.cardType() != CardType.SCAN) {
             stalledEventTargetLock.requireEventNotStalled(

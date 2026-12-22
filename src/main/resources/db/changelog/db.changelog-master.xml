@@ -16,6 +16,7 @@
 
     <!-- Shared module -->
     <include file="db/changelog/shared/001-create-processed-events.xml"/>
+    <include file="db/changelog/shared/002-create-game-edition.xml"/>
 
     <!-- Session module -->
     <include file="db/changelog/session/001-create-lobby.xml"/>

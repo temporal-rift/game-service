@@ -338,7 +338,7 @@ class EraSagaAdvancer {
             collapsePublisher.publishCollapse(game, su.eraNumber());
             return;
         }
-        game.endEra(gameRules.maxEras());
+        game.endEra(game.maxEras(gameRules.maxEras()));
         gameRepository.save(game);
         eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
 
