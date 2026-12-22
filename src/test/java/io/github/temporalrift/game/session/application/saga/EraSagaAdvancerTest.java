@@ -64,9 +64,13 @@ import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
+import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
+import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
@@ -172,6 +176,68 @@ class EraSagaAdvancerTest {
                         inv.getArgument(3),
                         inv.getArgument(3)));
         lenient().when(lobbyRepository.findByIdWithLock(LOBBY_ID)).thenReturn(Optional.of(lobby()));
+    }
+
+    private Game objectiveGame() {
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.ERA_PLACEMENT, ActionMode.TWO_SLOT);
+        game.startEra(0, 0);
+        game.markResolutionApplied(1);
+        givenMutableState(
+                new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_SCORES, List.of(PLAYER_1, PLAYER_2, PLAYER_3)));
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+        return game;
+    }
+
+    private static ObjectiveMarksBanked banked() {
+        return new ObjectiveMarksBanked(
+                GAME_ID, 1, List.of(new Mark(PLAYER_1, 0, 0), new Mark(PLAYER_2, 1, 1), new Mark(PLAYER_3, 0, 0)));
+    }
+
+    @Test
+    void objectiveModeIgnoresLegacyScoresLateFailureAndCollapse() {
+        var game = objectiveGame();
+        game.recordCascadedParadoxesInRevealOrder(List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()), 3);
+        var carry = new PendingCarryOverEvent(UUID.randomUUID(), CarryOverState.STALLED);
+        game.recordPendingCarryOverEvents(List.of(carry));
+        var scores = new ScoresUpdated(
+                GAME_ID, 1, List.of(new ScoresUpdated.ScoreUpdate(PLAYER_2, Faction.WEAVERS, 20, "LEGACY", 20)));
+        assertThat(advancer.handleScoresUpdated(GAME_ID, scores)).isFalse();
+        advancer.handleResolutionFailed(GAME_ID, 1);
+        advancer.handleMarksBanked(banked());
+        advancer.handleMarksBanked(banked());
+        assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
+        then(applicationEventPublisher)
+                .should()
+                .publishEvent(new EraStarted(GAME_ID, 2, List.of(carry), List.of(PLAYER_1, PLAYER_2, PLAYER_3)));
+        then(factionObjectives).shouldHaveNoInteractions();
+        then(collapsePublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void graceExpiringExactlyAtDecisionExcludesTheLeader() {
+        var game = objectiveGame();
+        givenAbandoned(PLAYER_3);
+        var expiry = new PlayerReconnectSagaState(
+                UUID.randomUUID(), GAME_ID, PLAYER_2, PlayerReconnectSagaStatus.GRACE_PERIOD, clock.instant());
+        given(reconnectStates.findGracePeriodsDueBy(GAME_ID, clock.instant())).willReturn(List.of(expiry));
+        given(reconnectStates.tryAbandon(expiry.sagaId())).willReturn(true);
+        advancer.handleMarksBanked(banked());
+        assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
+        then(applicationEventPublisher)
+                .should()
+                .publishEvent(new WinConditionMet(
+                        GAME_ID, PLAYER_1, Faction.PROPHETS.name(), 0, "LAST_PLAYER_STANDING", null));
+    }
+
+    @Test
+    void noObjectiveContenderEndsWithoutWinner() {
+        var game = objectiveGame();
+        givenAbandoned(PLAYER_1, PLAYER_2, PLAYER_3);
+        advancer.handleMarksBanked(banked());
+        assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
+        then(applicationEventPublisher)
+                .should()
+                .publishEvent(new GameEndedAbnormally(GAME_ID, GameEndedAbnormally.Reason.ALL_PLAYERS_ABANDONED));
     }
 
     private static Lobby lobby(UUID... abandonedPlayerIds) {

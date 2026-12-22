@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -32,8 +33,12 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibility
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.ScoreHistoryRow;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class GetScoringHistoryQueryHandlerTest {
@@ -57,10 +62,28 @@ class GetScoringHistoryQueryHandlerTest {
     @Mock
     GameStandingsRulesRepository standingsRules;
 
+    @Mock
+    private ObjectiveLedgerRepository ledgers;
+
     @InjectMocks
     GetScoringHistoryQueryHandler handler;
 
     static final GameStandingsRules PLACEMENT = new GameStandingsRules(StandingsFormat.ERA_PLACEMENT, List.of(2, 1));
+
+    @Test
+    void objectiveModeReadsOnlyBankedSnapshots() {
+        authorize(PLAYER_1);
+        var snapshot = new ObjectiveMarksBanked(
+                GAME_ID,
+                1,
+                List.of(new Mark(PLAYER_1, 1, 1), new Mark(PLAYER_2, 0, 0), new Mark(UUID.randomUUID(), 1, 1)));
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(snapshot))));
+        var result = handler.handle(new GetScoringHistoryUseCase.Query(GAME_ID, PLAYER_1));
+        assertThat(result.history()).isEmpty();
+        assertThat(result.objectiveMarkHistory()).containsExactly(snapshot);
+        then(scoringReadRepository).shouldHaveNoInteractions();
+        then(eraStandingRepository).shouldHaveNoInteractions();
+    }
 
     @BeforeEach
     void rankByTotalUnlessStubbed() {

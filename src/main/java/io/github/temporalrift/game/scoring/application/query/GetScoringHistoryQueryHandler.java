@@ -20,6 +20,7 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringGameVisibility
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.ScoreHistoryRow;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @Service
 @Transactional(readOnly = true)
@@ -30,13 +31,16 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
     private final ScoringGameVisibilityRepository visibilityRepository;
     private final EraStandingRepository eraStandingRepository;
     private final GameStandingsRulesRepository standingsRules;
+    private final ObjectiveLedgerRepository ledgers;
 
     GetScoringHistoryQueryHandler(
             ScoringReadRepository scoringReadRepository,
             ScoringPlayerRepository scoringPlayerRepository,
             ScoringGameVisibilityRepository visibilityRepository,
             EraStandingRepository eraStandingRepository,
+            ObjectiveLedgerRepository ledgers,
             GameStandingsRulesRepository standingsRules) {
+        this.ledgers = ledgers;
         this.eraStandingRepository = eraStandingRepository;
         this.standingsRules = standingsRules;
         this.scoringReadRepository = scoringReadRepository;
@@ -47,6 +51,10 @@ class GetScoringHistoryQueryHandler implements GetScoringHistoryUseCase {
     @Override
     public Result handle(Query query) {
         requireParticipant(query);
+        var objective = ledgers.findLedger(query.gameId());
+        if (objective.isPresent()) {
+            return new Result(query.gameId(), List.of(), objective.orElseThrow().history());
+        }
         var rows = scoringReadRepository.findScoreHistory(query.gameId());
         var placedEras =
                 standingsRules.find(query.gameId()).placesEras() ? eraStandingRepository.findAll(query.gameId()) : null;

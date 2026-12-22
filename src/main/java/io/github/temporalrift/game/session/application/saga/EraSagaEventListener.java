@@ -9,6 +9,7 @@ import io.github.temporalrift.game.session.domain.event.EraStarted;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 
 @Component
@@ -40,6 +41,11 @@ class EraSagaEventListener {
     @ApplicationModuleListener
     void onRoundResolutionSettled(RoundResolutionSettledApplicationEvent event) {
         eraSagaAdvancer.handleRoundSettled(event);
+    }
+
+    @ApplicationModuleListener
+    void onMarksBanked(ObjectiveMarksBanked event) {
+        eraSagaAdvancer.handleMarksBanked(event);
     }
 
     @ApplicationModuleListener

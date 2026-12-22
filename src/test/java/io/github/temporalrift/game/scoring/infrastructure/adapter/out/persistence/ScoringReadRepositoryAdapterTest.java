@@ -41,6 +41,27 @@ class ScoringReadRepositoryAdapterTest {
     @Mock
     ScoringEraCompletionJpaRepository eraCompletionJpaRepository;
 
+    @Mock
+    ScoringContextPlayerJpaRepository factions;
+
+    @Test
+    void objectiveRosterUsesOriginalSeatOrderBeforeAnyLegacyScoresExist() {
+        var first = playerEntity(PLAYER_2, "Bo");
+        first.setSeatNumber(1);
+        var second = playerEntity(PLAYER_1, "Ada");
+        second.setSeatNumber(2);
+        var assignment = new ScoringContextPlayerJpaEntity();
+        assignment.setPlayerId(PLAYER_2);
+        assignment.setFaction(Faction.ERASERS.name());
+        given(factions.findAllByGameId(GAME_ID)).willReturn(List.of(assignment));
+        given(playerJpaRepository.findAllByGameId(GAME_ID)).willReturn(List.of(second, first));
+        assertThat(adapter.objectiveRoster(GAME_ID))
+                .containsExactly(
+                        new CurrentScoreRow(GAME_ID, 0, PLAYER_2, "Bo", 0, Faction.ERASERS),
+                        new CurrentScoreRow(GAME_ID, 0, PLAYER_1, "Ada", 0, null));
+        then(playerScoreJpaRepository).shouldHaveNoInteractions();
+    }
+
     @InjectMocks
     ScoringReadRepositoryAdapter adapter;
 

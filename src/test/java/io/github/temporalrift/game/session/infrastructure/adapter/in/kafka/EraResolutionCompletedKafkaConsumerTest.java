@@ -14,7 +14,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -51,8 +53,13 @@ import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveEraSettled;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -91,6 +98,9 @@ class EraResolutionCompletedKafkaConsumerTest {
     @Mock
     ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    ObjectiveStateRepository states;
+
     EraResolutionCompletedKafkaConsumer consumer;
 
     @BeforeEach
@@ -103,10 +113,41 @@ class EraResolutionCompletedKafkaConsumerTest {
                 abandonmentProcessor,
                 endingPublisher,
                 gameRules,
+                states,
                 new TimelineSessionWireMapperImpl(),
                 JSON_MAPPER,
                 applicationEventPublisher);
         lenient().when(abandonmentProcessor.abandonDuePlayers(any())).thenReturn(roster());
+    }
+
+    @Test
+    void objectiveCollapsePreservesOnlyFirstCarryAndWaitsForBanking() {
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        game.startEra(0, 0);
+        var seats = List.of(PLAYER_1, PLAYER_2, PLAYER_3);
+        var saga = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_SCORES, seats);
+        var draws = seats.stream()
+                .map(id -> new ObjectiveState.Draw(id, UUID.randomUUID(), true, List.of()))
+                .toList();
+        var openings = seats.stream()
+                .map(id -> new ObjectiveState.Opening(id, List.of()))
+                .toList();
+        givenClaimedBarrier();
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+        given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(saga));
+        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
+        given(states.findState(GAME_ID))
+                .willReturn(Optional.of(new ObjectiveState(1, draws, openings, Map.of(), Set.of())));
+        var payload = new EraResolutionCompletedPayload(
+                GAME_ID, 1, List.of(), List.of(cascaded(PLAYER_1, 0), cascaded(PLAYER_2, 1), cascaded(PLAYER_3, 2)));
+        consumer.handle(messageFor(payload));
+        consumer.handle(messageFor(payload));
+        assertThat(game.cascadedParadoxCounter()).isEqualTo(3);
+        assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(game.pendingCarryOverEvents())
+                .containsExactly(new PendingCarryOverEvent(PLAYER_1, CarryOverState.CASCADED));
+        then(applicationEventPublisher).should().publishEvent(new ObjectiveEraSettled(GAME_ID, 1, seats, Set.of()));
+        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
     }
 
     private Lobby roster() {

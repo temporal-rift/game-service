@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 
 public interface GetScoringHistoryUseCase {
@@ -18,11 +19,14 @@ public interface GetScoringHistoryUseCase {
         }
     }
 
-    record Result(UUID gameId, List<EraScoreHistory> history) {
+    record Result(UUID gameId, List<EraScoreHistory> history, List<ObjectiveMarksBanked> objectiveMarkHistory) {
+        public Result {
+            history = List.copyOf(history);
+            objectiveMarkHistory = objectiveMarkHistory == null ? null : List.copyOf(objectiveMarkHistory);
+        }
 
         public Result(UUID gameId, List<EraScoreHistory> history) {
-            this.gameId = gameId;
-            this.history = List.copyOf(history);
+            this(gameId, history, null);
         }
     }
 

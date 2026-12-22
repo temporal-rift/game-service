@@ -13,6 +13,7 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringReadRepository.CurrentScoreRow;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @Service
 @Transactional(readOnly = true)
@@ -23,13 +24,16 @@ class GetScoresQueryHandler implements GetScoresUseCase {
     private final ScoringGameVisibilityRepository visibilityRepository;
     private final EraStandingRepository eraStandingRepository;
     private final GameStandingsRulesRepository standingsRules;
+    private final ObjectiveLedgerRepository ledgers;
 
     GetScoresQueryHandler(
             ScoringReadRepository scoringReadRepository,
             ScoringPlayerRepository scoringPlayerRepository,
             ScoringGameVisibilityRepository visibilityRepository,
             EraStandingRepository eraStandingRepository,
+            ObjectiveLedgerRepository ledgers,
             GameStandingsRulesRepository standingsRules) {
+        this.ledgers = ledgers;
         this.eraStandingRepository = eraStandingRepository;
         this.standingsRules = standingsRules;
         this.scoringReadRepository = scoringReadRepository;
@@ -40,6 +44,21 @@ class GetScoresQueryHandler implements GetScoresUseCase {
     @Override
     public Result handle(Query query) {
         requireParticipant(query);
+        var objective = ledgers.findLedger(query.gameId());
+        if (objective.isPresent()) {
+            var ledger = objective.orElseThrow();
+            boolean revealed = visibilityRepository.areFactionsRevealed(query.gameId());
+            var seats = scoringReadRepository.objectiveRoster(query.gameId()).stream()
+                    .map(row -> new PlayerScoreRow(
+                            row.playerId(),
+                            row.playerName(),
+                            0,
+                            visibleFaction(row.faction(), revealed),
+                            null,
+                            ledger.total(row.playerId())))
+                    .toList();
+            return new Result(query.gameId(), ledger.history().size(), seats);
+        }
         var rows = scoringReadRepository.findCurrentScores(query.gameId());
         if (rows.isEmpty()) {
             throw new ScoringGameNotFoundException(query.gameId());

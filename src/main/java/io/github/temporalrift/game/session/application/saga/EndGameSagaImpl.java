@@ -27,6 +27,7 @@ import io.github.temporalrift.game.session.domain.saga.EndGameTrigger;
 import io.github.temporalrift.game.shared.domain.event.FactionRevealed;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @Service
 class EndGameSagaImpl implements EndGameSaga {
@@ -39,6 +40,7 @@ class EndGameSagaImpl implements EndGameSaga {
     private final FactionRevealPort factionRevealPort;
     private final EndGameSagaStateManager stateManager;
     private final FinalScoreQueryPort finalScoreQueryPort;
+    private final ObjectiveLedgerRepository ledgers;
     private final Clock clock;
 
     EndGameSagaImpl(
@@ -48,7 +50,9 @@ class EndGameSagaImpl implements EndGameSaga {
             FactionRevealPort factionRevealPort,
             EndGameSagaStateManager stateManager,
             FinalScoreQueryPort finalScoreQueryPort,
+            ObjectiveLedgerRepository ledgers,
             Clock clock) {
+        this.ledgers = ledgers;
         this.gameRepository = gameRepository;
         this.lobbyRepository = lobbyRepository;
         this.eventPublisher = eventPublisher;
@@ -88,7 +92,16 @@ class EndGameSagaImpl implements EndGameSaga {
 
         factionRevealPort.reveal(factionRevealed);
 
-        var finalScores = finalScoreQueryPort.getScores(gameId);
+        List<GameEnded.PlayerScoreResult> finalScores;
+        if (game.objectiveMarkRules() == null) {
+            finalScores = finalScoreQueryPort.getScores(gameId);
+        } else {
+            var ledger = ledgers.findLedger(gameId).orElseThrow();
+            finalScores = lobby.currentPlayers().stream()
+                    .map(player -> new GameEnded.PlayerScoreResult(
+                            player.playerId(), player.faction().name(), 0, null, ledger.total(player.playerId())))
+                    .toList();
+        }
         publishEvent(gameId, new GameEnded(gameId, triggerType.name(), finalScores));
         publishEvent(gameId, factionRevealed);
 

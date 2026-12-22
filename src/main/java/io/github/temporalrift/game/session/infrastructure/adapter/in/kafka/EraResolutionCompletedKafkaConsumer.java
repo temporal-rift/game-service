@@ -3,6 +3,7 @@ package io.github.temporalrift.game.session.infrastructure.adapter.in.kafka;
 import static org.springframework.transaction.annotation.Propagation.REQUIRES_NEW;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,8 +34,10 @@ import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveEraSettled;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.MessagePayloads;
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.TimelineEventEnvelope;
@@ -53,6 +56,7 @@ class EraResolutionCompletedKafkaConsumer {
     private final PlayerAbandonmentProcessor abandonmentProcessor;
     private final AbandonmentEndingPublisher endingPublisher;
     private final SessionGameRulesPort gameRules;
+    private final ObjectiveStateRepository states;
     private final TimelineSessionWireMapper wireMapper;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -65,6 +69,7 @@ class EraResolutionCompletedKafkaConsumer {
             PlayerAbandonmentProcessor abandonmentProcessor,
             AbandonmentEndingPublisher endingPublisher,
             SessionGameRulesPort gameRules,
+            ObjectiveStateRepository states,
             TimelineSessionWireMapper wireMapper,
             ObjectMapper objectMapper,
             ApplicationEventPublisher applicationEventPublisher) {
@@ -75,6 +80,7 @@ class EraResolutionCompletedKafkaConsumer {
         this.abandonmentProcessor = abandonmentProcessor;
         this.endingPublisher = endingPublisher;
         this.gameRules = gameRules;
+        this.states = states;
         this.wireMapper = wireMapper;
         this.objectMapper = objectMapper;
         this.applicationEventPublisher = applicationEventPublisher;
@@ -109,14 +115,23 @@ class EraResolutionCompletedKafkaConsumer {
         if (!envelope.matchesGameId(resolution.gameId())) {
             return;
         }
-        var carryOverEvents = carryOverEvents(resolution);
-        var cascadedEventIds = cascadedEventIds(resolution);
 
         // Lock in saga-then-game order to match EraSagaAdvancer and avoid lock-order deadlocks.
         var saga = eraSagaRepository.findByGameIdWithLock(resolution.gameId());
         var game = gameRepository
                 .findByIdWithLock(resolution.gameId())
                 .orElseThrow(() -> new GameNotFoundException(resolution.gameId()));
+        if (game.objectiveMarkRules() != null) {
+            saga.filter(state -> state.status() == EraSagaStatus.WAITING_SCORES
+                            && state.eraNumber() == resolution.eraNumber()
+                            && game.eraCounter() == state.eraNumber()
+                            && game.status() == GameStatus.IN_PROGRESS
+                            && !game.resolutionApplied(state.eraNumber()))
+                    .ifPresent(state -> settleObjectives(game, state, resolution));
+            return;
+        }
+        var carryOverEvents = carryOverEvents(resolution);
+        var cascadedEventIds = cascadedEventIds(resolution);
         // Called even with an empty list so Game.collapsePending() always reflects this era's
         // actual cascades, not a stale value left over from an earlier era.
         final boolean collapseReached;
@@ -138,6 +153,22 @@ class EraResolutionCompletedKafkaConsumer {
         if (collapseReached) {
             finishCollapse(game, saga, resolution);
         }
+    }
+
+    private void settleObjectives(Game game, EraSagaState saga, EraResolutionCompleted resolution) {
+        var state = states.findState(game.id()).orElseThrow();
+        var recipients = new HashSet<>(resolution.eligiblePlayers(state, saga.playerIds()));
+        var lobby = abandonmentProcessor.abandonDuePlayers(game);
+        recipients.removeIf(lobby::isAbandoned);
+        game.recordCascadedParadoxesInRevealOrder(cascadedEventIds(resolution), gameRules.maxCascadedParadoxes());
+        game.recordPendingCarryOverEvents(
+                saga.eraNumber() == game.objectiveMarkRules().maxEras()
+                        ? List.of()
+                        : carryOverEvents(resolution).stream().limit(1).toList());
+        game.markResolutionApplied(saga.eraNumber());
+        gameRepository.save(game);
+        applicationEventPublisher.publishEvent(
+                new ObjectiveEraSettled(game.id(), saga.eraNumber(), saga.playerIds(), recipients));
     }
 
     private static List<PendingCarryOverEvent> carryOverEvents(EraResolutionCompleted resolution) {

@@ -19,6 +19,24 @@ reuses the event and outcome UUIDs and the printed weights. Timeline supplies th
 Only the viewer receives `ForesightRevealed`. Its catalog outcome IDs and indices follow the same
 printed order, so the viewer can identify a later fresh reveal even when carries shorten the draw.
 
+### Objective settlement cutover
+
+Use a coordinated stop and start for the first deployment with mark banking and for any rollback
+across this boundary. The old and new builds share consumer groups but acknowledge different work.
+
+1. Pause game creation. Finish existing games on their original build. Check that
+   `SELECT count(*) FROM game WHERE status = 'IN_PROGRESS' AND objective_mark_rules IS NOT NULL`
+   returns zero. If any objective game remains, stop the cutover. Earlier score deltas cannot
+   reconstruct its marks, even when the current era has already received a resolution.
+2. Drain pending publications and consumer lag, stop the outgoing relays and consumers, then
+   verify that no old instance can rejoin. Preserve the old database and broker state together.
+3. Start the new build on a fresh schema and isolated topics with matching Timeline producers.
+   Keep objective creation disabled until end-to-end verification passes. Never replay a
+   pre-cutover resolution or copy an earlier objective game into the new schema.
+4. For rollback, pause creation and finish active games on the new build first. Repeat the drain
+   and stop checks before restoring the matching prior environment. If the drain cannot finish,
+   keep the fleet stopped for recovery on its compatible version.
+
 ## Requirements
 
 - Java 26+

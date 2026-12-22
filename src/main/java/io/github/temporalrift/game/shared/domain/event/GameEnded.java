@@ -14,7 +14,11 @@ import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 public record GameEnded(UUID gameId, String endReason, List<PlayerScoreResult> finalScores) {
 
     /** @param matchPoints the seat's match points under era placement; null when the game ranks by total score */
-    public record PlayerScoreResult(UUID playerId, String faction, int score, MatchPoints matchPoints) {
+    public record PlayerScoreResult(
+            UUID playerId, String faction, int score, MatchPoints matchPoints, Integer objectiveMarks) {
+        public PlayerScoreResult(UUID playerId, String faction, int score, MatchPoints matchPoints) {
+            this(playerId, faction, score, matchPoints, null);
+        }
 
         public PlayerScoreResult(UUID playerId, String faction, int score) {
             this(playerId, faction, score, null);
