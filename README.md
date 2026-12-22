@@ -97,7 +97,8 @@ The pinned two-slot action mode gives every player a seven-card offer containing
 `game.rules.objective-marks.minimum-offered-inward-cards` Push or Swing cards (default 2).
 The weighted type distribution is conditioned on that minimum, and each card uses its normal
 enabled-grade weights. Configured forced cards count toward the minimum when they qualify;
-a profile that cannot meet the minimum is rejected. Players can keep any five offered cards.
+a profile that cannot meet the minimum is rejected. Deployments must also provide a feasible
+profile while any unfinished two-slot game remains. Players can keep any five offered cards.
 Timeout selection remains a uniformly random five-card subset. Legacy single-slot offers retain
 the original weighted deal. Re-delivery of an era start retains the original offer.
 

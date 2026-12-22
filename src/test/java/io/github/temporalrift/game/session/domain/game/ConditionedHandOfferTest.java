@@ -44,6 +44,20 @@ class ConditionedHandOfferTest {
     }
 
     @Test
+    void veryRareButFeasibleOffersDoNotUnderflow() {
+        var rare = new CardDrawWeights(
+                Map.of(CardCategory.PROBABILITY_SHIFTER, 1, CardCategory.PARADOX, 2_147_483_646),
+                Map.of(CardGrade.I, 1));
+        var offer = new ConditionedHandOffer(rare, Set.of(), 34, 34);
+        var random = mock(RandomGenerator.class);
+        given(random.nextDouble()).willReturn(0.99999);
+        for (int slot = 0; slot < 34; slot++) {
+            assertThat(offer.drawType(random)).isIn(CardType.PUSH, CardType.SWING);
+        }
+        ConditionedHandOffer.validate(rare, Set.of(), Integer.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
+    @Test
     void rejectsUnreachableMinimum() {
         var forced = Set.of(CardType.COLLIDE);
         var noForced = Set.<CardType>of();

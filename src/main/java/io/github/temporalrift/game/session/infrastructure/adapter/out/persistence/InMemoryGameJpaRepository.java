@@ -16,6 +16,12 @@ class InMemoryGameJpaRepository extends InMemoryJpaRepository<GameJpaEntity, UUI
     }
 
     @Override
+    public boolean existsByStatusAndActionMode(String status, String actionMode) {
+        return findAll().stream()
+                .anyMatch(game -> status.equals(game.getStatus()) && actionMode.equals(game.getActionMode()));
+    }
+
+    @Override
     public Optional<GameJpaEntity> findByIdWithLock(UUID id) {
         return findByIdForUpdate(id);
     }

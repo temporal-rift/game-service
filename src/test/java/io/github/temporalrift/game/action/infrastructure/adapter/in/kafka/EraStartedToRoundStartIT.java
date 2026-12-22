@@ -230,8 +230,14 @@ class EraStartedToRoundStartIT {
         var originalSelections = playerIds.stream()
                 .map(playerId -> awaitHandSelection(gameId, 1, playerId))
                 .toList();
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(completedEraStartPublications(gameId)).isEqualTo(1));
         transactionTemplate.executeWithoutResult(
                 _ -> applicationEventPublisher.publishEvent(new EraStarted(gameId, 1, List.of(), playerIds)));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(completedEraStartPublications(gameId)).isEqualTo(2));
         await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             assertThat(gameRepository.findById(gameId).orElseThrow().eraCounter())
                     .isEqualTo(1);
@@ -271,6 +277,15 @@ class EraStartedToRoundStartIT {
             assertThat(playerStateRepository.findByGameIdAndPlayerId(gameId, playerId))
                     .isEmpty();
         }
+    }
+
+    private Integer completedEraStartPublications(UUID gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM event_publication WHERE event_type = ? AND serialized_event LIKE ? "
+                        + "AND completion_date IS NOT NULL",
+                Integer.class,
+                EraStarted.class.getName(),
+                "%" + gameId + "%");
     }
 
     private HandSelection awaitHandSelection(UUID gameId, int eraNumber, UUID playerId) {

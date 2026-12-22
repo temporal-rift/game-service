@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +27,7 @@ import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
+import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -366,6 +369,20 @@ class SessionRulesPropertiesTest {
                         + "cannot be satisfied by the configured deal and enabled cards");
         source.setProperty("game.rules.action-mode", "SINGLE_SLOT");
         assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
+    }
+
+    @Test
+    void legacyDeploymentProfileMustStillSupportActiveObjectiveGames() {
+        var source = minimalRules().withProperty("game.rules.card-category-weights.PROBABILITY_SHIFTER", "0");
+        var rules = bindValidated(source);
+        var games = mock(GameRepository.class);
+        var validation = new DeploymentHandOfferValidation(rules, games);
+
+        validation.afterSingletonsInstantiated();
+
+        given(games.hasInProgressGameInMode(ActionMode.TWO_SLOT)).willReturn(true);
+        assertThatThrownBy(validation::afterSingletonsInstantiated)
+                .hasMessageContaining("game.rules.objective-marks.minimum-offered-inward-cards");
     }
 
     private static SessionRulesProperties bindValidated(MockPropertySource source) {

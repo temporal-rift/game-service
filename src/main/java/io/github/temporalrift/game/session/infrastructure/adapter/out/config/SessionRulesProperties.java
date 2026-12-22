@@ -99,12 +99,20 @@ public record SessionRulesProperties(
         validateWeights(cardCategoryWeights, "card-category-weights");
         validateWeights(cardGradeWeights, "card-grade-weights");
         if (actionMode == ActionMode.TWO_SLOT) {
-            new ConditionedHandOffer(
+            ConditionedHandOffer.validate(
                     new CardDrawWeights(cardCategoryWeights, cardGradeWeights),
                     handDealForcedTypes,
                     cardsPerDeal,
                     objectiveMarks.minimumOfferedInwardCards());
         }
+    }
+
+    void validateObjectiveHandOffer() {
+        ConditionedHandOffer.validate(
+                new CardDrawWeights(cardCategoryWeights, cardGradeWeights),
+                handDealForcedTypes,
+                cardsPerDeal,
+                minimumOfferedInwardCards());
     }
 
     @Override

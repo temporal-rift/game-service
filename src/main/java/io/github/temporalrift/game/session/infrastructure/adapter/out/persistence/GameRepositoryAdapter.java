@@ -35,6 +35,11 @@ class GameRepositoryAdapter implements GameRepository {
     }
 
     @Override
+    public boolean hasInProgressGameInMode(ActionMode mode) {
+        return jpaRepository.existsByStatusAndActionMode(GameStatus.IN_PROGRESS.name(), mode.name());
+    }
+
+    @Override
     public Optional<Game> findByIdWithLock(UUID id) {
         return jpaRepository.findByIdWithLock(id).map(this::toDomain);
     }
