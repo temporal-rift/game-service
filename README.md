@@ -93,6 +93,9 @@ The profile listens on an ephemeral port unless `server.port` is given. State li
 
 ## Era hand offers
 
+The configured `game.rules.cards-per-deal` cannot exceed nine cards, the maximum supported by
+the `HandDealt` event contract.
+
 The pinned two-slot action mode gives every player a seven-card offer containing at least
 `game.rules.objective-marks.minimum-offered-inward-cards` Push or Swing cards (default 2).
 The weighted type distribution is conditioned on that minimum, and each card uses its normal

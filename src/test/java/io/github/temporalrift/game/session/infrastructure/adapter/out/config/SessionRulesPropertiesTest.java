@@ -16,6 +16,7 @@ import jakarta.validation.Validation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -354,6 +355,17 @@ class SessionRulesPropertiesTest {
                 .withProperty("game.rules.once-era-budgeted-specials[0]", "SEAL")
                 .withProperty("game.rules.probability.floor", "0")
                 .withProperty("game.rules.probability.ceiling", "90");
+    }
+
+    @ParameterizedTest
+    @EnumSource(ActionMode.class)
+    void deploymentDealSizeMustFitTheHandDealtContract(ActionMode mode) {
+        var source = minimalRules().withProperty("game.rules.action-mode", mode.name());
+        source.setProperty("game.rules.cards-per-deal", "9");
+        assertThat(bindValidated(source).cardsPerDeal()).isEqualTo(9);
+
+        source.setProperty("game.rules.cards-per-deal", "10");
+        assertThatThrownBy(() -> bindValidated(source)).isInstanceOf(BindException.class);
     }
 
     @Test
