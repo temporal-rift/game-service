@@ -3,6 +3,7 @@ package io.github.temporalrift.game.session.infrastructure.adapter.out.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 import java.util.Set;
@@ -88,7 +89,8 @@ class SessionRulesPropertiesTest {
                 2,
                 Set.of(),
                 PROBABILITY,
-                ActionMode.SINGLE_SLOT);
+                ActionMode.SINGLE_SLOT,
+                new SessionRulesProperties.ObjectiveMarks(2));
     }
 
     @Test
@@ -145,7 +147,8 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT))
+                        ActionMode.SINGLE_SLOT,
+                        new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("cards-per-deal must be greater than or equal to cards-per-hand");
     }
 
@@ -182,7 +185,8 @@ class SessionRulesPropertiesTest {
                                 CardType.SCAN,
                                 CardType.COLLIDE),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT))
+                        ActionMode.SINGLE_SLOT,
+                        new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("hand-deal-forced-types must not exceed cards-per-deal");
     }
 
@@ -211,7 +215,8 @@ class SessionRulesPropertiesTest {
                                 2,
                                 Set.of(),
                                 PROBABILITY,
-                                ActionMode.SINGLE_SLOT)
+                                ActionMode.SINGLE_SLOT,
+                                new SessionRulesProperties.ObjectiveMarks(2))
                         .declarationTimerSeconds(7))
                 .isEqualTo(120);
     }
@@ -348,6 +353,21 @@ class SessionRulesPropertiesTest {
                 .withProperty("game.rules.probability.ceiling", "90");
     }
 
+    @Test
+    void objectiveModeBindsDefaultAndRejectsImpossibleMinimum() {
+        var source = minimalRules().withProperty("game.rules.action-mode", "TWO_SLOT");
+        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(2);
+        source.setProperty("game.rules.objective-marks.minimum-offered-inward-cards", "3");
+        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
+        source.setProperty("game.rules.card-category-weights.PROBABILITY_SHIFTER", "0");
+        assertThatThrownBy(() -> bindValidated(source))
+                .isInstanceOf(BindException.class)
+                .hasRootCauseMessage("game.rules.objective-marks.minimum-offered-inward-cards: "
+                        + "cannot be satisfied by the configured deal and enabled cards");
+        source.setProperty("game.rules.action-mode", "SINGLE_SLOT");
+        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
+    }
+
     private static SessionRulesProperties bindValidated(MockPropertySource source) {
         var validator = new SpringValidatorAdapter(
                 Validation.buildDefaultValidatorFactory().getValidator());
@@ -423,7 +443,8 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT))
+                        ActionMode.SINGLE_SLOT,
+                        new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("declaration-timer-seconds must contain only positive values");
     }
 }

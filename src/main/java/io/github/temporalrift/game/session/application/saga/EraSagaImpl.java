@@ -84,11 +84,15 @@ class EraSagaImpl implements EraSaga {
     @Override
     @Transactional(propagation = REQUIRES_NEW)
     public void start(UUID gameId, int eraNumber, List<UUID> playerIds, List<PendingCarryOverEvent> carryOverEvents) {
-        stateManager.initRunning(gameId, eraNumber, playerIds);
+        stateManager.lock(gameId);
 
         // Locked after the era saga row, matching every ending path: last player standing can end the
         // game between the era-end decision that published EraStarted and this start.
         var game = gameRepository.findByIdWithLock(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        if (game.eraCounter() >= eraNumber) {
+            return;
+        }
+        stateManager.initRunning(gameId, eraNumber, playerIds);
         if (game.status() != GameStatus.IN_PROGRESS) {
             log.info("Era {} not started for game {} — game already over", eraNumber, gameId);
             stateManager.advanceTo(gameId, EraSagaStatus.COMPLETED);
@@ -220,7 +224,7 @@ class EraSagaImpl implements EraSaga {
     }
 
     private void publishHandDealt(Game game, UUID gameId, int eraNumber, UUID playerId) {
-        var dealtCards = cardDealer.deal(playerId, eraNumber, gameRules.cardsPerDeal());
+        var dealtCards = cardDealer.deal(playerId, eraNumber, gameRules.cardsPerDeal(), game.actionMode());
         var cards = IntStream.range(0, dealtCards.size())
                 .mapToObj(index -> {
                     var card = dealtCards.get(index);

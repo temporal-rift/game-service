@@ -3,6 +3,7 @@ package io.github.temporalrift.game.session.infrastructure.adapter.out.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -71,6 +72,24 @@ class SessionExecutionRulesConfigurationTest {
         var served = configuration.executionSessionRules(active, null, validator);
 
         assertThat(served.winScoreThreshold()).isEqualTo(18);
+    }
+
+    @Test
+    void objectiveRulesValidateTheEffectiveDealAndNameTheMinimum() {
+        var rules = new HashMap<>(ExecutionRulesFixture.rules());
+        rules.put("game.rules.action-mode", "TWO_SLOT");
+        rules.put("game.rules.objective-marks.minimum-offered-inward-cards", 3);
+        var served = configuration.executionSessionRules(contextWith(rules), null, validator);
+        assertThat(served.minimumOfferedInwardCards()).isEqualTo(3);
+
+        rules.put("game.rules.objective-marks.minimum-offered-inward-cards", 8);
+        var effective = new EffectiveRules(rules).bindable();
+        var sessionValidator = configuration.sessionExecutionRulesValidator(validator);
+        assertThatThrownBy(() -> sessionValidator.validate(effective))
+                .isInstanceOfSatisfying(
+                        InvalidExecutionRulesException.class,
+                        failure -> assertThat(failure.key())
+                                .isEqualTo("game.rules.objective-marks.minimum-offered-inward-cards"));
     }
 
     @Test

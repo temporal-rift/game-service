@@ -109,6 +109,9 @@ public final class ExecutionRulesBinding<T> {
         while (root.getCause() != null) {
             root = root.getCause();
         }
+        if (root instanceof InvalidExecutionRulesException invalid) {
+            return invalid;
+        }
         var reason = root.getMessage() == null ? "is missing or invalid" : root.getMessage();
         return new InvalidExecutionRulesException(failure.getName().toString(), reason, failure);
     }

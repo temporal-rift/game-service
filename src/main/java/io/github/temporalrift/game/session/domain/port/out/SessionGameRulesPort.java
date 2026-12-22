@@ -12,6 +12,8 @@ public interface SessionGameRulesPort extends GameRulesPort {
 
     ActionMode actionMode();
 
+    int minimumOfferedInwardCards();
+
     int minPlayers();
 
     int maxPlayers();

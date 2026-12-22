@@ -15,9 +15,11 @@ import org.springframework.validation.annotation.Validated;
 
 import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
+import io.github.temporalrift.game.session.domain.game.ConditionedHandOffer;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
+import io.github.temporalrift.game.shared.domain.model.CardDrawWeights;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
@@ -46,7 +48,8 @@ public record SessionRulesProperties(
         @DefaultValue("2") @Min(1) @Max(3) int factionBetLatestRound,
         Set<CardType> handDealForcedTypes,
         @NotNull ProbabilityBounds probability,
-        @DefaultValue("SINGLE_SLOT") @NotNull ActionMode actionMode)
+        @DefaultValue("SINGLE_SLOT") @NotNull ActionMode actionMode,
+        @DefaultValue @Valid ObjectiveMarks objectiveMarks)
         implements SessionGameRulesPort {
 
     private static final int DEFAULT_ACTION_ROUND_TIMER_SECONDS = 180;
@@ -60,6 +63,13 @@ public record SessionRulesProperties(
             @DefaultValue("3") @Min(1) int prophetWrittenResolutions,
             @DefaultValue("2") @Min(1) int weaverActiveChainLinks,
             @DefaultValue("false") boolean factionClaims) {}
+
+    public record ObjectiveMarks(@DefaultValue("2") @Min(0) int minimumOfferedInwardCards) {}
+
+    @Override
+    public int minimumOfferedInwardCards() {
+        return objectiveMarks.minimumOfferedInwardCards();
+    }
 
     public SessionRulesProperties {
         if (cardsPerDeal < cardsPerHand) {
@@ -88,6 +98,13 @@ public record SessionRulesProperties(
         validatePositiveValues(declarationTimerSeconds, "declaration-timer-seconds");
         validateWeights(cardCategoryWeights, "card-category-weights");
         validateWeights(cardGradeWeights, "card-grade-weights");
+        if (actionMode == ActionMode.TWO_SLOT) {
+            new ConditionedHandOffer(
+                    new CardDrawWeights(cardCategoryWeights, cardGradeWeights),
+                    handDealForcedTypes,
+                    cardsPerDeal,
+                    objectiveMarks.minimumOfferedInwardCards());
+        }
     }
 
     @Override
