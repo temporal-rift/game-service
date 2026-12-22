@@ -14,8 +14,6 @@ import io.github.temporalrift.game.shared.domain.model.SpecialAction;
  */
 public final class SpecialActionEraUsage {
 
-    public static final String AGGREGATE_TYPE = "SpecialActionEraUsage";
-
     private final UUID id;
     private final UUID gameId;
     private final int eraNumber;

@@ -9,8 +9,6 @@ import java.util.UUID;
  */
 public final class SealGameUsage {
 
-    public static final String AGGREGATE_TYPE = "SealGameUsage";
-
     private final UUID id;
     private final UUID gameId;
     private final UUID playerId;

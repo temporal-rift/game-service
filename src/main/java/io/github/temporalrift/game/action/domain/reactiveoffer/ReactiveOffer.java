@@ -15,8 +15,6 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
  */
 public class ReactiveOffer {
 
-    public static final String AGGREGATE_TYPE = "ReactiveOffer";
-
     private final UUID id;
     private final UUID gameId;
     private final int eraNumber;
