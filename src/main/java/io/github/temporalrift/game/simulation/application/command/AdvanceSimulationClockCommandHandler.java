@@ -61,9 +61,9 @@ class AdvanceSimulationClockCommandHandler implements AdvanceSimulationClockUseC
         var execution = executions.findWithLock().orElseThrow(ExecutionNotConfiguredException::new);
         var recorded = operations.find(advance.operationId()).orElse(null);
         var outcome = execution.advance(advance, recorded);
-        if (outcome instanceof Execution.Advance.Applied applied) {
-            executions.update(applied.execution());
-            operations.save(applied.operation());
+        if (outcome instanceof Execution.Advance.Applied(var updatedExecution, var operation)) {
+            executions.update(updatedExecution);
+            operations.save(operation);
         }
         return outcome.operation().acknowledgement();
     }
