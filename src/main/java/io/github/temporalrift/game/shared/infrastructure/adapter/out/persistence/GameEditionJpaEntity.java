@@ -17,6 +17,17 @@ class GameEditionJpaEntity {
     @Column(nullable = false)
     private String edition;
 
+    @Column(name = "objective_state", columnDefinition = "text")
+    private String objectiveState;
+
+    String state() {
+        return objectiveState;
+    }
+
+    void state(String value) {
+        objectiveState = value;
+    }
+
     protected GameEditionJpaEntity() {}
 
     GameEditionJpaEntity(UUID gameId, String edition) {

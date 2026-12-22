@@ -37,6 +37,7 @@ import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SpecialActionAvailabilityReporterTest {
@@ -72,6 +73,7 @@ class SpecialActionAvailabilityReporterTest {
                 publisher,
                 gameRules,
                 eraLimits,
+                Mockito.mock(ObjectiveStateRepository.class),
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
         Mockito.lenient().when(eraLimits.maxEras(GAME_ID)).thenReturn(5);
         Mockito.lenient().when(gameRules.annihilateEarliestRound()).thenReturn(2);

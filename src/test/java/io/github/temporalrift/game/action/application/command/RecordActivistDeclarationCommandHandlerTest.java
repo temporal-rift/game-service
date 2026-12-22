@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,6 +49,7 @@ import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.shared.domain.event.DeclarationPhaseClosed;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RecordActivistDeclarationCommandHandler")
@@ -97,7 +99,8 @@ class RecordActivistDeclarationCommandHandlerTest {
                 declarationPhaseRepository,
                 playerStateRepository,
                 actionTargetValidator,
-                new ActivistMomentumEligibility(activistEraStateRepository),
+                new ActivistMomentumEligibility(
+                        activistEraStateRepository, Mockito.mock(ObjectiveStateRepository.class), 10, 90),
                 actionEventPublisher,
                 applicationEventPublisher,
                 clock);

@@ -41,6 +41,7 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 class SubmitRoundPlanCommandHandlerTest {
     @Test
@@ -76,7 +77,8 @@ class SubmitRoundPlanCommandHandlerTest {
                 rules,
                 eraLimits,
                 clock);
-        var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, clock);
+        var handler = new SubmitRoundPlanCommandHandler(
+                rounds, players, cards, specials, events, mock(ObjectiveStateRepository.class), clock);
         var round = new ActionRound(
                 UUID.randomUUID(),
                 new ActionRoundConfig(

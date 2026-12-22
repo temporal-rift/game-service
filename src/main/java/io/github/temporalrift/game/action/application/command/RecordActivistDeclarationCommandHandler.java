@@ -95,9 +95,12 @@ class RecordActivistDeclarationCommandHandler implements RecordActivistDeclarati
                         command.eraNumber(),
                         command.playerId(),
                         momentumEligibility.isEligible(command.gameId(), command.eraNumber(), command.playerId())));
+        var threshold = momentumEligibility
+                .threshold(command.gameId(), command.eraNumber(), command.targetEventId(), command.targetOutcomeId())
+                .orElse(null);
         state.declare(command.mode(), command.targetEventId(), command.targetOutcomeId());
         activistEraStateRepository.save(state);
-        publishDeclarationRecorded(state);
+        publishDeclarationRecorded(state, threshold);
         var closed = phase.decide(command.playerId(), DeclarationDecision.DECLARED, clock.instant());
         declarationPhaseRepository.save(phase);
         if (closed) {
@@ -112,7 +115,7 @@ class RecordActivistDeclarationCommandHandler implements RecordActivistDeclarati
                 command.targetOutcomeId());
     }
 
-    private void publishDeclarationRecorded(ActivistEraState state) {
+    private void publishDeclarationRecorded(ActivistEraState state, ActivistMomentumEligibility.Threshold threshold) {
         var externalEvent = new ActivistDeclarationRecorded(
                 state.gameId(),
                 state.eraNumber(),
@@ -120,7 +123,9 @@ class RecordActivistDeclarationCommandHandler implements RecordActivistDeclarati
                 state.activistPlayerId(),
                 state.declarationMode(),
                 state.targetEventId(),
-                state.targetOutcomeId());
+                state.targetOutcomeId(),
+                threshold == null ? null : threshold.opening(),
+                threshold == null ? null : threshold.qualifying());
         DomainEventEnvelope<ActionEventPayload> envelope = DomainEventEnvelope.create(
                 state.id(),
                 ActivistEraState.AGGREGATE_TYPE,

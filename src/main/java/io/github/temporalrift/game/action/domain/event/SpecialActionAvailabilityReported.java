@@ -3,6 +3,7 @@ package io.github.temporalrift.game.action.domain.event;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan.ForesightMode;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionUnavailableReason;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
@@ -20,5 +21,13 @@ public record SpecialActionAvailabilityReported(
 
     /** {@code unavailableReason} is present exactly when {@code available} is false. */
     public record SpecialAvailability(
-            SpecialAction specialAction, boolean available, SpecialActionUnavailableReason unavailableReason) {}
+            SpecialAction specialAction,
+            boolean available,
+            SpecialActionUnavailableReason unavailableReason,
+            List<ForesightMode> foresightModes) {
+        public SpecialAvailability(
+                SpecialAction specialAction, boolean available, SpecialActionUnavailableReason unavailableReason) {
+            this(specialAction, available, unavailableReason, null);
+        }
+    }
 }

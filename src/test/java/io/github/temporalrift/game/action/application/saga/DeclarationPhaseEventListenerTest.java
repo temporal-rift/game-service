@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -45,6 +46,7 @@ import io.github.temporalrift.game.shared.domain.event.HandSelectionCompleted;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("DeclarationPhaseEventListener")
@@ -83,7 +85,8 @@ class DeclarationPhaseEventListenerTest {
                 repository,
                 timerScheduler,
                 playerStateRepository,
-                new ActivistMomentumEligibility(activistEraStateRepository),
+                new ActivistMomentumEligibility(
+                        activistEraStateRepository, Mockito.mock(ObjectiveStateRepository.class), 10, 90),
                 actionEventPublisher,
                 gameRules,
                 Clock.fixed(NOW, ZoneOffset.UTC),

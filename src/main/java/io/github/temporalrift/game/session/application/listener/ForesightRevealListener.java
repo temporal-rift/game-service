@@ -9,9 +9,12 @@ import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.Order;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import io.github.temporalrift.game.session.domain.foresight.ForesightReveal;
 import io.github.temporalrift.game.session.domain.game.Game;
@@ -23,6 +26,7 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
+import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.event.ForesightRevealed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
@@ -61,9 +65,18 @@ class ForesightRevealListener {
     @ApplicationModuleListener
     @Transactional(propagation = REQUIRES_NEW)
     void onForesightDeclared(ForesightDeclared declared) {
-        var gameId = declared.gameId();
-        var eraNumber = declared.eraNumber();
-        var viewer = declared.playerId();
+        reveal(declared.gameId(), declared.eraNumber(), declared.playerId(), false);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Order(1)
+    void prepare(ForesightPrepared event) {
+        if (event.reservation() == null) {
+            reveal(event.gameId(), event.eraNumber(), event.playerId(), true);
+        }
+    }
+
+    private void reveal(UUID gameId, int eraNumber, UUID viewer, boolean objective) {
         if (reveals.findByGameIdAndEraNumberAndPlayerId(gameId, eraNumber, viewer)
                 .isPresent()) {
             return;
@@ -71,6 +84,9 @@ class ForesightRevealListener {
         var game = gameRepository.findById(gameId).orElse(null);
         if (game == null) {
             log.info("Foresight reveal skipped for game {} — game not found", gameId);
+            return;
+        }
+        if ((game.objectiveMarkRules() != null) != objective) {
             return;
         }
         if (game.eraCounter() != eraNumber) {

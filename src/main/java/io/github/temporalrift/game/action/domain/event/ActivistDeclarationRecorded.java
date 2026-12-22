@@ -12,5 +12,18 @@ public record ActivistDeclarationRecorded(
         UUID playerId,
         ActivistDeclarationMode mode,
         UUID targetEventId,
-        UUID targetOutcomeId)
-        implements ActionEventPayload {}
+        UUID targetOutcomeId,
+        Integer openingWeight,
+        Integer qualifyingWeight)
+        implements ActionEventPayload {
+    public ActivistDeclarationRecorded(
+            UUID gameId,
+            int eraNumber,
+            int roundNumber,
+            UUID playerId,
+            ActivistDeclarationMode mode,
+            UUID targetEventId,
+            UUID targetOutcomeId) {
+        this(gameId, eraNumber, roundNumber, playerId, mode, targetEventId, targetOutcomeId, null, null);
+    }
+}

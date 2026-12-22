@@ -1,0 +1,187 @@
+package io.github.temporalrift.game.shared.domain.model;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
+
+/** Decision facts for the current era. Persisted under the edition lock, never sent to players. */
+public record ObjectiveState(
+        int era, List<Draw> draw, List<Opening> opening, Map<UUID, Actor> actors, Set<UUID> momentum) {
+    public ObjectiveState() {
+        this(0, List.of(), new ArrayList<>(), new HashMap<>(), Set.of());
+    }
+
+    public record Draw(UUID eventId, UUID catalogId, boolean fresh, List<UUID> outcomes) {}
+
+    public record Opening(UUID eventId, List<Branch> outcomes) {}
+
+    public record Branch(UUID outcomeId, int weight, boolean eligible) {}
+
+    public record Target(UUID eventId, UUID outcomeId) {}
+
+    public record Reservation(UUID catalogEventId, int outcomeIndex) {}
+
+    public record Links(Instant observed, int active, Set<UUID> confirmed, Target pending) {}
+
+    public record Actor(
+            Set<UUID> preview,
+            Set<Target> commitments,
+            Set<Target> active,
+            Set<Target> voided,
+            List<Reservation> reserved,
+            List<Reservation> awaiting,
+            List<Links> links,
+            Set<Integer> marks) {
+        public Actor() {
+            this(
+                    new HashSet<>(),
+                    new HashSet<>(),
+                    new HashSet<>(),
+                    new HashSet<>(),
+                    new ArrayList<>(),
+                    new ArrayList<>(),
+                    new ArrayList<>(),
+                    new HashSet<>());
+        }
+
+        public boolean written() {
+            return !commitments.isEmpty();
+        }
+
+        public boolean live(UUID event) {
+            return active.stream().anyMatch(t -> t.eventId().equals(event));
+        }
+
+        public void writing(Target target, boolean voidWriting) {
+            if (!commitments.contains(target)) {
+                return;
+            }
+            if (voidWriting) {
+                voided.add(target);
+                active.remove(target);
+            } else if (!voided.contains(target)) {
+                active.add(target);
+            }
+        }
+
+        public void connection(Links value) {
+            if (links.isEmpty() || links.getFirst().observed().isBefore(value.observed())) {
+                links.clear();
+                links.add(value);
+            }
+        }
+    }
+
+    public Actor actor(UUID id) {
+        return actors.computeIfAbsent(id, ignored -> new Actor());
+    }
+
+    public ObjectiveState next(EventsDrawn events) {
+        if (events.eraNumber() <= era) {
+            return this;
+        }
+        var expected = events.events().stream()
+                .map(e -> new Draw(
+                        e.eventId(),
+                        e.catalogEventId(),
+                        e.carryOverState() == CarryOverState.FRESH,
+                        e.outcomes().stream()
+                                .map(EventsDrawn.Outcome::outcomeId)
+                                .toList()))
+                .toList();
+        var next =
+                new ObjectiveState(events.eraNumber(), expected, new ArrayList<>(), new HashMap<>(), new HashSet<>());
+        if (era + 1 == next.era()) {
+            actors.forEach((id, old) -> {
+                next.actor(id).awaiting().addAll(old.reserved());
+                if (old.marks().contains(era)) {
+                    next.momentum().add(id);
+                }
+            });
+        }
+        return next;
+    }
+
+    public boolean ready() {
+        return !opening.isEmpty();
+    }
+
+    public boolean accept(List<Opening> snapshot, int ceiling) {
+        if (ready()
+                || snapshot.isEmpty()
+                || snapshot.size() != draw.size()
+                || actors.values().stream()
+                        .anyMatch(a -> !a.awaiting().isEmpty()
+                                || (a.written() && a.active().isEmpty()))) {
+            return false;
+        }
+        for (int i = 0; i < snapshot.size(); i++) {
+            var entry = snapshot.get(i);
+            var expected = draw.get(i);
+            if (!expected.eventId().equals(entry.eventId())
+                    || !expected.outcomes()
+                            .equals(entry.outcomes().stream()
+                                    .map(Branch::outcomeId)
+                                    .toList())
+                    || entry.outcomes().stream().mapToInt(Branch::weight).sum() != 100
+                    || entry.outcomes().stream().noneMatch(Branch::eligible)
+                    || entry.outcomes().stream()
+                            .anyMatch(branch -> branch.weight() < 0
+                                    || branch.weight() > ceiling
+                                    || (!branch.eligible() && branch.weight() != 0))) {
+                return false;
+            }
+        }
+        opening.addAll(snapshot);
+        return true;
+    }
+
+    public void resolve(UUID player, Reservation reservation, Target bound) {
+        var actor = actor(player);
+        if (ready() || !actor.awaiting().contains(reservation)) {
+            return;
+        }
+        var match = draw.stream()
+                .filter(d -> d.fresh()
+                        && reservation.catalogEventId().equals(d.catalogId())
+                        && reservation.outcomeIndex() >= 0
+                        && reservation.outcomeIndex() < d.outcomes().size())
+                .map(d -> new Target(d.eventId(), d.outcomes().get(reservation.outcomeIndex())))
+                .findFirst()
+                .orElse(null);
+        if (!Objects.equals(bound, match)) {
+            return;
+        }
+        actor.awaiting().clear();
+        if (bound != null) {
+            actor.commitments().add(bound);
+        }
+    }
+
+    public int weight(UUID event, UUID outcome) {
+        return opening.stream()
+                .filter(e -> e.eventId().equals(event))
+                .flatMap(e -> e.outcomes().stream())
+                .filter(b -> b.eligible() && b.outcomeId().equals(outcome))
+                .mapToInt(Branch::weight)
+                .findFirst()
+                .orElse(-1);
+    }
+
+    public boolean trailing(UUID event, UUID outcome) {
+        int value = weight(event, outcome);
+        return value >= 0
+                && opening.stream()
+                        .filter(e -> e.eventId().equals(event))
+                        .flatMap(e -> e.outcomes().stream())
+                        .anyMatch(b -> b.eligible() && b.weight() > value);
+    }
+}

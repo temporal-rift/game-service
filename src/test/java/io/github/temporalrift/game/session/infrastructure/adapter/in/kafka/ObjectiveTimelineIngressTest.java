@@ -1,0 +1,176 @@
+package io.github.temporalrift.game.session.infrastructure.adapter.in.kafka;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.support.MessageBuilder;
+import tools.jackson.databind.json.JsonMapper;
+
+import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
+import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.shared.domain.event.ErasureRefund;
+import io.github.temporalrift.game.shared.domain.event.OpeningReady;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
+import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
+import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.TimelineEventEnvelope;
+
+class ObjectiveTimelineIngressTest {
+    private static final String GAME_ID = "gameId";
+    private static final String ERA = "eraNumber";
+    private static final String PLAYER = "playerId";
+    private static final String EVENT = "eventId";
+    private static final String OUTCOME = "outcomeId";
+    private static final String OPEN = "EraOpeningPublished";
+    private static final String WRITING = "ForesightWritingStateChanged";
+    private static final String REJECTED = "SpecialRejected";
+    private final UUID game = UUID.randomUUID();
+    private final UUID catalog = UUID.randomUUID();
+    private final UUID event = UUID.randomUUID();
+    private final UUID actor = UUID.randomUUID();
+    private final UUID a = UUID.randomUUID();
+    private final UUID b = UUID.randomUUID();
+    private final UUID c = UUID.randomUUID();
+    private final ObjectiveState state = new ObjectiveState(
+            2,
+            List.of(new ObjectiveState.Draw(event, catalog, true, List.of(a, b, c))),
+            new ArrayList<>(),
+            new HashMap<>(),
+            Set.of());
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final ProcessedEventRepository claims = mock(ProcessedEventRepository.class);
+    private final ObjectiveStateRepository states = mock(ObjectiveStateRepository.class);
+    private final SessionGameRulesPort rules = mock(SessionGameRulesPort.class);
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final ObjectiveTimelineIngress ingress = new ObjectiveTimelineIngress(claims, states, json, events, rules);
+
+    private void deliver(String type, Map<String, Object> payload) {
+        var id = UUID.randomUUID();
+        when(claims.tryMarkProcessed(id, "session.objective-state")).thenReturn(true, false);
+        when(states.lockState(game)).thenReturn(Optional.of(state));
+        var envelope = new TimelineEventEnvelope(id, type, game, "Game", game, Instant.EPOCH, 1);
+        var message = MessageBuilder.<Object>withPayload(json.writeValueAsBytes(payload))
+                .build();
+        ingress.accept(envelope, message);
+        ingress.accept(envelope, message);
+    }
+
+    @Test
+    void activationAndWritingMustMatchBeforeOpeningAndCannotReappearAfterLoss() {
+        when(rules.probabilityBounds()).thenReturn(new ProbabilityBounds(0, 90));
+        state.actor(actor).awaiting().add(new ObjectiveState.Reservation(catalog, 1));
+        var outcomes = List.of(
+                Map.of(OUTCOME, a, "weight", 0, "eligible", false),
+                Map.of(OUTCOME, b, "weight", 65, "eligible", true),
+                Map.of(OUTCOME, c, "weight", 35, "eligible", true));
+        Map<String, Object> snapshot =
+                Map.of(GAME_ID, game, ERA, 2, "events", List.of(Map.of(EVENT, event, "outcomes", outcomes)));
+        deliver(OPEN, snapshot);
+        verifyNoInteractions(events);
+        deliver(
+                "ForesightReservationChanged",
+                Map.of(
+                        GAME_ID,
+                        game,
+                        ERA,
+                        2,
+                        PLAYER,
+                        actor,
+                        "reservedEra",
+                        2,
+                        "catalogEventId",
+                        catalog,
+                        "outcomeIndex",
+                        1,
+                        "status",
+                        "ACTIVATED",
+                        "boundEventId",
+                        event,
+                        "boundOutcomeId",
+                        b));
+        assertThat(state.actor(actor).written()).isTrue();
+        deliver(WRITING, writing("ACTIVE", 2));
+        deliver(OPEN, snapshot);
+        deliver(OPEN, snapshot);
+        verify(events).publishEvent(new OpeningReady(game, 2));
+        assertThat(state.weight(event, b)).isEqualTo(65);
+        deliver(WRITING, writing("VOIDED", 1));
+        assertThat(state.actor(actor).live(event)).isTrue();
+        deliver(WRITING, writing("VOIDED", 2));
+        deliver(WRITING, writing("ACTIVE", 2));
+        var restored = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
+        assertThat(restored.actor(actor).live(event)).isFalse();
+        assertThat(restored.actor(actor).written()).isTrue();
+    }
+
+    private Map<String, Object> writing(String status, int era) {
+        return Map.of(GAME_ID, game, ERA, era, PLAYER, actor, EVENT, event, OUTCOME, b, "state", status);
+    }
+
+    @Test
+    void onlyBoundsRejectionForAnnihilateCanRefund() {
+        deliver(REJECTED, rejected("CASCADE", "ERASURE_OUT_OF_BOUNDS"));
+        deliver(REJECTED, rejected("ANNIHILATE", "PROTECTED"));
+        verifyNoInteractions(events);
+        deliver(REJECTED, rejected("ANNIHILATE", "ERASURE_OUT_OF_BOUNDS"));
+        verify(events).publishEvent(new ErasureRefund(game, 2, actor, event, b));
+    }
+
+    private Map<String, Object> rejected(String action, String reason) {
+        return Map.of(
+                GAME_ID,
+                game,
+                ERA,
+                2,
+                PLAYER,
+                actor,
+                "specialAction",
+                action,
+                "targetEventId",
+                event,
+                "targetOutcomeId",
+                b,
+                "reason",
+                reason);
+    }
+
+    @Test
+    void connectionFactsAreScopedToTheActor() {
+        var history = List.of(Map.of(EVENT, event, OUTCOME, b, ERA, 1));
+        deliver(
+                "WeaverConnectionStatePublished",
+                Map.of(
+                        GAME_ID,
+                        game,
+                        ERA,
+                        2,
+                        PLAYER,
+                        actor,
+                        "confirmedHistory",
+                        history,
+                        "activeLinks",
+                        history,
+                        "successorThemes",
+                        List.of(),
+                        "openingMatchingEventIds",
+                        List.of(),
+                        "pendingLink",
+                        Map.of(EVENT, event, OUTCOME, c)));
+        assertThat(state.actor(actor).links().getFirst().pending()).isEqualTo(new ObjectiveState.Target(event, c));
+        assertThat(state.actor(UUID.randomUUID()).links()).isEmpty();
+    }
+}

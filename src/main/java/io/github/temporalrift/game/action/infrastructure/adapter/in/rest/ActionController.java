@@ -159,7 +159,16 @@ class ActionController implements ActionApi {
                         ActionRestMapper.toDomain(special.getSpecialAction()),
                         special.getTargetEventId(),
                         special.getTargetOutcomeId(),
-                        special.getTargetPlayerId());
+                        special.getTargetPlayerId(),
+                        special.getForesightMode() == null
+                                ? null
+                                : RoundPlan.ForesightMode.valueOf(
+                                        special.getForesightMode().name()),
+                        special.getReservation() == null
+                                ? null
+                                : new RoundPlan.Reservation(
+                                        special.getReservation().getCatalogEventId(),
+                                        special.getReservation().getOutcomeIndex()));
         var planId = submitRoundPlanUseCase.handle(
                 gameId,
                 eraNumber,

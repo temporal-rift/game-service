@@ -12,6 +12,7 @@
             <column name="edition" type="VARCHAR(32)">
                 <constraints nullable="false"/>
             </column>
+            <column name="objective_state" type="TEXT"/>
         </createTable>
     </changeSet>
 </databaseChangeLog>

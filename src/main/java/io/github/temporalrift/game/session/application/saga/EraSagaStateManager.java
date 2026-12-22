@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.application.saga;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -22,6 +23,13 @@ class EraSagaStateManager {
     @Transactional
     void lock(UUID gameId) {
         eraSagaRepository.findByGameIdWithLock(gameId);
+    }
+
+    @Transactional
+    Optional<EraSagaState> pendingOpening(UUID gameId, int era) {
+        return eraSagaRepository
+                .findByGameIdWithLock(gameId)
+                .filter(state -> state.eraNumber() == era && state.status() == EraSagaStatus.RUNNING);
     }
 
     @Transactional
