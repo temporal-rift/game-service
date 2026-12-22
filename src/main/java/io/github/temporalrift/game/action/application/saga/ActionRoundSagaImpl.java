@@ -650,13 +650,13 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         if (!(action instanceof SubmittedAction.SpecialActionSubmission special)) {
             return;
         }
+        if (special.specialAction() == SpecialAction.FORESIGHT && special.targetOutcomeId() == null) {
+            return;
+        }
         switch (special.specialAction()) {
-            case FORESIGHT -> {
-                if (special.targetOutcomeId() != null) {
-                    foresightFacts.add(new EraActionFactsFinalized.ForesightFact(
-                            roundNumber, special.targetEventId(), special.targetOutcomeId(), special.playerId()));
-                }
-            }
+            case FORESIGHT ->
+                foresightFacts.add(new EraActionFactsFinalized.ForesightFact(
+                        roundNumber, special.targetEventId(), special.targetOutcomeId(), special.playerId()));
             // The first accepted Rewrite is the player's single era declaration and stays locked. If Nullify
             // cancelled it there is no preference, and a later Rewrite (possible only where the era budget does
             // not cover Rewrite) is ignored rather than taking its place.

@@ -17,7 +17,7 @@ class InMemoryGameEditionJpaRepository extends InMemoryJpaRepository<GameEdition
 
     @Override
     public Optional<GameEditionJpaEntity> lockEdition(UUID gameId) {
-        return findById(gameId);
+        return findByIdForUpdate(gameId);
     }
 
     @Override

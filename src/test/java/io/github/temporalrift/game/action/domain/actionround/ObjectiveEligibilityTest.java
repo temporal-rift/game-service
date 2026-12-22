@@ -15,6 +15,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan.ForesightMode;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraBudgetExhaustedException;
 import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
+import io.github.temporalrift.game.shared.domain.model.CardGrade;
+import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState.Target;
@@ -28,6 +30,76 @@ class ObjectiveEligibilityTest {
     private final UUID a = UUID.randomUUID();
     private final UUID b = UUID.randomUUID();
     private final UUID c = UUID.randomUUID();
+
+    @Test
+    void stallAndAnnihilateWindowsAreIndependent() {
+        var stall = new SubmittedAction.CardAction(
+                player, UUID.randomUUID(), CardType.STALL, CardGrade.I, event, null, null, null, null, null, null);
+        var state = new ObjectiveState().next(draw(1));
+        var first = new ObjectiveEligibility(state, player, 1);
+        first.validateCard(stall);
+        assertThat(first.outsideWindow(SpecialAction.ANNIHILATE)).isTrue();
+        var second = new ObjectiveEligibility(state, player, 2);
+        second.validateCard(stall);
+        assertThat(second.outsideWindow(SpecialAction.ANNIHILATE)).isFalse();
+        var third = new ObjectiveEligibility(state, player, 3);
+        var last = new ObjectiveEligibility(state.next(draw(5)), player, 2);
+        assertThatThrownBy(() -> third.validateCard(stall)).isInstanceOf(CardNotEligibleForRoundException.class);
+        assertThatThrownBy(() -> last.validateCard(stall)).isInstanceOf(CardNotEligibleForRoundException.class);
+    }
+
+    @Test
+    void choicesMustMatchTheirModeAndWindow() {
+        var state = new ObjectiveState().next(draw(1));
+        state.accept(opening(0, 40, 60), 90);
+        var first = new ObjectiveEligibility(state, player, 1);
+        var second = new ObjectiveEligibility(state, player, 2);
+        var coordinate = new RoundPlan.Reservation(catalog, 1);
+        var reserve =
+                new RoundPlan.Special(SpecialAction.FORESIGHT, null, null, null, ForesightMode.RESERVE, coordinate);
+        var preview =
+                new RoundPlan.Special(SpecialAction.FORESIGHT, null, null, null, ForesightMode.PREVIEW_ONLY, null);
+        first.validate(preview);
+        assertThatThrownBy(() -> first.validate(reserve)).isInstanceOf(SpecialActionNotEligibleForRoundException.class);
+        assertThatThrownBy(() -> second.validate(preview))
+                .isInstanceOf(SpecialActionNotEligibleForRoundException.class);
+        for (var invalid : List.of(
+                new RoundPlan.Special(SpecialAction.FORESIGHT, event, c, null),
+                new RoundPlan.Special(SpecialAction.FORESIGHT, event, c, player, ForesightMode.WRITE, null),
+                new RoundPlan.Special(SpecialAction.FORESIGHT, event, null, null, ForesightMode.WRITE, null),
+                new RoundPlan.Special(SpecialAction.FORESIGHT, null, null, null, ForesightMode.WRITE, null),
+                new RoundPlan.Special(SpecialAction.FORESIGHT, null, null, null, ForesightMode.RESERVE, null),
+                new RoundPlan.Special(SpecialAction.OBSCURE, event, null, null),
+                new RoundPlan.Special(SpecialAction.REWRITE, event, c, player),
+                new RoundPlan.Special(SpecialAction.CORRUPT, event, null, player),
+                new RoundPlan.Special(SpecialAction.REWRITE, event, c, null, ForesightMode.WRITE, null),
+                new RoundPlan.Special(SpecialAction.THREAD, event, b, null, null, coordinate))) {
+            assertThatThrownBy(() -> first.validate(invalid)).isInstanceOf(RoundPlanValidationException.class);
+        }
+        first.validate(new RoundPlan.Special(SpecialAction.CORRUPT, null, null, a));
+        first.validate(new RoundPlan.Special(SpecialAction.OBSCURE, null, null, null));
+        second.validate(new RoundPlan.Special(SpecialAction.CASCADE, event, a, null));
+        state.actor(player).reserved().add(new ObjectiveState.Reservation(catalog, 1));
+        assertThatThrownBy(() -> second.validate(reserve)).isInstanceOf(SpecialActionEraBudgetExhaustedException.class);
+    }
+
+    @Test
+    void movementRequiresPendingLinkAndAnUnconfirmedDestination() {
+        var state = new ObjectiveState().next(draw(1));
+        state.accept(opening(0, 40, 60), 90);
+        var policy = new ObjectiveEligibility(state, player, 1);
+        var thread = new RoundPlan.Special(SpecialAction.THREAD, event, b, null);
+        var move = new RoundPlan.Special(SpecialAction.REWEAVE, event, b, null);
+        policy.validate(thread);
+        assertThatThrownBy(() -> policy.validate(move)).isInstanceOf(InvalidActionTargetException.class);
+        var actor = state.actor(player);
+        actor.connection(new ObjectiveState.Links(Instant.EPOCH, 1, Set.of(a), new Target(a, b)));
+        policy.validate(move);
+        assertThatThrownBy(() -> policy.validate(thread)).isInstanceOf(InvalidActionTargetException.class);
+        actor.connection(new ObjectiveState.Links(Instant.EPOCH.plusSeconds(1), 2, Set.of(a, event), null));
+        assertThatThrownBy(() -> policy.validate(thread)).isInstanceOf(InvalidActionTargetException.class);
+        assertThatThrownBy(() -> policy.validate(move)).isInstanceOf(InvalidActionTargetException.class);
+    }
 
     private EventsDrawn draw(int era) {
         return new EventsDrawn(

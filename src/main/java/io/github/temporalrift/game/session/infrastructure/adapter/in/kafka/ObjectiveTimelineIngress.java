@@ -12,6 +12,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.E
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightReservationChangedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightWritingStateChangedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.SpecialRejectedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.Status;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.WeaverConnectionStatePublishedPayload;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.ErasureRefund;
@@ -82,6 +83,9 @@ class ObjectiveTimelineIngress {
                     rejection(header, state, MessagePayloads.read(json, message, SpecialRejectedPayload.class));
                 default -> throw new IllegalStateException("Unexpected objective event");
             }
+            if (state.releasePending()) {
+                events.publishEvent(new OpeningReady(header.gameId(), state.era()));
+            }
             states.saveState(header.gameId(), state);
         });
     }
@@ -115,16 +119,10 @@ class ObjectiveTimelineIngress {
             return;
         }
         var coordinate = new ObjectiveState.Reservation(p.catalogEventId(), p.outcomeIndex());
-        switch (p.status()) {
-            case ACTIVATED -> state.resolve(p.playerId(), coordinate, new Target(p.boundEventId(), p.boundOutcomeId()));
-            case EXPIRED -> {
-                if (p.boundEventId() == null && p.boundOutcomeId() == null) {
-                    state.resolve(p.playerId(), coordinate, null);
-                }
-            }
-            default -> {
-                /* The effective frozen reservation is already recorded locally. */
-            }
+        if (p.status() == Status.ACTIVATED) {
+            state.resolve(p.playerId(), coordinate, new Target(p.boundEventId(), p.boundOutcomeId()));
+        } else if (p.status() == Status.EXPIRED && p.boundEventId() == null && p.boundOutcomeId() == null) {
+            state.resolve(p.playerId(), coordinate, null);
         }
     }
 

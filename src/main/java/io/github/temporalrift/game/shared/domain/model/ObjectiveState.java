@@ -14,7 +14,17 @@ import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
 
 /** Decision facts for the current era. Persisted under the edition lock, never sent to players. */
 public record ObjectiveState(
-        int era, List<Draw> draw, List<Opening> opening, Map<UUID, Actor> actors, Set<UUID> momentum) {
+        int era,
+        List<Draw> draw,
+        List<Opening> opening,
+        Map<UUID, Actor> actors,
+        Set<UUID> momentum,
+        List<Opening> pending) {
+    public ObjectiveState(
+            int era, List<Draw> draw, List<Opening> opening, Map<UUID, Actor> actors, Set<UUID> momentum) {
+        this(era, draw, opening, actors, momentum, new ArrayList<>());
+    }
+
     public ObjectiveState() {
         this(0, List.of(), new ArrayList<>(), new HashMap<>(), Set.of());
     }
@@ -73,7 +83,7 @@ public record ObjectiveState(
         }
 
         public void connection(Links value) {
-            if (links.isEmpty() || links.getFirst().observed().isBefore(value.observed())) {
+            if (links.isEmpty() || !value.observed().isBefore(links.getFirst().observed())) {
                 links.clear();
                 links.add(value);
             }
@@ -115,13 +125,8 @@ public record ObjectiveState(
     }
 
     public boolean accept(List<Opening> snapshot, int ceiling) {
-        if (ready()
-                || snapshot.isEmpty()
-                || snapshot.size() != draw.size()
-                || actors.values().stream()
-                        .anyMatch(a -> !a.awaiting().isEmpty()
-                                || (a.written() && a.active().isEmpty()))) {
-            return false;
+        if (ready() || !pending.isEmpty() || snapshot.isEmpty() || snapshot.size() != draw.size()) {
+            return releasePending();
         }
         for (int i = 0; i < snapshot.size(); i++) {
             var entry = snapshot.get(i);
@@ -140,7 +145,20 @@ public record ObjectiveState(
                 return false;
             }
         }
-        opening.addAll(snapshot);
+        pending.addAll(snapshot);
+        return releasePending();
+    }
+
+    /** Keep a verified opening durable while private activation facts catch up. */
+    public boolean releasePending() {
+        if (pending.isEmpty()
+                || actors.values().stream()
+                        .anyMatch(a -> !a.awaiting().isEmpty()
+                                || (a.written() && a.active().isEmpty()))) {
+            return false;
+        }
+        opening.addAll(pending);
+        pending.clear();
         return true;
     }
 

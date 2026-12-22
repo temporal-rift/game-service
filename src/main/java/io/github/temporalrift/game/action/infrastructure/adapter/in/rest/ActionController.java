@@ -25,6 +25,7 @@ import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.mode
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ParadoxResolutionCardRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ParadoxResolutionCardResponse;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.RoundPlanCard;
+import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.RoundPlanSpecial;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SpecialActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionResponse;
@@ -153,22 +154,7 @@ class ActionController implements ActionApi {
         var card = request.getCard();
         var special = request.getSpecial();
         var cardChoice = card == null ? null : toCardChoice(card);
-        var specialChoice = special == null
-                ? null
-                : new RoundPlan.Special(
-                        ActionRestMapper.toDomain(special.getSpecialAction()),
-                        special.getTargetEventId(),
-                        special.getTargetOutcomeId(),
-                        special.getTargetPlayerId(),
-                        special.getForesightMode() == null
-                                ? null
-                                : RoundPlan.ForesightMode.valueOf(
-                                        special.getForesightMode().name()),
-                        special.getReservation() == null
-                                ? null
-                                : new RoundPlan.Reservation(
-                                        special.getReservation().getCatalogEventId(),
-                                        special.getReservation().getOutcomeIndex()));
+        var specialChoice = special == null ? null : toSpecialChoice(special);
         var planId = submitRoundPlanUseCase.handle(
                 gameId,
                 eraNumber,
@@ -176,6 +162,20 @@ class ActionController implements ActionApi {
                 new RoundPlan(request.getPlanId(), CurrentPlayer.id(), cardChoice, specialChoice));
         return ResponseEntity.accepted()
                 .body(new SubmitRoundPlanResponse(planId, SubmitRoundPlanResponse.StatusEnum.LOCKED));
+    }
+
+    static RoundPlan.Special toSpecialChoice(RoundPlanSpecial special) {
+        var mode = special.getForesightMode();
+        var reservation = special.getReservation();
+        return new RoundPlan.Special(
+                ActionRestMapper.toDomain(special.getSpecialAction()),
+                special.getTargetEventId(),
+                special.getTargetOutcomeId(),
+                special.getTargetPlayerId(),
+                mode == null ? null : RoundPlan.ForesightMode.valueOf(mode.name()),
+                reservation == null
+                        ? null
+                        : new RoundPlan.Reservation(reservation.getCatalogEventId(), reservation.getOutcomeIndex()));
     }
 
     private static RoundPlan.Card toCardChoice(RoundPlanCard card) {

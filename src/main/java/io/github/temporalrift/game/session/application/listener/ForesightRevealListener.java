@@ -9,12 +9,11 @@ import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import io.github.temporalrift.game.session.domain.foresight.ForesightReveal;
 import io.github.temporalrift.game.session.domain.game.Game;
@@ -68,7 +67,7 @@ class ForesightRevealListener {
         reveal(declared.gameId(), declared.eraNumber(), declared.playerId(), false);
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @EventListener
     @Order(1)
     void prepare(ForesightPrepared event) {
         if (event.reservation() == null) {

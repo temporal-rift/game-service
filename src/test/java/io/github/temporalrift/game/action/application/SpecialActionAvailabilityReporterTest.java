@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan.ForesightMode;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionUnavailableReason;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
@@ -35,6 +36,7 @@ import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialAc
 import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
@@ -62,6 +64,9 @@ class SpecialActionAvailabilityReporterTest {
     @Mock
     GameEraLimits eraLimits;
 
+    @Mock
+    ObjectiveStateRepository states;
+
     SpecialActionAvailabilityReporter reporter;
 
     @BeforeEach
@@ -73,7 +78,7 @@ class SpecialActionAvailabilityReporterTest {
                 publisher,
                 gameRules,
                 eraLimits,
-                Mockito.mock(ObjectiveStateRepository.class),
+                states,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
         Mockito.lenient().when(eraLimits.maxEras(GAME_ID)).thenReturn(5);
         Mockito.lenient().when(gameRules.annihilateEarliestRound()).thenReturn(2);
@@ -95,6 +100,66 @@ class SpecialActionAvailabilityReporterTest {
         assertThat(reports.getLast().specials())
                 .contains(new SpecialAvailability(
                         SpecialAction.CASCADE, false, SpecialActionUnavailableReason.NOT_ELIGIBLE_THIS_ERA));
+    }
+
+    @Test
+    void reportsOnlyEntitledModesAndExistingWriting() {
+        var prophet = player(Faction.PROPHETS);
+        var id = prophet.playerId();
+        given(playerStateRepository.findAllByGameId(GAME_ID)).willReturn(List.of(prophet));
+        var state = new ObjectiveState();
+        given(states.findState(GAME_ID)).willReturn(Optional.of(state));
+        reporter.report(GAME_ID, 1, 1, List.of(id));
+        var target = new ObjectiveState.Target(UUID.randomUUID(), UUID.randomUUID());
+        var actor = state.actor(id);
+        actor.commitments().add(target);
+        actor.writing(target, false);
+        actor.preview().add(UUID.randomUUID());
+        reporter.report(GAME_ID, 1, 2, List.of(id));
+        actor.preview().clear();
+        given(eraUsageRepository.findByGameIdAndEraNumberAndPlayerId(GAME_ID, 1, id))
+                .willReturn(Optional.of(SpecialActionEraUsage.reconstitute(
+                        UUID.randomUUID(), GAME_ID, 1, id, Set.of(SpecialAction.FULFILLMENT))));
+        reporter.report(GAME_ID, 1, 2, List.of(id));
+        var reports = published();
+        assertThat(reports.getFirst().specials())
+                .contains(
+                        new SpecialAvailability(
+                                SpecialAction.FORESIGHT,
+                                true,
+                                null,
+                                List.of(
+                                        ForesightMode.WRITE_AND_PREVIEW,
+                                        ForesightMode.WRITE,
+                                        ForesightMode.PREVIEW_ONLY)),
+                        new SpecialAvailability(
+                                SpecialAction.FULFILLMENT,
+                                false,
+                                SpecialActionUnavailableReason.NOT_ELIGIBLE_THIS_ROUND));
+        assertThat(reports.get(1).specials())
+                .contains(
+                        new SpecialAvailability(SpecialAction.FORESIGHT, true, null, List.of(ForesightMode.RESERVE)),
+                        new SpecialAvailability(SpecialAction.FULFILLMENT, true, null));
+        assertThat(reports.getLast().specials())
+                .contains(
+                        new SpecialAvailability(
+                                SpecialAction.FORESIGHT,
+                                false,
+                                SpecialActionUnavailableReason.ERA_BUDGET_EXHAUSTED,
+                                List.of()),
+                        new SpecialAvailability(
+                                SpecialAction.FULFILLMENT, false, SpecialActionUnavailableReason.ERA_BUDGET_EXHAUSTED));
+    }
+
+    @Test
+    void lateAnnihilateIsUnavailableEvenWithBudget() {
+        var eraser = player(Faction.ERASERS);
+        given(playerStateRepository.findAllByGameId(GAME_ID)).willReturn(List.of(eraser));
+        given(states.findState(GAME_ID)).willReturn(Optional.of(new ObjectiveState()));
+        reporter.report(GAME_ID, 1, 3, List.of(eraser.playerId()));
+        assertThat(published().getFirst().specials())
+                .contains(new SpecialAvailability(
+                        SpecialAction.ANNIHILATE, false, SpecialActionUnavailableReason.NOT_ELIGIBLE_THIS_ROUND));
     }
 
     private static PlayerState player(Faction faction) {

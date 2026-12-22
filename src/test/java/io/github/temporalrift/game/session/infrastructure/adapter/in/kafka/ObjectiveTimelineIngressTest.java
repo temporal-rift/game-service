@@ -104,7 +104,7 @@ class ObjectiveTimelineIngressTest {
                         b));
         assertThat(state.actor(actor).written()).isTrue();
         deliver(WRITING, writing("ACTIVE", 2));
-        deliver(OPEN, snapshot);
+        verify(events).publishEvent(new OpeningReady(game, 2));
         deliver(OPEN, snapshot);
         verify(events).publishEvent(new OpeningReady(game, 2));
         assertThat(state.weight(event, b)).isEqualTo(65);
@@ -115,6 +115,80 @@ class ObjectiveTimelineIngressTest {
         var restored = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
         assertThat(restored.actor(actor).live(event)).isFalse();
         assertThat(restored.actor(actor).written()).isTrue();
+    }
+
+    @Test
+    void expiryRequiresMatchingReservationAndNoBoundInstance() {
+        var missing = UUID.randomUUID();
+        var coordinate = new ObjectiveState.Reservation(missing, 1);
+        state.actor(actor).awaiting().add(coordinate);
+        var type = "ForesightReservationChanged";
+        Map<String, Object> payload = new HashMap<>(Map.of(
+                GAME_ID,
+                game,
+                ERA,
+                2,
+                PLAYER,
+                actor,
+                "reservedEra",
+                2,
+                "catalogEventId",
+                missing,
+                "outcomeIndex",
+                1,
+                "status",
+                "EXPIRED"));
+        payload.put("boundEventId", event);
+        deliver(type, payload);
+        payload.remove("boundEventId");
+        payload.put("reservedEra", 3);
+        deliver(type, payload);
+        payload.put("reservedEra", 2);
+        payload.put(ERA, 1);
+        deliver(type, payload);
+        payload.put(ERA, 2);
+        payload.put(GAME_ID, UUID.randomUUID());
+        deliver(type, payload);
+        assertThat(state.actor(actor).awaiting()).containsExactly(coordinate);
+        payload.put(GAME_ID, game);
+        deliver(type, payload);
+        assertThat(state.actor(actor).awaiting()).isEmpty();
+        assertThat(state.actor(actor).written()).isFalse();
+    }
+
+    @Test
+    void mismatchedGameAndStaleSnapshotsAreIgnored() {
+        var wrong = UUID.randomUUID();
+        var badWriting = new HashMap<>(writing("ACTIVE", 2));
+        badWriting.put(GAME_ID, wrong);
+        deliver(WRITING, badWriting);
+        var badRejection = new HashMap<>(rejected("ANNIHILATE", "ERASURE_OUT_OF_BOUNDS"));
+        badRejection.put(GAME_ID, wrong);
+        deliver(REJECTED, badRejection);
+        badRejection.put(GAME_ID, game);
+        badRejection.put(ERA, 1);
+        deliver(REJECTED, badRejection);
+        deliver(OPEN, Map.of(GAME_ID, wrong, ERA, 2, "events", List.of()));
+        deliver(OPEN, Map.of(GAME_ID, game, ERA, 1, "events", List.of()));
+        deliver(
+                "WeaverConnectionStatePublished",
+                Map.of(
+                        GAME_ID,
+                        game,
+                        ERA,
+                        1,
+                        PLAYER,
+                        actor,
+                        "confirmedHistory",
+                        List.of(),
+                        "activeLinks",
+                        List.of(),
+                        "successorThemes",
+                        List.of(),
+                        "openingMatchingEventIds",
+                        List.of()));
+        verifyNoInteractions(events);
+        assertThat(state.actors()).isEmpty();
     }
 
     private Map<String, Object> writing(String status, int era) {

@@ -3,7 +3,6 @@ package io.github.temporalrift.game.action.application;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
@@ -19,25 +18,14 @@ public class ActivistMomentumEligibility {
     private final ActivistEraStateRepository activistEraStateRepository;
 
     private final ObjectiveStateRepository states;
-    private final int push;
-    private final int ceiling;
+    private final CampaignRules rules;
 
-    @Autowired
     public ActivistMomentumEligibility(
             ActivistEraStateRepository activistEraStateRepository,
             ObjectiveStateRepository states,
             CampaignRules rules) {
-        this(activistEraStateRepository, states, rules.push(), rules.ceiling());
-    }
-
-    public ActivistMomentumEligibility(
-            ActivistEraStateRepository activistEraStateRepository,
-            ObjectiveStateRepository states,
-            int push,
-            int ceiling) {
         this.states = states;
-        this.push = push;
-        this.ceiling = ceiling;
+        this.rules = rules;
         this.activistEraStateRepository = activistEraStateRepository;
     }
 
@@ -46,6 +34,8 @@ public class ActivistMomentumEligibility {
     public Optional<Threshold> threshold(UUID gameId, int era, UUID eventId, UUID outcomeId) {
         return states.findState(gameId).map(state -> {
             int opening = state.weight(eventId, outcomeId);
+            int push = rules.push();
+            int ceiling = rules.ceiling();
             if (state.era() != era || opening < 0 || opening + push > ceiling) {
                 throw new InvalidActionTargetException("Invalid declaration target");
             }

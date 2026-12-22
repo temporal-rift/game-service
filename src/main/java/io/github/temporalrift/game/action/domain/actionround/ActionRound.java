@@ -246,11 +246,10 @@ public class ActionRound extends AggregateRoot {
         if (card != null) {
             card.validate(eraNumber, roundNumber);
         }
-        if (special != null) {
-            if (plan.special().foresightMode() == null
-                    || plan.special().foresightMode().writes()) {
-                special.validate(eraNumber, roundNumber);
-            }
+        if (special != null
+                && (plan.special().foresightMode() == null
+                        || plan.special().foresightMode().writes())) {
+            special.validate(eraNumber, roundNumber);
         }
     }
 

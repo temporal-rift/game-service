@@ -1,9 +1,8 @@
 package io.github.temporalrift.game.session.application.listener;
 
+import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import io.github.temporalrift.game.session.domain.port.out.ForesightRevealRepository;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
@@ -19,7 +18,7 @@ class PreparationProjection {
         this.reveals = reveals;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @EventListener
     @Order(2)
     void prepared(ForesightPrepared event) {
         var state = states.lockState(event.gameId())
