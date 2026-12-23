@@ -54,6 +54,7 @@ class ActionStateProjectionEventListener {
 
     @ApplicationModuleListener
     void onHandSelected(HandSelected event) {
+        paradoxResolutionPhaseRepository.lockParticipantRoster(event.gameId(), event.eraNumber());
         // Find-or-create under lock: this listener and onFactionAssigned run in independent
         // post-commit transactions and both save the whole row, so an unlocked (or unguarded-create)
         // read-modify-write lets the last writer erase the other's field.
@@ -71,7 +72,9 @@ class ActionStateProjectionEventListener {
      * the offering is a no-op. The roster lock keeps a concurrent phase opening from missing this participant too.
      */
     private void adoptIntoOpenParadoxResolutionPhase(HandSelected event, PlayerState participant) {
-        paradoxResolutionPhaseRepository.lockParticipantRoster(event.gameId(), event.eraNumber());
+        if (paradoxResolutionPhaseRepository.isClosed(event.gameId(), event.eraNumber())) {
+            return;
+        }
         paradoxResolutionPhaseRepository
                 .findByGameIdAndEraNumber(event.gameId(), event.eraNumber())
                 .filter(phase -> phase.status() == ParadoxResolutionPhaseStatus.OPEN)

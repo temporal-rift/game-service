@@ -145,11 +145,23 @@ class ActionStateProjectionEventListenerTest {
         listener.onHandSelected(handSelected(gameId, 2, playerId));
 
         var inOrder = inOrder(playerStateRepository, paradoxResolutionPhaseRepository, paradoxResolutionCardsOffering);
-        inOrder.verify(playerStateRepository).save(state);
         inOrder.verify(paradoxResolutionPhaseRepository).lockParticipantRoster(gameId, 2);
+        inOrder.verify(playerStateRepository).findOrCreateWithLock(gameId, playerId);
+        inOrder.verify(playerStateRepository).save(state);
         inOrder.verify(paradoxResolutionPhaseRepository).findByGameIdAndEraNumber(gameId, 2);
         inOrder.verify(paradoxResolutionCardsOffering).offer(phase, state);
         assertThat(state.hand()).extracting(PlayerState.CardInstance::cardType).containsExactly(CardType.STABILIZE);
+    }
+
+    @Test
+    void recordedClosurePreventsAdoptionEvenIfAnOlderWriterOpenedThePhase() {
+        var gameId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        given(playerStateRepository.findOrCreateWithLock(gameId, playerId))
+                .willReturn(new PlayerState(UUID.randomUUID(), gameId, playerId));
+        given(paradoxResolutionPhaseRepository.isClosed(gameId, 2)).willReturn(true);
+        listener.onHandSelected(handSelected(gameId, 2, playerId));
+        then(paradoxResolutionCardsOffering).shouldHaveNoInteractions();
     }
 
     @Test

@@ -61,6 +61,7 @@ class PlayParadoxResolutionCardCommandHandler {
                 command.gameId(), command.eraNumber(), command.targetEventId(), command.targetOutcomeId());
         var phase = phaseRepository
                 .findByGameIdAndEraNumberWithLock(command.gameId(), command.eraNumber())
+                .filter(ignored -> !phaseRepository.isClosed(command.gameId(), command.eraNumber()))
                 .orElseThrow(() -> new ParadoxResolutionPhaseNotOpenException(command.gameId(), command.eraNumber()));
         var now = clock.instant();
         phase.assertPlayerCanSubmit(command.playerId(), now);

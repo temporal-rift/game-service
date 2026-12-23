@@ -143,6 +143,17 @@ class PlayParadoxResolutionCardCommandHandlerTest {
     }
 
     @Test
+    void closureOverridesAnOpenRowFromAnOlderWriter() {
+        given(phaseRepository.findByGameIdAndEraNumberWithLock(GAME_ID, ERA)).willReturn(Optional.of(openPhase()));
+        given(phaseRepository.isClosed(GAME_ID, ERA)).willReturn(true);
+        var command = command();
+        assertThatExceptionOfType(ParadoxResolutionPhaseNotOpenException.class)
+                .isThrownBy(() -> handler.handle(command));
+        then(playerStateRepository).shouldHaveNoInteractions();
+        then(actionEventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
     void rejectsWhenNoMatchingPhaseExists() {
         given(phaseRepository.findByGameIdAndEraNumberWithLock(GAME_ID, ERA)).willReturn(Optional.empty());
         var command = command();
