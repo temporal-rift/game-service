@@ -56,6 +56,16 @@ class ActionRoundSagaEventListenerTest {
     }
 
     @Test
+    void repeatedRoundDoesNotScheduleAnotherTimer() {
+        var players = List.of(PLAYER_ID);
+        given(saga.start(GAME_ID, ERA_NUMBER, ROUND_NUMBER, players, players))
+                .willReturn(new ActionRoundSaga.StartResult(UUID.randomUUID(), Instant.EPOCH, false));
+        new ActionRoundSagaEventListener(saga, timerScheduler)
+                .onStartActionRound(new StartActionRoundRequested(GAME_ID, ERA_NUMBER, ROUND_NUMBER, players, players));
+        then(timerScheduler).shouldHaveNoInteractions();
+    }
+
+    @Test
     @DisplayName("onCardPlayed delegates player submission to the saga")
     void onCardPlayed_delegatesToSaga() {
         // given

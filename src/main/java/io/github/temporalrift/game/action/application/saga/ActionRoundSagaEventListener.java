@@ -47,7 +47,9 @@ class ActionRoundSagaEventListener {
                         event.playerIds(),
                         event.activePlayerIds(),
                         event.actionMode());
-        timerScheduler.scheduleAfterCommit(startResult);
+        if (startResult.created()) {
+            timerScheduler.scheduleAfterCommit(startResult);
+        }
     }
 
     @ApplicationModuleListener

@@ -14,6 +14,11 @@ import org.springframework.data.repository.query.Param;
 
 interface ActionRoundSagaStateJpaRepository extends JpaRepository<ActionRoundSagaStateJpaEntity, UUID> {
 
+    @Query(
+            value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))) AS round_lock",
+            nativeQuery = true)
+    int lockOpening(@Param("key") String key);
+
     Optional<ActionRoundSagaStateJpaEntity> findByGameIdAndEraNumberAndRoundNumber(
             UUID gameId, int eraNumber, int roundNumber);
 

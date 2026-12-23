@@ -9,6 +9,8 @@ import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 
 public interface ActionRoundSagaRepository {
 
+    void lockOpening(UUID gameId, int eraNumber, int roundNumber);
+
     ActionRoundSagaState save(ActionRoundSagaState state);
 
     Optional<ActionRoundSagaState> findBySagaId(UUID sagaId);
