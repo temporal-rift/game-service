@@ -16,8 +16,28 @@ class ParadoxResolutionPhaseRepositoryAdapter implements ParadoxResolutionPhaseR
 
     private final ParadoxResolutionPhaseJpaRepository jpaRepository;
 
-    ParadoxResolutionPhaseRepositoryAdapter(ParadoxResolutionPhaseJpaRepository jpaRepository) {
+    private final ParadoxClosureJpaRepository closures;
+
+    ParadoxResolutionPhaseRepositoryAdapter(
+            ParadoxResolutionPhaseJpaRepository jpaRepository, ParadoxClosureJpaRepository closures) {
+        this.closures = closures;
         this.jpaRepository = jpaRepository;
+    }
+
+    @Override
+    public boolean isClosed(UUID gameId, int eraNumber) {
+        return closures.existsByGameIdAndEraNumber(gameId, eraNumber);
+    }
+
+    @Override
+    public void recordClosure(UUID gameId, int eraNumber) {
+        if (!isClosed(gameId, eraNumber)) {
+            var closure = new ParadoxClosureJpaEntity();
+            closure.setId(UUID.randomUUID());
+            closure.setGameId(gameId);
+            closure.setEraNumber(eraNumber);
+            closures.save(closure);
+        }
     }
 
     @Override

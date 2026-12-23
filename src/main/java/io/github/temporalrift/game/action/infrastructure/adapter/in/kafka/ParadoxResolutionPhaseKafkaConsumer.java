@@ -104,6 +104,9 @@ class ParadoxResolutionPhaseKafkaConsumer {
                 ? new LinkedHashSet<UUID>()
                 : new LinkedHashSet<>(started.affectedEventIds());
         phaseRepository.lockParticipantRoster(started.gameId(), started.eraNumber());
+        if (phaseRepository.isClosed(started.gameId(), started.eraNumber())) {
+            return;
+        }
         var existing = phaseRepository.findByGameIdAndEraNumber(started.gameId(), started.eraNumber());
         if (existing.isPresent()) {
             if (existing.get().recoverAffectedEventIds(affectedEventIds)) {
@@ -137,6 +140,9 @@ class ParadoxResolutionPhaseKafkaConsumer {
         if (!envelope.matchesGameId(completed.gameId())) {
             return;
         }
+        // A terminal fact can precede the start. Serialize even when there is no phase row to lock.
+        phaseRepository.lockParticipantRoster(completed.gameId(), completed.eraNumber());
+        phaseRepository.recordClosure(completed.gameId(), completed.eraNumber());
         phaseRepository
                 .findByGameIdAndEraNumberWithLock(completed.gameId(), completed.eraNumber())
                 .ifPresent(phase -> {

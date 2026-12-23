@@ -283,6 +283,22 @@ class ParadoxResolutionPhaseKafkaConsumerTest {
     }
 
     @Test
+    void completionBeforeStartPreventsDealing() {
+        var completed = message("EraResolutionCompleted", 1, eraCompleted(GAME_ID));
+        var started = message("ParadoxResolutionPhaseStarted", 1, phaseStarted(GAME_ID, List.of()));
+        givenClaim(completed, true);
+        givenClaim(started, true);
+        consumer.handle(completed);
+        var order = inOrder(phaseRepository);
+        order.verify(phaseRepository).lockParticipantRoster(GAME_ID, ERA);
+        order.verify(phaseRepository).recordClosure(GAME_ID, ERA);
+        given(phaseRepository.isClosed(GAME_ID, ERA)).willReturn(true);
+        consumer.handle(started);
+        then(actionEventPublisher).shouldHaveNoInteractions();
+        then(phaseRepository).should(never()).save(any());
+    }
+
+    @Test
     void eraCompletionClosesExistingPhase() {
         var phase = new ParadoxResolutionPhase(PHASE_ID, GAME_ID, ERA, OCCURRED_AT.plusSeconds(30));
         var message = message("EraResolutionCompleted", 1, eraCompleted(GAME_ID));
