@@ -99,6 +99,59 @@ class TimelineScoringKafkaConsumerTest {
                 JSON_MAPPER);
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ChainLinkAdded",
+                "ChainCompleted",
+                "ChainBroken",
+                "ChainLinkInvalidated",
+                "OutcomeApplied",
+                "EraResolutionCompleted",
+                "ParadoxCascaded",
+                "CorruptInversionConfirmed",
+                "MimicCopyResolved",
+                "AnnihilationResolved"
+            })
+    void discardsMissingAndMismatchedGameAfterClaim(String type) {
+        var chain = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        Object payload = switch (type) {
+            case "ChainLinkAdded" -> chainLinkAdded(chain, actor, 3);
+            case "ChainCompleted" -> new ChainCompletedPayload(null, GAME_ID, 2, chain, actor, List.of());
+            case "ChainBroken" -> new ChainBrokenPayload(null, GAME_ID, 3, chain, actor, target, 2);
+            case "ChainLinkInvalidated" -> invalidated(chain, actor, "NO_WINNER");
+            case "OutcomeApplied" -> outcomeApplied();
+            case "EraResolutionCompleted" ->
+                new EraResolutionCompletedPayload(
+                        GAME_ID, 1, null, null, List.of(new EraTerminalResolution(target, 0, "CASCADED", null)));
+            case "ParadoxCascaded" -> paradoxCascaded(List.of());
+            case "CorruptInversionConfirmed" ->
+                new GeneratedChannelContract.CorruptInversionConfirmedPayload(
+                        GAME_ID, ERA_NUMBER, 1, actor, target, chain, true);
+            case "MimicCopyResolved" ->
+                new GeneratedChannelContract.MimicCopyResolvedPayload(
+                        GAME_ID, ERA_NUMBER, 2, actor, target, chain, true, false);
+            case "AnnihilationResolved" ->
+                new GeneratedChannelContract.AnnihilationResolvedPayload(
+                        GAME_ID, ERA_NUMBER, 2, actor, target, chain, true, null, false, true);
+            default -> throw new AssertionError(type);
+        };
+        for (var route : new String[] {null, UUID.randomUUID().toString()}) {
+            var input = MessageBuilder.fromMessage(message(type, json(payload)))
+                    .setHeader("gameId", route)
+                    .build();
+            givenClaim(input, true);
+            consumer.handle(input);
+            then(processedEventRepository).should().tryMarkProcessed(envelopeId(input), CONSUMER);
+        }
+        then(contextRepository).shouldHaveNoInteractions();
+        then(outcomeInboxRepository).shouldHaveNoInteractions();
+        then(completionChecker).shouldHaveNoInteractions();
+        then(applicationEventPublisher).shouldHaveNoInteractions();
+    }
+
     @Test
     @DisplayName("unrelated event type — ignored without claiming")
     void handle_wrongEventType_ignored() {
@@ -254,7 +307,7 @@ class TimelineScoringKafkaConsumerTest {
     @Test
     void objectiveEditionNeverStoresALegacyScoringBarrier() {
         var terminal = new EraTerminalResolution(UUID.randomUUID(), 0, "CASCADED", null);
-        var payload = new EraResolutionCompletedPayload(GAME_ID, ERA_NUMBER, null, List.of(terminal));
+        var payload = new EraResolutionCompletedPayload(GAME_ID, ERA_NUMBER, null, null, List.of(terminal));
         var message = message("EraResolutionCompleted", json(payload));
         givenClaim(message, true);
         given(editions.find(GAME_ID)).willReturn(Optional.of(ObjectiveMarkRules.FIVE_ERAS));
@@ -270,7 +323,11 @@ class TimelineScoringKafkaConsumerTest {
     void handle_eraResolutionCompleted_persistsBarrierThenResolvesDeclarations() {
         var cascadedEventId = UUID.randomUUID();
         var payload = new EraResolutionCompletedPayload(
-                GAME_ID, ERA_NUMBER, null, List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null)));
+                GAME_ID,
+                ERA_NUMBER,
+                null,
+                null,
+                List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null)));
         var message = message("EraResolutionCompleted", json(payload));
         givenClaim(message, true);
         given(contextRepository.resolveActivistDeclarations(GAME_ID, ERA_NUMBER))
@@ -325,7 +382,9 @@ class TimelineScoringKafkaConsumerTest {
 
         consumer.handle(message);
 
-        then(contextRepository).should().recordChainFact(GAME_ID, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, 3);
+        then(contextRepository)
+                .should()
+                .recordChainFact(envelopeId(message), GAME_ID, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, 3);
     }
 
     @Test
@@ -336,7 +395,7 @@ class TimelineScoringKafkaConsumerTest {
 
         consumer.handle(message);
 
-        then(contextRepository).should(never()).recordChainFact(any(), any(), any(), any(), anyInt());
+        then(contextRepository).should(never()).recordChainFact(any(), any(), any(), any(), any(), anyInt());
     }
 
     @Test
@@ -347,7 +406,7 @@ class TimelineScoringKafkaConsumerTest {
         consumer.handle(message);
 
         then(processedEventRepository).should(never()).tryMarkProcessed(any(), any());
-        then(contextRepository).should(never()).recordChainFact(any(), any(), any(), any(), anyInt());
+        then(contextRepository).should(never()).recordChainFact(any(), any(), any(), any(), any(), anyInt());
     }
 
     @Test
@@ -355,13 +414,15 @@ class TimelineScoringKafkaConsumerTest {
     void handle_chainCompleted_recordsChainFact() {
         var playerId = UUID.randomUUID();
         var chainId = UUID.randomUUID();
-        var message =
-                message("ChainCompleted", json(new ChainCompletedPayload(GAME_ID, 2, chainId, playerId, List.of())));
+        var message = message(
+                "ChainCompleted", json(new ChainCompletedPayload(null, GAME_ID, 2, chainId, playerId, List.of())));
         givenClaim(message, true);
 
         consumer.handle(message);
 
-        then(contextRepository).should().recordChainFact(GAME_ID, playerId, chainId, ScoreReason.CHAIN_COMPLETED, 2);
+        then(contextRepository)
+                .should()
+                .recordChainFact(envelopeId(message), GAME_ID, playerId, chainId, ScoreReason.CHAIN_COMPLETED, 2);
     }
 
     @Test
@@ -371,12 +432,15 @@ class TimelineScoringKafkaConsumerTest {
         var playerId = UUID.randomUUID();
         var paradoxId = UUID.randomUUID();
         var chainId = UUID.randomUUID();
-        var message = message("ChainBroken", json(new ChainBrokenPayload(GAME_ID, 3, chainId, playerId, paradoxId, 2)));
+        var message =
+                message("ChainBroken", json(new ChainBrokenPayload(null, GAME_ID, 3, chainId, playerId, paradoxId, 2)));
         givenClaim(message, true);
 
         consumer.handle(message);
 
-        then(contextRepository).should().recordChainFact(GAME_ID, playerId, chainId, ScoreReason.CHAIN_BROKEN, 3);
+        then(contextRepository)
+                .should()
+                .recordChainFact(envelopeId(message), GAME_ID, playerId, chainId, ScoreReason.CHAIN_BROKEN, 3);
     }
 
     @Test
@@ -389,7 +453,10 @@ class TimelineScoringKafkaConsumerTest {
 
         consumer.handle(message);
 
-        then(contextRepository).should().recordChainFact(GAME_ID, playerId, chainId, ScoreReason.CHAIN_LINK_MISSED, 3);
+        then(contextRepository)
+                .should()
+                .recordChainFact(envelopeId(message), GAME_ID, playerId, chainId, ScoreReason.CHAIN_LINK_MISSED, 3);
+        then(completionChecker).should().tryComplete(GAME_ID, 3);
     }
 
     @ParameterizedTest
@@ -404,7 +471,11 @@ class TimelineScoringKafkaConsumerTest {
         consumer.handle(message);
 
         var recorded = ArgumentCaptor.forClass(ChainLinkInvalidated.class);
-        then(contextRepository).should().recordClearedLink(recorded.capture());
+        then(contextRepository)
+                .should()
+                .recordClearedLink(ArgumentMatchers.eq(envelopeId(message)), recorded.capture());
+
+        then(completionChecker).should().tryComplete(GAME_ID, 3);
         then(contextRepository).shouldHaveNoMoreInteractions();
         assertThat(recorded.getValue().chainId()).isEqualTo(chainId);
         assertThat(recorded.getValue().playerId()).isEqualTo(playerId);
@@ -596,8 +667,12 @@ class TimelineScoringKafkaConsumerTest {
         then(contextRepository).should(never()).recordAnnihilation(any());
     }
 
+    private static UUID envelopeId(Message<Object> message) {
+        return UUID.fromString((String) message.getHeaders().get("eventId"));
+    }
+
     private void givenClaim(Message<Object> message, boolean claimed) {
-        var eventId = UUID.fromString((String) message.getHeaders().get("eventId"));
+        var eventId = envelopeId(message);
         given(processedEventRepository.tryMarkProcessed(eventId, CONSUMER)).willReturn(claimed);
     }
 

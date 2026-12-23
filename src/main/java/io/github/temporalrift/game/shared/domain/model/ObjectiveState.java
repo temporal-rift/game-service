@@ -39,7 +39,30 @@ public record ObjectiveState(
 
     public record Reservation(UUID catalogEventId, int outcomeIndex) {}
 
-    public record Links(Instant observed, int active, Set<UUID> confirmed, Target pending) {}
+    public record Links(Instant observed, int active, Set<UUID> confirmed, Target pending, Long revision) {
+        public Links {
+            if (revision != null && revision < 1) {
+                throw new IllegalArgumentException("Connection revision must be positive");
+            }
+        }
+
+        public Links(Instant observed, int active, Set<UUID> confirmed, Target pending) {
+            this(observed, active, confirmed, pending, null);
+        }
+
+        boolean supersedes(Links previous) {
+            if (previous.revision == null) {
+                return revision != null || !observed.isBefore(previous.observed);
+            }
+            if (previous.revision.equals(revision)
+                    && (active != previous.active
+                            || !confirmed.equals(previous.confirmed)
+                            || !Objects.equals(pending, previous.pending))) {
+                throw new IllegalArgumentException("Conflicting connection revision");
+            }
+            return revision != null && revision > previous.revision;
+        }
+    }
 
     public record PendingWriting(Target target, boolean voided) {}
 
@@ -96,7 +119,7 @@ public record ObjectiveState(
         }
 
         public void connection(Links value) {
-            if (links.isEmpty() || !value.observed().isBefore(links.getFirst().observed())) {
+            if (links.isEmpty() || value.supersedes(links.getFirst())) {
                 links.clear();
                 links.add(value);
             }

@@ -37,7 +37,7 @@ class InMemoryScoringContextClearedLinkJpaRepository
     }
 
     @Override
-    public void insertIfAbsent(UUID id, ChainLinkInvalidated link) {
+    public void acknowledge(UUID id, ChainLinkInvalidated link) {
         var entity = new ScoringContextClearedLinkJpaEntity();
         entity.setId(id);
         entity.setGameId(link.gameId());
@@ -46,6 +46,15 @@ class InMemoryScoringContextClearedLinkJpaRepository
         entity.setChainId(link.chainId());
         entity.setEventId(link.invalidatedEventId());
         entity.setOutcomeId(link.invalidatedOutcomeId());
-        insertRowIfAbsent(entity);
+        if (!insertRowIfAbsent(entity)) {
+            var existing = findFirstForUpdate(row -> row.getGameId().equals(link.gameId())
+                            && row.getEraNumber() == link.eraNumber()
+                            && row.getChainId().equals(link.chainId())
+                            && row.getEventId().equals(link.invalidatedEventId())
+                            && row.getOutcomeId().equals(link.invalidatedOutcomeId()))
+                    .orElseThrow();
+            existing.acknowledge(id);
+            save(existing);
+        }
     }
 }

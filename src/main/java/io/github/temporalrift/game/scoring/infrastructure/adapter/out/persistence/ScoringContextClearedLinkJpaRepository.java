@@ -14,14 +14,16 @@ interface ScoringContextClearedLinkJpaRepository extends JpaRepository<ScoringCo
 
     List<ScoringContextClearedLinkJpaEntity> findAllByGameIdAndEraNumber(UUID gameId, int eraNumber);
 
-    // A pending link clears once; a redelivered fact keeps the first row.
+    // Keep every distinct receipt while scoring the target once.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-                    INSERT INTO scoring_context_cleared_link
+                    INSERT INTO scoring_context_cleared_link AS current_link
                         (id, game_id, era_number, player_id, chain_id, event_id, outcome_id)
                     VALUES (:id, :#{#link.gameId}, :#{#link.eraNumber}, :#{#link.playerId}, :#{#link.chainId},
                             :#{#link.invalidatedEventId}, :#{#link.invalidatedOutcomeId})
-                    ON CONFLICT (game_id, era_number, chain_id, event_id, outcome_id) DO NOTHING
+                    ON CONFLICT (game_id, era_number, chain_id, event_id, outcome_id) DO UPDATE
+                    SET additional_receipts = array_append(current_link.additional_receipts, EXCLUDED.id)
+                    WHERE EXCLUDED.id <> current_link.id AND NOT (EXCLUDED.id = ANY(current_link.additional_receipts))
                     """, nativeQuery = true)
-    void insertIfAbsent(@Param("id") UUID id, @Param("link") ChainLinkInvalidated link);
+    void acknowledge(@Param("id") UUID id, @Param("link") ChainLinkInvalidated link);
 }

@@ -48,7 +48,8 @@ public class EraScoringCompletionChecker {
         if (!contextRepository.actionFactsReady(gameId, eraNumber)) {
             return;
         }
-        if (!contextRepository.eraResolutionCompleted(gameId, eraNumber)) {
+        if (!contextRepository.eraResolutionCompleted(gameId, eraNumber)
+                || contextRepository.missingChainFacts(gameId, eraNumber)) {
             return;
         }
         resolveOutstanding(gameId, eraNumber);

@@ -19,6 +19,11 @@ class ProcessedEventRepositoryAdapter implements ProcessedEventRepository {
     }
 
     @Override
+    public boolean hasProcessed(UUID eventId, String consumer) {
+        return jpaRepository.existsById(new ProcessedEventJpaEntity.ProcessedEventKey(eventId, consumer));
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryMarkProcessed(UUID eventId, String consumer) {
         return jpaRepository.insertIfAbsent(Objects.requireNonNull(eventId), Objects.requireNonNull(consumer)) == 1;

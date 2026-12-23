@@ -16,6 +16,9 @@
             <column name="chain_id" type="UUID"><constraints nullable="false"/></column>
             <column name="event_id" type="UUID"><constraints nullable="false"/></column>
             <column name="outcome_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="additional_receipts" type="UUID[]" defaultValueComputed="'{}'::uuid[]">
+                <constraints nullable="false"/>
+            </column>
         </createTable>
         <addUniqueConstraint
                 tableName="scoring_context_cleared_link"

@@ -142,6 +142,9 @@ class EraScoringCompletionCheckerTest {
         given(scoringEraCompletionRepository.tryMarkScoringComplete(GAME_ID, ERA_NUMBER))
                 .willReturn(true);
 
+        given(contextRepository.missingChainFacts(GAME_ID, ERA_NUMBER)).willReturn(true, false);
+        checker.tryComplete(GAME_ID, ERA_NUMBER);
+        then(scoringEraCompletionRepository).should(never()).tryMarkScoringComplete(any(), anyInt());
         checker.tryComplete(GAME_ID, ERA_NUMBER);
 
         var captor = ArgumentCaptor.forClass(UpdateEraScoresCommand.class);

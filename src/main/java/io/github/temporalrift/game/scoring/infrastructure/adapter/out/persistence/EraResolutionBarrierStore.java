@@ -10,6 +10,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompletion;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
+import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
 /**
  * The era's terminal resolution barrier: the timeline's per-event terminal states, stored once per era, and the
@@ -20,11 +22,33 @@ class EraResolutionBarrierStore {
 
     private final ScoringTimelineResolutionBarrierJpaRepository resolutionBarrierJpaRepository;
     private final ObjectMapper objectMapper;
+    private final ProcessedEventRepository claims;
+    private final ScoringEraCompletionJpaRepository completions;
 
     EraResolutionBarrierStore(
-            ScoringTimelineResolutionBarrierJpaRepository resolutionBarrierJpaRepository, ObjectMapper objectMapper) {
+            ScoringTimelineResolutionBarrierJpaRepository resolutionBarrierJpaRepository,
+            ObjectMapper objectMapper,
+            ProcessedEventRepository claims,
+            ScoringEraCompletionJpaRepository completions) {
+        this.claims = claims;
+        this.completions = completions;
         this.resolutionBarrierJpaRepository = resolutionBarrierJpaRepository;
         this.objectMapper = objectMapper;
+    }
+
+    boolean claimed(UUID id) {
+        return claims.hasProcessed(id, EraScoringContextRepository.TIMELINE_CONSUMER);
+    }
+
+    boolean scored(UUID gameId, int era) {
+        return completions.existsById(new GameEraKey(gameId, era));
+    }
+
+    void requireUnscored(UUID gameId, int era, UUID envelopeId) {
+        if (scored(gameId, era)) {
+            throw new IllegalStateException(
+                    "Chain receipt after scoring. Reconcile game " + gameId + " era " + era + " event " + envelopeId);
+        }
     }
 
     void save(EraResolutionCompleted resolution) {
@@ -33,6 +57,14 @@ class EraResolutionBarrierStore {
                 resolution.gameId(),
                 resolution.eraNumber(),
                 objectMapper.writeValueAsString(resolution));
+    }
+
+    List<UUID> chainFactEventIds(UUID gameId, int eraNumber) {
+        return resolutionBarrierJpaRepository
+                .findByGameIdAndEraNumber(gameId, eraNumber)
+                .map(ScoringTimelineResolutionBarrierJpaEntity::payload)
+                .map(EraResolutionCompleted::chainFactEventIds)
+                .orElse(null);
     }
 
     boolean isCompleted(UUID gameId, int eraNumber) {

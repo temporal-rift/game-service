@@ -87,8 +87,10 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     }
 
     @Override
-    public void recordChainFact(UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber) {
-        facts.recordChainFact(gameId, playerId, chainId, reason, eraNumber);
+    public void recordChainFact(
+            UUID envelopeId, UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber) {
+        barrier.requireUnscored(gameId, eraNumber, envelopeId);
+        facts.recordChainFact(envelopeId, gameId, playerId, chainId, reason, eraNumber);
     }
 
     @Override
@@ -122,8 +124,11 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
 
     @Override
     @Transactional
-    public void recordClearedLink(ChainLinkInvalidated link) {
-        facts.recordClearedLink(link);
+    public void recordClearedLink(UUID envelopeId, ChainLinkInvalidated link) {
+        if (link.cause() != ChainLinkInvalidated.Cause.GAME_ENDED) {
+            barrier.requireUnscored(link.gameId(), link.eraNumber(), envelopeId);
+        }
+        facts.recordClearedLink(envelopeId, link);
     }
 
     @Override
@@ -157,6 +162,11 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     @Override
     public List<EraResolutionCompleted.TerminalResolution> terminalResolutions(UUID gameId, int eraNumber) {
         return barrier.terminalResolutions(gameId, eraNumber);
+    }
+
+    @Override
+    public boolean missingChainFacts(UUID gameId, int eraNumber) {
+        return contextLoader.missingChainFacts(gameId, eraNumber);
     }
 
     @Override
