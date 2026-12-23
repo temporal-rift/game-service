@@ -157,9 +157,9 @@ class ObjectiveTimelineIngress {
         var pending = p.pendingLink() == null
                 ? null
                 : new Target(p.pendingLink().eventId(), p.pendingLink().outcomeId());
-        state.actor(p.playerId())
-                .connection(new ObjectiveState.Links(
-                        header.occurredAt(), p.activeLinks().size(), confirmed, pending, p.connectionRevision()));
+        var links = new ObjectiveState.Links(
+                header.occurredAt(), p.activeLinks().size(), confirmed, pending, p.connectionRevision());
+        state.actor(p.playerId()).connection(links);
     }
 
     private void rejection(TimelineEventEnvelope header, ObjectiveState state, SpecialRejectedPayload p) {

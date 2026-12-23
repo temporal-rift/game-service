@@ -40,6 +40,12 @@ public record ObjectiveState(
     public record Reservation(UUID catalogEventId, int outcomeIndex) {}
 
     public record Links(Instant observed, int active, Set<UUID> confirmed, Target pending, Long revision) {
+        public Links {
+            if (revision != null && revision < 1) {
+                throw new IllegalArgumentException("Connection revision must be positive");
+            }
+        }
+
         public Links(Instant observed, int active, Set<UUID> confirmed, Target pending) {
             this(observed, active, confirmed, pending, null);
         }

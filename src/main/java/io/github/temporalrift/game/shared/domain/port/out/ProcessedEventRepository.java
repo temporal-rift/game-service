@@ -10,5 +10,7 @@ import java.util.UUID;
  */
 public interface ProcessedEventRepository {
 
+    boolean hasProcessed(UUID eventId, String consumer);
+
     boolean tryMarkProcessed(UUID eventId, String consumer);
 }

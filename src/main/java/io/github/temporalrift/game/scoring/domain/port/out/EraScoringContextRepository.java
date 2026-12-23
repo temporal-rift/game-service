@@ -17,6 +17,7 @@ import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 public interface EraScoringContextRepository {
+    String TIMELINE_CONSUMER = "scoring.timeline-events";
 
     EraScoringContext getRequired(UUID gameId, int eraNumber);
 

@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.in.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -303,8 +304,7 @@ class ObjectiveTimelineIngressTest {
                 reason);
     }
 
-    @Test
-    void clearSurvivesRestartAndRejectsLegacyAndLowerRevisionsAtTheSameTime() {
+    private Map<String, Object> emptyConnection() {
         var clear = new HashMap<String, Object>();
         clear.put(GAME_ID, game);
         clear.put(ERA, 2);
@@ -313,6 +313,45 @@ class ObjectiveTimelineIngressTest {
         clear.put("activeLinks", List.of());
         clear.put("successorThemes", List.of());
         clear.put("openingMatchingEventIds", List.of());
+        return clear;
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void invalidRevisionCannotEstablishOrdering(long revision) {
+        var payload = emptyConnection();
+        payload.put("connectionRevision", revision);
+        assertThatThrownBy(() -> deliver("WeaverConnectionStatePublished", payload))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(state.actor(actor).links()).isEmpty();
+    }
+
+    @Test
+    void firstRevisionUpgradesLegacyStateAndConflictsAreScopedToOneActor() {
+        var payload = emptyConnection();
+        String type = "WeaverConnectionStatePublished";
+        deliver(type, payload);
+        assertThat(state.actor(actor).links().getFirst().revision()).isNull();
+        state = json.readValue(json.writeValueAsString(state).replace(",\"revision\":null", ""), ObjectiveState.class);
+        payload.put("connectionRevision", 1L);
+        payload.put("pendingLink", Map.of(EVENT, event, OUTCOME, c));
+        deliver(type, payload);
+        deliver(type, payload);
+        var original = state.actor(actor).links().getFirst();
+        assertThat(original.revision()).isEqualTo(1L);
+        assertThat(original.pending()).isEqualTo(new ObjectiveState.Target(event, c));
+        payload.remove("pendingLink");
+        assertThatThrownBy(() -> deliver(type, payload)).hasMessageContaining("Conflicting connection revision");
+        var other = UUID.randomUUID();
+        payload.put(PLAYER, other);
+        deliver(type, payload);
+        assertThat(state.actor(other).links().getFirst().pending()).isNull();
+        assertThat(state.actor(actor).links()).containsExactly(original);
+    }
+
+    @Test
+    void clearSurvivesRestartAndRejectsLegacyAndLowerRevisionsAtTheSameTime() {
+        var clear = emptyConnection();
         clear.put("connectionRevision", 2L);
         deliver("WeaverConnectionStatePublished", clear);
         state = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);

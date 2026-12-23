@@ -49,6 +49,7 @@ import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationResolv
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
 @ExtendWith(MockitoExtension.class)
 class EraScoringContextRepositoryAdapterTest {
@@ -143,7 +144,11 @@ class EraScoringContextRepositoryAdapterTest {
 
     @BeforeEach
     void wireTheAdapterWithItsCollaborators() {
-        var barrier = new EraResolutionBarrierStore(resolutionBarrierJpaRepository, objectMapper);
+        var barrier = new EraResolutionBarrierStore(
+                resolutionBarrierJpaRepository,
+                objectMapper,
+                mock(ProcessedEventRepository.class),
+                mock(ScoringEraCompletionJpaRepository.class));
         var actionFacts = new ActionFactWriter(actionFactJpaRepository);
         adapter = new EraScoringContextRepositoryAdapter(
                 new EraScoringContextLoader(

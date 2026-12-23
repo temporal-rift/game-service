@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.scoring.infrastructure.adapter.in.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
@@ -10,7 +11,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,6 +36,7 @@ import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecord
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
 @GameServiceIntegrationTest
 class TimelineScoringKafkaConsumerIT {
@@ -60,9 +62,12 @@ class TimelineScoringKafkaConsumerIT {
     @Autowired
     TransactionTemplate transactionTemplate;
 
+    @Autowired
+    ProcessedEventRepository claims;
+
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void exactManifestGatesScoringAcrossEitherOrderAndDuplicateDelivery(boolean closureFirst) {
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void exactManifestGatesScoringAcrossEitherOrderAndDuplicateDelivery(boolean closureFirst, boolean clearLast) {
         var game = UUID.randomUUID();
         var actor = UUID.randomUUID();
         var chain = UUID.randomUUID();
@@ -77,7 +82,76 @@ class TimelineScoringKafkaConsumerIT {
                 game,
                 "WeaverChain",
                 new ChainLinkAddedPayload(null, game, chain, actor, event, winner, 1, null, 1));
-        var expected = UUID.fromString(fact.getHeaders().get("eventId", String.class));
+        var clear = message(
+                "ChainLinkInvalidated",
+                game,
+                "WeaverChain",
+                new GeneratedChannelContract.ChainLinkInvalidatedPayload(
+                        null,
+                        game,
+                        1,
+                        chain,
+                        actor,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        0,
+                        GeneratedChannelContract.Cause.NO_WINNER));
+        var last = clearLast ? clear : fact;
+        consumer.handle(clearLast ? fact : clear);
+        var closure = message(
+                "EraResolutionCompleted",
+                game,
+                "Game",
+                new EraResolutionCompletedPayload(
+                        game,
+                        1,
+                        List.of(eventId(fact), eventId(clear)),
+                        null,
+                        List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
+        consumer.handle(closureFirst ? closure : last);
+        assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
+        consumer.handle(closureFirst ? last : closure);
+        consumer.handle(clear);
+        consumer.handle(fact);
+        consumer.handle(closure);
+        assertThat(playerScoreRepository.findAllByGameId(game)).singleElement().satisfies(score -> {
+            assertThat(score.totalScore()).isEqualTo(2);
+            assertThat(score.history()).hasSize(1);
+        });
+    }
+
+    private static UUID eventId(Message<Object> input) {
+        return UUID.fromString(input.getHeaders().get("eventId", String.class));
+    }
+
+    @Test
+    void misroutedClosureCannotCloseThePayloadGame() {
+        var game = UUID.randomUUID();
+        var closure = MessageBuilder.fromMessage(terminalBarrierEnvelope(game, 1, UUID.randomUUID(), UUID.randomUUID()))
+                .setHeader("gameId", UUID.randomUUID().toString())
+                .build();
+        consumer.handle(closure);
+        assertThat(claims.hasProcessed(eventId(closure), EraScoringContextRepository.TIMELINE_CONSUMER))
+                .isTrue();
+        assertThat(contextRepository.eraResolutionCompleted(game, 1)).isFalse();
+        assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
+    }
+
+    @Test
+    void claimedLegacyFactWithRandomRowIdRequiresReconciliation() {
+        var game = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var winner = UUID.randomUUID();
+        var expected = UUID.randomUUID();
+        contextRepository.upsertPlayerFaction(game, actor, Faction.WEAVERS);
+        contextRepository.upsertExpectedOutcomeCount(game, 1, 1);
+        contextRepository.markActionFactsReady(game, 1);
+        contextRepository.recordChainFact(
+                UUID.randomUUID(), game, actor, UUID.randomUUID(), ScoreReason.CHAIN_LINK_ADDED, 1);
+        transactionTemplate.executeWithoutResult(
+                status -> claims.tryMarkProcessed(expected, EraScoringContextRepository.TIMELINE_CONSUMER));
+        consumer.handle(outcomeEnvelope(game, 1, event, winner));
         var closure = message(
                 "EraResolutionCompleted",
                 game,
@@ -88,15 +162,9 @@ class TimelineScoringKafkaConsumerIT {
                         List.of(expected),
                         null,
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
-        consumer.handle(closureFirst ? closure : fact);
+        assertThatThrownBy(() -> consumer.handle(closure))
+                .hasMessageContaining("Reconcile game " + game + " era 1 event " + expected);
         assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
-        consumer.handle(closureFirst ? fact : closure);
-        consumer.handle(fact);
-        consumer.handle(closure);
-        assertThat(playerScoreRepository.findAllByGameId(game)).singleElement().satisfies(score -> {
-            assertThat(score.totalScore()).isEqualTo(2);
-            assertThat(score.history()).hasSize(1);
-        });
     }
 
     @Test
@@ -118,6 +186,14 @@ class TimelineScoringKafkaConsumerIT {
         consumer.handle(outcomeEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
         consumer.handle(terminalBarrierEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
 
+        var late = message(
+                "ChainLinkAdded",
+                gameId,
+                "WeaverChain",
+                new ChainLinkAddedPayload(
+                        null, gameId, chainId, playerId, eventId, winningOutcomeId, 1, null, eraNumber));
+        assertThatThrownBy(() -> consumer.handle(late))
+                .hasMessageContaining("Reconcile game " + gameId + " era 1 event " + eventId(late));
         var scores = playerScoreRepository.findAllByGameId(gameId);
         assertThat(scores).singleElement().satisfies(score -> {
             assertThat(score.playerId()).isEqualTo(playerId);

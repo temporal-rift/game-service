@@ -125,6 +125,8 @@ class EraScoringContextLoader {
         if (manifest == null || manifest.isEmpty()) {
             return false;
         }
+        // Read claims first so a concurrent commit cannot make a late receipt look lost.
+        var claimed = manifest.stream().filter(barrier::claimed).toList();
         var missing = new HashSet<>(manifest);
         chainFactJpaRepository.findAllById(manifest).stream()
                 .filter(row -> gameId.equals(row.getGameId()) && row.getEraNumber() == eraNumber && !row.isConsumed())
@@ -132,6 +134,14 @@ class EraScoringContextLoader {
         clearedLinkJpaRepository
                 .findAllByGameIdAndEraNumber(gameId, eraNumber)
                 .forEach(row -> missing.removeAll(row.receipts()));
+        if (!missing.isEmpty() && !barrier.scored(gameId, eraNumber)) {
+            for (var id : claimed) {
+                if (missing.contains(id)) {
+                    throw new IllegalStateException("Claimed chain event without a matching receipt. Reconcile game "
+                            + gameId + " era " + eraNumber + " event " + id);
+                }
+            }
+        }
         return !missing.isEmpty();
     }
 
