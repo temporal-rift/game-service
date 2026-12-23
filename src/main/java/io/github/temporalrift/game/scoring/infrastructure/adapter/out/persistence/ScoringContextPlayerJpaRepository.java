@@ -16,6 +16,10 @@ interface ScoringContextPlayerJpaRepository extends JpaRepository<ScoringContext
     List<ScoringContextPlayerJpaEntity> findAllByGameId(UUID gameId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from ScoringContextPlayerJpaEntity p where p.gameId = :gameId order by p.playerId")
+    List<ScoringContextPlayerJpaEntity> findAllByGameIdWithLock(@Param("gameId") UUID gameId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select player from ScoringContextPlayerJpaEntity player "
             + "where player.gameId = :gameId and player.playerId = :playerId")
     Optional<ScoringContextPlayerJpaEntity> findByGameIdAndPlayerIdWithLock(

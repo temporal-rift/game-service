@@ -81,7 +81,8 @@ class EraScoringContextLoader {
     }
 
     EraScoringContext load(UUID gameId, int eraNumber) {
-        var players = playerJpaRepository.findAllByGameId(gameId).stream()
+        // Serialize scoring across eras before reading the game's previously penalized events.
+        var players = playerJpaRepository.findAllByGameIdWithLock(gameId).stream()
                 .map(entity -> new PlayerFaction(entity.getPlayerId(), Faction.valueOf(entity.getFaction())))
                 .toList();
         if (players.isEmpty()) {
@@ -97,7 +98,7 @@ class EraScoringContextLoader {
         // Read before this era's cascade rows are marked consumed below, so it reflects only strictly earlier eras.
         var priorCascadePenaltyEventIds =
                 Set.copyOf(paradoxCascadeFactJpaRepository.findDistinctConsumedAffectedEventIds(gameId));
-        var paradoxCascadeFacts = claimParadoxCascadeFacts(gameId);
+        var paradoxCascadeFacts = claimParadoxCascadeFacts(gameId, eraNumber);
 
         return new EraScoringContext(
                 gameId,
@@ -145,8 +146,16 @@ class EraScoringContextLoader {
         return facts;
     }
 
-    private List<ParadoxCascadeScoringFact> claimParadoxCascadeFacts(UUID gameId) {
-        var unconsumed = paradoxCascadeFactJpaRepository.findAllByGameIdAndConsumedFalseWithLock(gameId);
+    List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber) {
+        return paradoxCascadeFactJpaRepository.pendingEventIds(gameId, eraNumber);
+    }
+
+    private List<ParadoxCascadeScoringFact> claimParadoxCascadeFacts(UUID gameId, int eraNumber) {
+        var events = barrier.terminalEventIds(gameId, eraNumber, EraResolutionCompleted.TerminalState.CASCADED);
+        if (events.isEmpty()) {
+            return List.of();
+        }
+        var unconsumed = paradoxCascadeFactJpaRepository.findPendingWithLock(gameId, eraNumber, events);
         var facts = unconsumed.stream()
                 .map(entity -> new ParadoxCascadeScoringFact(
                         entity.getParadoxId(),

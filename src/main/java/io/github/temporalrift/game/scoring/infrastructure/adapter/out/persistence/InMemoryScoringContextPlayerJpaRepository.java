@@ -2,6 +2,7 @@ package io.github.temporalrift.game.scoring.infrastructure.adapter.out.persisten
 
 import static io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.TableDefinition.key;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,13 @@ class InMemoryScoringContextPlayerJpaRepository extends InMemoryJpaRepository<Sc
     @Override
     public List<ScoringContextPlayerJpaEntity> findAllByGameId(UUID gameId) {
         return findMatching(player -> player.getGameId().equals(gameId));
+    }
+
+    @Override
+    public List<ScoringContextPlayerJpaEntity> findAllByGameIdWithLock(UUID gameId) {
+        return findMatchingForUpdate(
+                player -> player.getGameId().equals(gameId),
+                Comparator.comparing(ScoringContextPlayerJpaEntity::getPlayerId));
     }
 
     @Override

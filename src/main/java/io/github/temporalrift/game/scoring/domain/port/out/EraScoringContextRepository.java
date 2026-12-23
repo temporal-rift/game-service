@@ -56,7 +56,9 @@ public interface EraScoringContextRepository {
 
     List<PendingEraScoringCompletion> findResolvedErasNotYetScored();
 
-    int requiredAppliedOutcomeCount(UUID gameId, int eraNumber);
+    List<EraResolutionCompleted.TerminalResolution> terminalResolutions(UUID gameId, int eraNumber);
+
+    List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber);
 
     List<ActivistDeclarationResolved> resolveActivistDeclarations(UUID gameId, int eraNumber);
 

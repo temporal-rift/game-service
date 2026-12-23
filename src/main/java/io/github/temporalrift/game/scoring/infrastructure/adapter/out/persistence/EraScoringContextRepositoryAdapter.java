@@ -155,8 +155,13 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     }
 
     @Override
-    public int requiredAppliedOutcomeCount(UUID gameId, int eraNumber) {
-        return barrier.appliedOutcomeCount(gameId, eraNumber);
+    public List<EraResolutionCompleted.TerminalResolution> terminalResolutions(UUID gameId, int eraNumber) {
+        return barrier.terminalResolutions(gameId, eraNumber);
+    }
+
+    @Override
+    public List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber) {
+        return contextLoader.pendingCascadeEventIds(gameId, eraNumber);
     }
 
     @Override

@@ -7,17 +7,14 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted.TerminalState;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
 
 /**
- * Decides whether an era is ready to be scored and triggers {@link UpdateScoresCommandHandler} exactly
- * once. Two independent signals must both be true before scoring can run: every expected {@code
- * OutcomeApplied} has arrived, and the action module's Modulith-internal projection facts for the era
- * (e.g. {@code ForesightDeclared}, {@code EraActionFactsFinalized}) are durably recorded. Because
- * {@code @ApplicationModuleListener} dispatch is asynchronous, either signal can be the one that arrives
- * last — this class is called from both directions so whichever is last is the one that completes scoring.
+ * Scores an era once all local prerequisites and the terminal facts named by Timeline are durable.
+ * Each input can arrive last. The sweep retries when concurrent transactions miss each other's writes.
  */
 @Component
 public class EraScoringCompletionChecker {
@@ -61,9 +58,22 @@ public class EraScoringCompletionChecker {
         if (!contextRepository.revisionistActionsResolved(gameId, eraNumber)) {
             return;
         }
-        var expectedCount = contextRepository.requiredAppliedOutcomeCount(gameId, eraNumber);
-        var outcomes = outcomeInboxRepository.findByGameIdAndEraNumber(gameId, eraNumber);
-        if (outcomes.size() < expectedCount) {
+        var terminals = contextRepository.terminalResolutions(gameId, eraNumber);
+        var required = terminals.stream()
+                .filter(t -> t.terminalState() == TerminalState.OUTCOME_APPLIED)
+                .toList();
+        var outcomes = outcomeInboxRepository.findByGameIdAndEraNumber(gameId, eraNumber).stream()
+                .filter(outcome -> required.stream().anyMatch(t -> t.matches(outcome)))
+                .toList();
+        if (required.stream().anyMatch(t -> outcomes.stream().noneMatch(t::matches))) {
+            return;
+        }
+        var cascaded = terminals.stream()
+                .filter(t -> t.terminalState() == TerminalState.CASCADED)
+                .map(t -> t.eventId())
+                .toList();
+        if (!cascaded.isEmpty()
+                && !contextRepository.pendingCascadeEventIds(gameId, eraNumber).containsAll(cascaded)) {
             return;
         }
         if (!scoringEraCompletionRepository.tryMarkScoringComplete(gameId, eraNumber)) {

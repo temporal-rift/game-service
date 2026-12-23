@@ -112,9 +112,16 @@ public final class ScoringPortContracts {
             var detonators = List.of(UUID.randomUUID());
             repository.recordParadoxCascadeFact(gameId, 5, paradoxId, affectedEvent, detonators);
 
-            assertThat(repository.getRequired(gameId, 1).paradoxCascadeFacts())
+            repository.saveEraResolutionCompleted(new EraResolutionCompleted(
+                    gameId,
+                    5,
+                    List.of(new EraResolutionCompleted.TerminalResolution(
+                            affectedEvent, 0, EraResolutionCompleted.TerminalState.CASCADED, null))));
+            assertThat(repository.getRequired(gameId, 1).paradoxCascadeFacts()).isEmpty();
+            assertThat(repository.pendingCascadeEventIds(gameId, 5)).containsExactly(affectedEvent);
+            assertThat(repository.getRequired(gameId, 5).paradoxCascadeFacts())
                     .containsExactly(new ParadoxCascadeScoringFact(paradoxId, affectedEvent, detonators, 5));
-            var next = repository.getRequired(gameId, 2);
+            var next = repository.getRequired(gameId, 5);
             assertThat(next.paradoxCascadeFacts()).isEmpty();
             assertThat(next.priorCascadePenaltyEventIds()).contains(affectedEvent);
         }

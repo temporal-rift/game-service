@@ -186,6 +186,7 @@ class TimelineScoringKafkaConsumer {
                 event.paradoxId(),
                 event.affectedEventId(),
                 event.detonatedByPlayerIds());
+        completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
     private void handleCorruptInversionConfirmed(Message<Object> message) {
