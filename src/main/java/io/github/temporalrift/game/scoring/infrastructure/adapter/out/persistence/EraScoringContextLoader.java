@@ -82,7 +82,8 @@ class EraScoringContextLoader {
 
     EraScoringContext load(UUID gameId, int eraNumber) {
         // Serialize scoring across eras before reading the game's previously penalized events.
-        var players = playerJpaRepository.findAllByGameIdWithLock(gameId).stream()
+        playerJpaRepository.lockScoring("era-scoring:" + gameId);
+        var players = playerJpaRepository.findAllByGameId(gameId).stream()
                 .map(entity -> new PlayerFaction(entity.getPlayerId(), Faction.valueOf(entity.getFaction())))
                 .toList();
         if (players.isEmpty()) {

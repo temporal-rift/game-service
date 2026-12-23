@@ -51,6 +51,16 @@ public final class ScoringPortContracts {
     public interface EraScoringContextPortContract extends PortContract {
 
         @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        default void scoringLoadsSerializeEvenWhenThereAreNoPendingFacts() {
+            var repository = port(EraScoringContextRepository.class);
+            var gameId = UUID.randomUUID();
+            var player = UUID.randomUUID();
+            inNewTransaction(() -> repository.upsertPlayerFaction(gameId, player, Faction.WEAVERS));
+            assertSecondLockerWaitsForFirst(() -> repository.getRequired(gameId, 1));
+        }
+
+        @Test
         default void eraScoringContext_assemblesPlayersFromUpsertedFactionAssignments() {
             var repository = port(EraScoringContextRepository.class);
             var gameId = UUID.randomUUID();
