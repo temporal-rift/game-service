@@ -140,6 +140,26 @@ public final class ActionConcurrencyPortContracts {
 
         @Test
         @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        default void closureWithoutAStartPersistsIndependentlyByGameAndEra() {
+            var repository = port(ParadoxResolutionPhaseRepository.class);
+            var gameId = UUID.randomUUID();
+            inNewTransaction(() -> {
+                repository.lockParticipantRoster(gameId, 2);
+                assertThat(repository.isClosed(gameId, 2)).isFalse();
+                repository.recordClosure(gameId, 2);
+            });
+            inNewTransaction(() -> {
+                repository.lockParticipantRoster(gameId, 2);
+                repository.recordClosure(gameId, 2);
+                assertThat(repository.isClosed(gameId, 2)).isTrue();
+                assertThat(repository.isClosed(gameId, 1)).isFalse();
+                assertThat(repository.isClosed(UUID.randomUUID(), 2)).isFalse();
+                assertThat(repository.findByGameIdAndEraNumber(gameId, 2)).isEmpty();
+            });
+        }
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
         default void paradoxResolutionPhase_lockMakesASecondTransactionWait() {
             var repository = port(ParadoxResolutionPhaseRepository.class);
             var gameId = UUID.randomUUID();
@@ -269,6 +289,14 @@ public final class ActionConcurrencyPortContracts {
     }
 
     public interface ActionRoundSagaConcurrencyPortContract extends PortContract {
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        default void simultaneousOpeningsSerializeBeforeTheSagaExists() {
+            var repository = port(ActionRoundSagaRepository.class);
+            var gameId = UUID.randomUUID();
+            assertSecondLockerWaitsForFirst(() -> repository.lockOpening(gameId, 1, 1));
+        }
 
         @Test
         @Transactional(propagation = Propagation.NOT_SUPPORTED)

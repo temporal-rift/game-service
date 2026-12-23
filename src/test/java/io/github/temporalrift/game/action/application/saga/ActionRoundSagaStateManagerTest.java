@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 
 import java.time.Instant;
@@ -40,6 +41,26 @@ class ActionRoundSagaStateManagerTest {
 
     @InjectMocks
     ActionRoundSagaStateManager stateManager;
+
+    @Test
+    void locksBeforeLookingUpTheCommittedRound() {
+        var existing = new ActionRoundSagaState(
+                SAGA_ID,
+                GAME_ID,
+                ERA_NUMBER,
+                ROUND_NUMBER,
+                ActionRoundSagaStatus.COMPLETED,
+                List.of(),
+                TIMER_EXPIRES_AT);
+        given(repository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, ROUND_NUMBER))
+                .willReturn(Optional.of(existing));
+
+        assertThat(stateManager.lockOpening(GAME_ID, ERA_NUMBER, ROUND_NUMBER)).contains(existing);
+
+        var order = inOrder(repository);
+        order.verify(repository).lockOpening(GAME_ID, ERA_NUMBER, ROUND_NUMBER);
+        order.verify(repository).findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, ROUND_NUMBER);
+    }
 
     @Test
     @DisplayName("initWaiting saves a waiting state with the provided identifiers and players")
