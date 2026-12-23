@@ -26,7 +26,7 @@ public interface EraScoringContextRepository {
 
     void upsertExpectedOutcomeCount(UUID gameId, int eraNumber, int expectedOutcomeCount);
 
-    void recordChainFact(UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber);
+    void recordChainFact(UUID envelopeId, UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber);
 
     void recordParadoxCascadeFact(
             UUID gameId, int eraNumber, UUID paradoxId, UUID affectedEventId, List<UUID> detonatedByPlayerIds);
@@ -44,7 +44,7 @@ public interface EraScoringContextRepository {
     void recordMimicCopy(MimicCopyResolved copy);
 
     /** Records a Weaver's pending link that cleared without a miss, once per chain and target. */
-    void recordClearedLink(ChainLinkInvalidated link);
+    void recordClearedLink(UUID envelopeId, ChainLinkInvalidated link);
 
     void recordActionFact(UUID gameId, int eraNumber, UUID playerId, Faction faction, ScoreReason reason);
 
@@ -57,6 +57,8 @@ public interface EraScoringContextRepository {
     List<PendingEraScoringCompletion> findResolvedErasNotYetScored();
 
     List<EraResolutionCompleted.TerminalResolution> terminalResolutions(UUID gameId, int eraNumber);
+
+    boolean missingChainFacts(UUID gameId, int eraNumber);
 
     List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber);
 

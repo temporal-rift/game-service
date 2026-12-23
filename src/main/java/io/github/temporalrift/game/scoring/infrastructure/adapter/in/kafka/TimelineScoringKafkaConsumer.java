@@ -12,6 +12,7 @@ import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelCon
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PARADOX_CASCADED_EVENT_TYPE;
 
 import java.util.Set;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -117,10 +118,10 @@ class TimelineScoringKafkaConsumer {
 
         switch (envelope.eventType()) {
             case OUTCOME_APPLIED_EVENT_TYPE -> handleOutcomeApplied(message);
-            case CHAIN_LINK_ADDED_EVENT_TYPE -> handleChainLinkAdded(message);
-            case CHAIN_COMPLETED_EVENT_TYPE -> handleChainCompleted(message);
-            case CHAIN_BROKEN_EVENT_TYPE -> handleChainBroken(message);
-            case CHAIN_LINK_INVALIDATED_EVENT_TYPE -> handleChainLinkInvalidated(message);
+            case CHAIN_LINK_ADDED_EVENT_TYPE -> handleChainLinkAdded(message, envelope.eventId());
+            case CHAIN_COMPLETED_EVENT_TYPE -> handleChainCompleted(message, envelope.eventId());
+            case CHAIN_BROKEN_EVENT_TYPE -> handleChainBroken(message, envelope.eventId());
+            case CHAIN_LINK_INVALIDATED_EVENT_TYPE -> handleChainLinkInvalidated(message, envelope.eventId());
             case ERA_RESOLUTION_COMPLETED_EVENT_TYPE -> handleEraResolutionCompleted(message);
             case PARADOX_CASCADED_EVENT_TYPE -> handleParadoxCascaded(message);
             case CORRUPT_INVERSION_CONFIRMED_EVENT_TYPE -> handleCorruptInversionConfirmed(message);
@@ -140,28 +141,47 @@ class TimelineScoringKafkaConsumer {
         completionChecker.tryComplete(outcome.gameId(), outcome.eraNumber());
     }
 
-    private void handleChainLinkAdded(Message<Object> message) {
+    private void handleChainLinkAdded(Message<Object> message, UUID envelopeId) {
         var event = wireMapper.fromWire(read(message, ChainLinkAddedPayload.class));
         contextRepository.recordChainFact(
-                event.gameId(), event.playerId(), event.chainId(), ScoreReason.CHAIN_LINK_ADDED, event.eraNumber());
+                envelopeId,
+                event.gameId(),
+                event.playerId(),
+                event.chainId(),
+                ScoreReason.CHAIN_LINK_ADDED,
+                event.eraNumber());
+        completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
-    private void handleChainCompleted(Message<Object> message) {
+    private void handleChainCompleted(Message<Object> message, UUID envelopeId) {
         var event = wireMapper.fromWire(read(message, ChainCompletedPayload.class));
         contextRepository.recordChainFact(
-                event.gameId(), event.playerId(), event.chainId(), ScoreReason.CHAIN_COMPLETED, event.eraNumber());
+                envelopeId,
+                event.gameId(),
+                event.playerId(),
+                event.chainId(),
+                ScoreReason.CHAIN_COMPLETED,
+                event.eraNumber());
+        completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
-    private void handleChainBroken(Message<Object> message) {
+    private void handleChainBroken(Message<Object> message, UUID envelopeId) {
         var event = wireMapper.fromWire(read(message, ChainBrokenPayload.class));
         contextRepository.recordChainFact(
-                event.gameId(), event.playerId(), event.chainId(), ScoreReason.CHAIN_BROKEN, event.eraNumber());
+                envelopeId,
+                event.gameId(),
+                event.playerId(),
+                event.chainId(),
+                ScoreReason.CHAIN_BROKEN,
+                event.eraNumber());
+        completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
-    private void handleChainLinkInvalidated(Message<Object> message) {
+    private void handleChainLinkInvalidated(Message<Object> message, UUID envelopeId) {
         var event = wireMapper.fromWire(read(message, ChainLinkInvalidatedPayload.class));
         if (event.isMiss()) {
             contextRepository.recordChainFact(
+                    envelopeId,
                     event.gameId(),
                     event.playerId(),
                     event.chainId(),
@@ -169,8 +189,9 @@ class TimelineScoringKafkaConsumer {
                     event.eraNumber());
         } else {
             // Era scoring decides from the era's erasures whether this clear voided the link.
-            contextRepository.recordClearedLink(event);
+            contextRepository.recordClearedLink(envelopeId, event);
         }
+        completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
     // Published at its round's close, so it precedes the same game's EraResolutionCompleted on this partition.

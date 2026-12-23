@@ -381,7 +381,11 @@ class InMemoryRuntimeIT {
         message.put(
                 "payload",
                 mapper.writeValueAsBytes(new EraResolutionCompletedPayload(
-                        gameId, 1, null, List.of(new EraTerminalResolution(UUID.randomUUID(), 0, "CASCADED", null)))));
+                        gameId,
+                        1,
+                        null,
+                        null,
+                        List.of(new EraTerminalResolution(UUID.randomUUID(), 0, "CASCADED", null)))));
         return message;
     }
 
@@ -454,7 +458,9 @@ class InMemoryRuntimeIT {
         message.put("topic", "timeline.events");
         message.put("key", gameId.toString());
         message.put("headers", headers);
-        message.put("payload", mapper.writeValueAsBytes(new EraResolutionCompletedPayload(gameId, 1, null, List.of())));
+        message.put(
+                "payload",
+                mapper.writeValueAsBytes(new EraResolutionCompletedPayload(gameId, 1, null, null, List.of())));
         return message;
     }
 

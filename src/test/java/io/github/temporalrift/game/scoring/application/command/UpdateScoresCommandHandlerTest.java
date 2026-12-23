@@ -642,7 +642,8 @@ class UpdateScoresCommandHandlerTest {
         }
 
         @Override
-        public void recordChainFact(UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber) {
+        public void recordChainFact(
+                UUID envelopeId, UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
         }
 
@@ -690,6 +691,11 @@ class UpdateScoresCommandHandlerTest {
 
         @Override
         public List<EraResolutionCompleted.TerminalResolution> terminalResolutions(UUID gameId, int eraNumber) {
+            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
+        }
+
+        @Override
+        public boolean missingChainFacts(UUID gameId, int eraNumber) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
         }
 
@@ -773,7 +779,7 @@ class UpdateScoresCommandHandlerTest {
         }
 
         @Override
-        public void recordClearedLink(ChainLinkInvalidated invalidation) {
+        public void recordClearedLink(UUID envelopeId, ChainLinkInvalidated invalidation) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
         }
     }

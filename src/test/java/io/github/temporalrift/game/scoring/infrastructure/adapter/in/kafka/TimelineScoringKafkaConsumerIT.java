@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkAddedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraTerminalResolution;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
@@ -57,6 +60,45 @@ class TimelineScoringKafkaConsumerIT {
     @Autowired
     TransactionTemplate transactionTemplate;
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void exactManifestGatesScoringAcrossEitherOrderAndDuplicateDelivery(boolean closureFirst) {
+        var game = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var chain = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var winner = UUID.randomUUID();
+        contextRepository.upsertPlayerFaction(game, actor, Faction.WEAVERS);
+        contextRepository.upsertExpectedOutcomeCount(game, 1, 1);
+        contextRepository.markActionFactsReady(game, 1);
+        consumer.handle(outcomeEnvelope(game, 1, event, winner));
+        var fact = message(
+                "ChainLinkAdded",
+                game,
+                "WeaverChain",
+                new ChainLinkAddedPayload(null, game, chain, actor, event, winner, 1, null, 1));
+        var expected = UUID.fromString(fact.getHeaders().get("eventId", String.class));
+        var closure = message(
+                "EraResolutionCompleted",
+                game,
+                "Game",
+                new EraResolutionCompletedPayload(
+                        game,
+                        1,
+                        List.of(expected),
+                        null,
+                        List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
+        consumer.handle(closureFirst ? closure : fact);
+        assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
+        consumer.handle(closureFirst ? fact : closure);
+        consumer.handle(fact);
+        consumer.handle(closure);
+        assertThat(playerScoreRepository.findAllByGameId(game)).singleElement().satisfies(score -> {
+            assertThat(score.totalScore()).isEqualTo(2);
+            assertThat(score.history()).hasSize(1);
+        });
+    }
+
     @Test
     void handle_lastOutcomeAppliedForEra_updatesPlayerScoreAndPublishesScoresUpdated() {
         var gameId = UUID.randomUUID();
@@ -66,7 +108,8 @@ class TimelineScoringKafkaConsumerIT {
 
         contextRepository.upsertPlayerFaction(gameId, playerId, Faction.WEAVERS);
         contextRepository.upsertExpectedOutcomeCount(gameId, eraNumber, 1);
-        contextRepository.recordChainFact(gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
+        contextRepository.recordChainFact(
+                UUID.randomUUID(), gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
         contextRepository.markActionFactsReady(gameId, eraNumber);
 
         var eventId = UUID.randomUUID();
@@ -97,7 +140,8 @@ class TimelineScoringKafkaConsumerIT {
 
         contextRepository.upsertPlayerFaction(gameId, playerId, Faction.WEAVERS);
         contextRepository.upsertExpectedOutcomeCount(gameId, eraNumber, 1);
-        contextRepository.recordChainFact(gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
+        contextRepository.recordChainFact(
+                UUID.randomUUID(), gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
 
         // The last OutcomeApplied for the era arrives before round 3 has closed — this simulates
         // timeline-service resolving faster than the action module's final-round bundle
@@ -516,6 +560,7 @@ class TimelineScoringKafkaConsumerIT {
         var barrier = new EraResolutionCompletedPayload(
                 gameId,
                 eraNumber,
+                null,
                 null,
                 List.of(new EraTerminalResolution(eventId, 0, "OUTCOME_APPLIED", winningOutcomeId)));
         return message("EraResolutionCompleted", gameId, "Game", barrier);

@@ -304,6 +304,29 @@ class ObjectiveTimelineIngressTest {
     }
 
     @Test
+    void clearSurvivesRestartAndRejectsLegacyAndLowerRevisionsAtTheSameTime() {
+        var clear = new HashMap<String, Object>();
+        clear.put(GAME_ID, game);
+        clear.put(ERA, 2);
+        clear.put(PLAYER, actor);
+        clear.put("confirmedHistory", List.of());
+        clear.put("activeLinks", List.of());
+        clear.put("successorThemes", List.of());
+        clear.put("openingMatchingEventIds", List.of());
+        clear.put("connectionRevision", 2L);
+        deliver("WeaverConnectionStatePublished", clear);
+        state = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
+        clear.put("pendingLink", Map.of(EVENT, event, OUTCOME, c));
+        clear.put("connectionRevision", 1L);
+        deliver("WeaverConnectionStatePublished", clear);
+        clear.remove("connectionRevision");
+        deliver("WeaverConnectionStatePublished", clear);
+        var latest = state.actor(actor).links().getFirst();
+        assertThat(latest.revision()).isEqualTo(2L);
+        assertThat(latest.pending()).isNull();
+    }
+
+    @Test
     void connectionFactsAreScopedToTheActor() {
         var history = List.of(Map.of(EVENT, event, OUTCOME, b, ERA, 1));
         deliver(

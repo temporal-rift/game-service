@@ -241,6 +241,7 @@ class ObjectiveSettlementIT {
         var body = new EraResolutionCompletedPayload(
                 gameId,
                 5,
+                null,
                 evaluations,
                 List.of(
                         new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner),

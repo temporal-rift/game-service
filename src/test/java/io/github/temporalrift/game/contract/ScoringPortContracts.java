@@ -19,6 +19,7 @@ import io.github.temporalrift.game.scoring.domain.context.EraScoringContextNotFo
 import io.github.temporalrift.game.scoring.domain.context.ParadoxCascadeScoringFact;
 import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompletion;
 import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
+import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
@@ -99,13 +100,51 @@ public final class ScoringPortContracts {
         }
 
         @Test
+        default void manifestWaitsForBothKindsOfFactAndClaimsOnlyDeclaredRows() {
+            var repository = port(EraScoringContextRepository.class);
+            var game = UUID.randomUUID();
+            var actor = UUID.randomUUID();
+            var chain = UUID.randomUUID();
+            var added = UUID.randomUUID();
+            var cleared = UUID.randomUUID();
+            var other = UUID.randomUUID();
+            repository.upsertPlayerFaction(game, actor, Faction.WEAVERS);
+            repository.recordChainFact(other, game, actor, chain, ScoreReason.CHAIN_COMPLETED, 2);
+            repository.saveEraResolutionCompleted(
+                    new EraResolutionCompleted(game, 1, List.of(), List.of(added, cleared)));
+            assertThat(repository.missingChainFacts(game, 1)).isTrue();
+            repository.recordChainFact(added, game, actor, chain, ScoreReason.CHAIN_LINK_ADDED, 1);
+            assertThat(repository.missingChainFacts(game, 1)).isTrue();
+            repository.recordClearedLink(
+                    cleared,
+                    new ChainLinkInvalidated(
+                            game,
+                            1,
+                            chain,
+                            actor,
+                            UUID.randomUUID(),
+                            UUID.randomUUID(),
+                            ChainLinkInvalidated.Cause.NO_WINNER));
+            assertThat(repository.missingChainFacts(game, 1)).isFalse();
+            var context = repository.getRequired(game, 1);
+            assertThat(context.chainFacts())
+                    .containsExactly(new ChainScoringFact(actor, chain, ScoreReason.CHAIN_LINK_ADDED, 1));
+            assertThat(context.clearedLinks()).hasSize(1);
+            repository.saveEraResolutionCompleted(new EraResolutionCompleted(game, 3, List.of(), List.of()));
+            assertThat(repository.getRequired(game, 3).chainFacts()).isEmpty();
+            repository.saveEraResolutionCompleted(new EraResolutionCompleted(game, 2, List.of(), List.of(other)));
+            assertThat(repository.missingChainFacts(game, 2)).isFalse();
+            assertThat(repository.getRequired(game, 2).chainFacts()).hasSize(1);
+        }
+
+        @Test
         default void eraScoringContext_chainFactsAreConsumedExactlyOnceAndKeepTheirOwnEra() {
             var repository = port(EraScoringContextRepository.class);
             var gameId = UUID.randomUUID();
             var player = UUID.randomUUID();
             var chainId = UUID.randomUUID();
             repository.upsertPlayerFaction(gameId, player, Faction.WEAVERS);
-            repository.recordChainFact(gameId, player, chainId, ScoreReason.CHAIN_COMPLETED, 5);
+            repository.recordChainFact(UUID.randomUUID(), gameId, player, chainId, ScoreReason.CHAIN_COMPLETED, 5);
 
             assertThat(repository.getRequired(gameId, 1).chainFacts())
                     .containsExactly(new ChainScoringFact(player, chainId, ScoreReason.CHAIN_COMPLETED, 5));
@@ -379,7 +418,8 @@ public final class ScoringPortContracts {
             inNewTransaction(() -> repository.upsertPlayerFaction(gameId, player, Faction.WEAVERS));
 
             Assertions.assertThatThrownBy(() -> inNewTransaction(() -> {
-                        repository.recordChainFact(gameId, player, UUID.randomUUID(), ScoreReason.CHAIN_LINK_ADDED, 1);
+                        repository.recordChainFact(
+                                UUID.randomUUID(), gameId, player, UUID.randomUUID(), ScoreReason.CHAIN_LINK_ADDED, 1);
                         throw new IllegalStateException("boom");
                     }))
                     .isInstanceOf(IllegalStateException.class);

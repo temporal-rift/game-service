@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -92,7 +93,8 @@ class EraScoringContextLoader {
 
         var annihilationFacts = annihilationFacts(gameId, eraNumber);
         var eventOutcomes = eventOutcomeFacts(gameId, eraNumber);
-        var chainFacts = claimChainFacts(gameId);
+        var manifest = barrier.chainFactEventIds(gameId, eraNumber);
+        var chainFacts = claimChainFacts(gameId, eraNumber, manifest);
         var actionFacts = claimActionFacts(gameId, eraNumber);
         var fulfillmentDeclarations = fulfillmentDeclarations(gameId, eraNumber);
         var corruptCorrelations = corruptCorrelations(gameId, eraNumber);
@@ -115,11 +117,28 @@ class EraScoringContextLoader {
                 priorCascadePenaltyEventIds,
                 stabilizeFacts(gameId, eraNumber),
                 mimicCopies(gameId, eraNumber),
-                clearedLinks(gameId, eraNumber));
+                clearedLinks(gameId, eraNumber, manifest));
     }
 
-    private List<ChainScoringFact> claimChainFacts(UUID gameId) {
-        var unconsumed = chainFactJpaRepository.findAllByGameIdAndConsumedFalseWithLock(gameId);
+    boolean missingChainFacts(UUID gameId, int eraNumber) {
+        var manifest = barrier.chainFactEventIds(gameId, eraNumber);
+        if (manifest == null || manifest.isEmpty()) {
+            return false;
+        }
+        var missing = new HashSet<>(manifest);
+        chainFactJpaRepository.findAllById(manifest).stream()
+                .filter(row -> gameId.equals(row.getGameId()) && row.getEraNumber() == eraNumber && !row.isConsumed())
+                .forEach(row -> missing.remove(row.getId()));
+        clearedLinkJpaRepository
+                .findAllByGameIdAndEraNumber(gameId, eraNumber)
+                .forEach(row -> missing.remove(row.getId()));
+        return !missing.isEmpty();
+    }
+
+    private List<ChainScoringFact> claimChainFacts(UUID gameId, int eraNumber, List<UUID> manifest) {
+        var unconsumed = chainFactJpaRepository.findAllByGameIdAndConsumedFalseWithLock(gameId).stream()
+                .filter(row -> manifest == null || (row.getEraNumber() == eraNumber && manifest.contains(row.getId())))
+                .toList();
         var facts = unconsumed.stream()
                 .map(entity -> new ChainScoringFact(
                         entity.getPlayerId(),
@@ -267,8 +286,9 @@ class EraScoringContextLoader {
                 .toList();
     }
 
-    private List<ClearedLinkFact> clearedLinks(UUID gameId, int eraNumber) {
+    private List<ClearedLinkFact> clearedLinks(UUID gameId, int eraNumber, List<UUID> manifest) {
         return clearedLinkJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
+                .filter(row -> manifest == null || manifest.contains(row.getId()))
                 .map(entity -> new ClearedLinkFact(
                         entity.getPlayerId(), entity.getChainId(), entity.getEventId(), entity.getOutcomeId()))
                 .toList();

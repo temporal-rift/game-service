@@ -35,6 +35,14 @@ class EraResolutionBarrierStore {
                 objectMapper.writeValueAsString(resolution));
     }
 
+    List<UUID> chainFactEventIds(UUID gameId, int eraNumber) {
+        return resolutionBarrierJpaRepository
+                .findByGameIdAndEraNumber(gameId, eraNumber)
+                .map(ScoringTimelineResolutionBarrierJpaEntity::payload)
+                .map(EraResolutionCompleted::chainFactEventIds)
+                .orElse(null);
+    }
+
     boolean isCompleted(UUID gameId, int eraNumber) {
         return resolutionBarrierJpaRepository
                 .findByGameIdAndEraNumber(gameId, eraNumber)

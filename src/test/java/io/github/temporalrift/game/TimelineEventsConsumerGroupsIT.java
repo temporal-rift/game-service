@@ -73,6 +73,7 @@ class TimelineEventsConsumerGroupsIT {
                         gameId,
                         ERA_NUMBER,
                         null,
+                        null,
                         List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null))));
         var outcome = event(
                 gameId,

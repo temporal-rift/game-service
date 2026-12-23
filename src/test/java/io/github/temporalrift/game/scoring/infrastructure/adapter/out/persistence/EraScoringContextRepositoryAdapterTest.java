@@ -368,7 +368,7 @@ class EraScoringContextRepositoryAdapterTest {
         var playerId = UUID.randomUUID();
         var chainId = UUID.randomUUID();
 
-        adapter.recordChainFact(gameId, playerId, chainId, ScoreReason.CHAIN_BROKEN, 2);
+        adapter.recordChainFact(UUID.randomUUID(), gameId, playerId, chainId, ScoreReason.CHAIN_BROKEN, 2);
 
         var captor = ArgumentCaptor.forClass(ScoringContextChainFactJpaEntity.class);
         then(chainFactJpaRepository).should().save(captor.capture());

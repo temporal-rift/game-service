@@ -57,9 +57,9 @@ class EraScoringFactRecorder {
         this.actionFacts = actionFacts;
     }
 
-    void recordChainFact(UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber) {
+    void recordChainFact(UUID envelopeId, UUID gameId, UUID playerId, UUID chainId, ScoreReason reason, int eraNumber) {
         var entity = new ScoringContextChainFactJpaEntity();
-        entity.setId(UUID.randomUUID());
+        entity.setId(envelopeId);
         entity.setGameId(gameId);
         entity.setPlayerId(playerId);
         entity.setChainId(chainId);
@@ -96,8 +96,8 @@ class EraScoringFactRecorder {
         mimicCopyJpaRepository.insertIfAbsent(UUID.randomUUID(), copy);
     }
 
-    void recordClearedLink(ChainLinkInvalidated link) {
-        clearedLinkJpaRepository.insertIfAbsent(UUID.randomUUID(), link);
+    void recordClearedLink(UUID envelopeId, ChainLinkInvalidated link) {
+        clearedLinkJpaRepository.insertIfAbsent(envelopeId, link);
     }
 
     void recordActionFact(UUID gameId, int eraNumber, UUID playerId, Faction faction, ScoreReason reason) {
