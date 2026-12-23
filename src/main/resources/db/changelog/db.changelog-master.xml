@@ -75,6 +75,7 @@
     <include file="db/changelog/scoring/022-create-scoring-era-score.xml"/>
     <include file="db/changelog/scoring/023-create-scoring-era-standing.xml"/>
     <include file="db/changelog/scoring/024-create-scoring-game-standings-rules.xml"/>
+    <include file="db/changelog/scoring/025-cleared-link-receipts.xml"/>
 
 </databaseChangeLog>
 

@@ -97,7 +97,7 @@ class EraScoringFactRecorder {
     }
 
     void recordClearedLink(UUID envelopeId, ChainLinkInvalidated link) {
-        clearedLinkJpaRepository.insertIfAbsent(envelopeId, link);
+        clearedLinkJpaRepository.acknowledge(envelopeId, link);
     }
 
     void recordActionFact(UUID gameId, int eraNumber, UUID playerId, Faction faction, ScoreReason reason) {

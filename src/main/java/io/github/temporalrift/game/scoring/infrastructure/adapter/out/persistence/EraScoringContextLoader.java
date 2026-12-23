@@ -131,7 +131,7 @@ class EraScoringContextLoader {
                 .forEach(row -> missing.remove(row.getId()));
         clearedLinkJpaRepository
                 .findAllByGameIdAndEraNumber(gameId, eraNumber)
-                .forEach(row -> missing.remove(row.getId()));
+                .forEach(row -> missing.removeAll(row.receipts()));
         return !missing.isEmpty();
     }
 
@@ -288,7 +288,7 @@ class EraScoringContextLoader {
 
     private List<ClearedLinkFact> clearedLinks(UUID gameId, int eraNumber, List<UUID> manifest) {
         return clearedLinkJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
-                .filter(row -> manifest == null || manifest.contains(row.getId()))
+                .filter(row -> manifest == null || row.receipts().stream().anyMatch(manifest::contains))
                 .map(entity -> new ClearedLinkFact(
                         entity.getPlayerId(), entity.getChainId(), entity.getEventId(), entity.getOutcomeId()))
                 .toList();

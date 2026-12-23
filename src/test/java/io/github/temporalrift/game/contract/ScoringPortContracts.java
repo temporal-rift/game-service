@@ -107,24 +107,21 @@ public final class ScoringPortContracts {
             var chain = UUID.randomUUID();
             var added = UUID.randomUUID();
             var cleared = UUID.randomUUID();
+            var repeated = UUID.randomUUID();
             var other = UUID.randomUUID();
             repository.upsertPlayerFaction(game, actor, Faction.WEAVERS);
             repository.recordChainFact(other, game, actor, chain, ScoreReason.CHAIN_COMPLETED, 2);
             repository.saveEraResolutionCompleted(
-                    new EraResolutionCompleted(game, 1, List.of(), List.of(added, cleared)));
+                    new EraResolutionCompleted(game, 1, List.of(), List.of(added, cleared, repeated)));
             assertThat(repository.missingChainFacts(game, 1)).isTrue();
             repository.recordChainFact(added, game, actor, chain, ScoreReason.CHAIN_LINK_ADDED, 1);
             assertThat(repository.missingChainFacts(game, 1)).isTrue();
-            repository.recordClearedLink(
-                    cleared,
-                    new ChainLinkInvalidated(
-                            game,
-                            1,
-                            chain,
-                            actor,
-                            UUID.randomUUID(),
-                            UUID.randomUUID(),
-                            ChainLinkInvalidated.Cause.NO_WINNER));
+            var target = new ChainLinkInvalidated(
+                    game, 1, chain, actor, UUID.randomUUID(), UUID.randomUUID(), ChainLinkInvalidated.Cause.NO_WINNER);
+            repository.recordClearedLink(cleared, target);
+            repository.recordClearedLink(cleared, target);
+            assertThat(repository.missingChainFacts(game, 1)).isTrue();
+            repository.recordClearedLink(repeated, target);
             assertThat(repository.missingChainFacts(game, 1)).isFalse();
             var context = repository.getRequired(game, 1);
             assertThat(context.chainFacts())

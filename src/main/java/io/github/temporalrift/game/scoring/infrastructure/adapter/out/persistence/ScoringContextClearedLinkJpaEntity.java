@@ -1,10 +1,14 @@
 package io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.persistence.GameEraScopedJpaEntity;
 
@@ -24,6 +28,22 @@ class ScoringContextClearedLinkJpaEntity extends GameEraScopedJpaEntity {
 
     @Column(name = "outcome_id", nullable = false)
     private UUID outcomeId;
+
+    @Column(name = "additional_receipts", columnDefinition = "uuid[]", nullable = false)
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    private List<UUID> additionalReceipts = new ArrayList<>();
+
+    List<UUID> receipts() {
+        var ids = new ArrayList<>(additionalReceipts);
+        ids.add(getId());
+        return ids;
+    }
+
+    void acknowledge(UUID id) {
+        if (!receipts().contains(id)) {
+            additionalReceipts.add(id);
+        }
+    }
 
     protected ScoringContextClearedLinkJpaEntity() {}
 
