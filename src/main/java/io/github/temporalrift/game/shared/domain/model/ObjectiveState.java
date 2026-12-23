@@ -74,6 +74,11 @@ public record ObjectiveState(
             return !commitments.isEmpty();
         }
 
+        private boolean awaitingEvidence() {
+            return !awaiting.isEmpty()
+                    || commitments.stream().anyMatch(t -> !active.contains(t) && !voided.contains(t));
+        }
+
         public boolean live(UUID event) {
             return active.stream().anyMatch(t -> t.eventId().equals(event));
         }
@@ -159,10 +164,7 @@ public record ObjectiveState(
 
     /** Keep a verified opening durable while private activation facts catch up. */
     public boolean releasePending() {
-        if (pending.isEmpty()
-                || actors.values().stream()
-                        .anyMatch(a -> !a.awaiting().isEmpty()
-                                || (a.written() && a.active().isEmpty()))) {
+        if (pending.isEmpty() || actors.values().stream().anyMatch(Actor::awaitingEvidence)) {
             return false;
         }
         opening.addAll(pending);

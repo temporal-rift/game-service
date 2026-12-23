@@ -77,12 +77,7 @@ class ObjectiveTimelineIngressTest {
     void activationAndWritingMustMatchBeforeOpeningAndCannotReappearAfterLoss(String order) {
         when(rules.probabilityBounds()).thenReturn(new ProbabilityBounds(0, 90));
         state.actor(actor).awaiting().add(new ObjectiveState.Reservation(catalog, 1));
-        var outcomes = List.of(
-                Map.of(OUTCOME, a, "weight", 0, "eligible", false),
-                Map.of(OUTCOME, b, "weight", 65, "eligible", true),
-                Map.of(OUTCOME, c, "weight", 35, "eligible", true));
-        Map<String, Object> snapshot =
-                Map.of(GAME_ID, game, ERA, 2, "events", List.of(Map.of(EVENT, event, "outcomes", outcomes)));
+        var snapshot = openingSnapshot();
         for (char step : order.toCharArray()) {
             state = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
             verifyNoInteractions(events);
@@ -128,6 +123,14 @@ class ObjectiveTimelineIngressTest {
         assertThat(restored.actor(actor).written()).isTrue();
     }
 
+    private Map<String, Object> openingSnapshot() {
+        var outcomes = List.of(
+                Map.of(OUTCOME, a, "weight", 0, "eligible", false),
+                Map.of(OUTCOME, b, "weight", 65, "eligible", true),
+                Map.of(OUTCOME, c, "weight", 35, "eligible", true));
+        return Map.of(GAME_ID, game, ERA, 2, "events", List.of(Map.of(EVENT, event, "outcomes", outcomes)));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void earlyVoidDominatesActiveAcrossRestart(boolean voidFirst) {
@@ -141,6 +144,10 @@ class ObjectiveTimelineIngressTest {
         var target = new ObjectiveState.Target(event, b);
         state.resolve(actor, reservation, target);
         deliver(WRITING, writing("ACTIVE", 2));
+        when(rules.probabilityBounds()).thenReturn(new ProbabilityBounds(0, 90));
+        deliver(OPEN, openingSnapshot());
+        deliver(OPEN, openingSnapshot());
+        verify(events).publishEvent(new OpeningReady(game, 2));
         assertThat(state.actor(actor).voided()).containsExactly(target);
         assertThat(state.actor(actor).pendingWritings()).isEmpty();
         assertThat(state.actor(actor).live(event)).isFalse();
