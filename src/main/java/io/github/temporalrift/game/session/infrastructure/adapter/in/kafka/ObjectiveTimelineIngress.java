@@ -135,8 +135,8 @@ class ObjectiveTimelineIngress {
         }
         var target = new Target(p.eventId(), p.outcomeId());
         switch (p.state()) {
-            case ACTIVE -> state.actor(p.playerId()).writing(target, false);
-            case VOIDED -> state.actor(p.playerId()).writing(target, true);
+            case ACTIVE -> state.writing(p.playerId(), target, false);
+            case VOIDED -> state.writing(p.playerId(), target, true);
             default -> {
                 /* Unknown future states grant no entitlement. */
             }

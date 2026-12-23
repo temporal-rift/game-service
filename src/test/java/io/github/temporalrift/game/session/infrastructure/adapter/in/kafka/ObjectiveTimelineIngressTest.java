@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.support.MessageBuilder;
 import tools.jackson.databind.json.JsonMapper;
@@ -23,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.ErasureRefund;
+import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
 import io.github.temporalrift.game.shared.domain.event.OpeningReady;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
@@ -45,7 +48,7 @@ class ObjectiveTimelineIngressTest {
     private final UUID a = UUID.randomUUID();
     private final UUID b = UUID.randomUUID();
     private final UUID c = UUID.randomUUID();
-    private final ObjectiveState state = new ObjectiveState(
+    private ObjectiveState state = new ObjectiveState(
             2,
             List.of(new ObjectiveState.Draw(event, catalog, true, List.of(a, b, c))),
             new ArrayList<>(),
@@ -69,8 +72,9 @@ class ObjectiveTimelineIngressTest {
         ingress.accept(envelope, message);
     }
 
-    @Test
-    void activationAndWritingMustMatchBeforeOpeningAndCannotReappearAfterLoss() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ORW", "OWR", "ROW", "RWO", "WOR", "WRO"})
+    void activationAndWritingMustMatchBeforeOpeningAndCannotReappearAfterLoss(String order) {
         when(rules.probabilityBounds()).thenReturn(new ProbabilityBounds(0, 90));
         state.actor(actor).awaiting().add(new ObjectiveState.Reservation(catalog, 1));
         var outcomes = List.of(
@@ -79,31 +83,38 @@ class ObjectiveTimelineIngressTest {
                 Map.of(OUTCOME, c, "weight", 35, "eligible", true));
         Map<String, Object> snapshot =
                 Map.of(GAME_ID, game, ERA, 2, "events", List.of(Map.of(EVENT, event, "outcomes", outcomes)));
-        deliver(OPEN, snapshot);
-        verifyNoInteractions(events);
-        deliver(
-                "ForesightReservationChanged",
-                Map.of(
-                        GAME_ID,
-                        game,
-                        ERA,
-                        2,
-                        PLAYER,
-                        actor,
-                        "reservedEra",
-                        2,
-                        "catalogEventId",
-                        catalog,
-                        "outcomeIndex",
-                        1,
-                        "status",
-                        "ACTIVATED",
-                        "boundEventId",
-                        event,
-                        "boundOutcomeId",
-                        b));
+        for (char step : order.toCharArray()) {
+            state = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
+            verifyNoInteractions(events);
+            switch (step) {
+                case 'O' -> deliver(OPEN, snapshot);
+                case 'W' -> deliver(WRITING, writing("ACTIVE", 2));
+                case 'R' ->
+                    deliver(
+                            "ForesightReservationChanged",
+                            Map.of(
+                                    GAME_ID,
+                                    game,
+                                    ERA,
+                                    2,
+                                    PLAYER,
+                                    actor,
+                                    "reservedEra",
+                                    2,
+                                    "catalogEventId",
+                                    catalog,
+                                    "outcomeIndex",
+                                    1,
+                                    "status",
+                                    "ACTIVATED",
+                                    "boundEventId",
+                                    event,
+                                    "boundOutcomeId",
+                                    b));
+                default -> throw new AssertionError(step);
+            }
+        }
         assertThat(state.actor(actor).written()).isTrue();
-        deliver(WRITING, writing("ACTIVE", 2));
         verify(events).publishEvent(new OpeningReady(game, 2));
         deliver(OPEN, snapshot);
         verify(events).publishEvent(new OpeningReady(game, 2));
@@ -115,6 +126,69 @@ class ObjectiveTimelineIngressTest {
         var restored = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
         assertThat(restored.actor(actor).live(event)).isFalse();
         assertThat(restored.actor(actor).written()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void earlyVoidDominatesActiveAcrossRestart(boolean voidFirst) {
+        var reservation = new ObjectiveState.Reservation(catalog, 1);
+        state.actor(actor).awaiting().add(reservation);
+        deliver(WRITING, writing(voidFirst ? "VOIDED" : "ACTIVE", 2));
+        deliver(WRITING, writing(voidFirst ? "ACTIVE" : "VOIDED", 2));
+        assertThat(state.actor(actor).written()).isFalse();
+        assertThat(state.actor(actor).live(event)).isFalse();
+        state = json.readValue(json.writeValueAsBytes(state), ObjectiveState.class);
+        var target = new ObjectiveState.Target(event, b);
+        state.resolve(actor, reservation, target);
+        deliver(WRITING, writing("ACTIVE", 2));
+        assertThat(state.actor(actor).voided()).containsExactly(target);
+        assertThat(state.actor(actor).pendingWritings()).isEmpty();
+        assertThat(state.actor(actor).live(event)).isFalse();
+    }
+
+    @Test
+    void unrelatedWritingsCannotAuthorizeAnAwaitingActor() {
+        var reservation = new ObjectiveState.Reservation(catalog, 1);
+        state.actor(actor).awaiting().add(reservation);
+        for (var field : List.of(GAME_ID, PLAYER, EVENT, OUTCOME)) {
+            var payload = new HashMap<>(writing("ACTIVE", 2));
+            payload.put(field, UUID.randomUUID());
+            deliver(WRITING, payload);
+        }
+        deliver(WRITING, writing("ACTIVE", 1));
+        assertThat(state.actors()).containsOnlyKeys(actor);
+        assertThat(state.actor(actor).pendingWritings()).isEmpty();
+        state.resolve(actor, reservation, new ObjectiveState.Target(event, b));
+        assertThat(state.actor(actor).live(event)).isFalse();
+    }
+
+    @Test
+    void pendingEvidenceIsPrivateToTheAwaitingActorAndExpiresAtTheNextDraw() {
+        var reservation = new ObjectiveState.Reservation(catalog, 1);
+        var other = UUID.randomUUID();
+        state.actor(actor).awaiting().add(reservation);
+        state.actor(other).awaiting().add(reservation);
+        deliver(WRITING, writing("ACTIVE", 2));
+        deliver(WRITING, writing("ACTIVE", 2));
+        assertThat(state.actor(actor).pendingWritings()).hasSize(1);
+        assertThat(state.actor(other).pendingWritings()).isEmpty();
+        var next = state.next(new EventsDrawn(game, 3, List.of()));
+        assertThat(next.actor(actor).pendingWritings()).isEmpty();
+        var bound = new ObjectiveState.Target(event, b);
+        state.resolve(other, reservation, bound);
+        assertThat(state.actor(other).live(event)).isFalse();
+        state.resolve(actor, reservation, bound);
+        assertThat(state.actor(actor).live(event)).isTrue();
+        state.writing(other, bound, false);
+        assertThat(state.actor(other).live(event)).isTrue();
+    }
+
+    @Test
+    void legacyActorHasNoPendingWriting() {
+        var legacy = json.writeValueAsString(state.actor(actor)).replace(",\"pendingWritings\":[]", "");
+        assertThat(legacy).doesNotContain("pendingWritings");
+        assertThat(json.readValue(legacy, ObjectiveState.Actor.class).pendingWritings())
+                .isEmpty();
     }
 
     @Test
