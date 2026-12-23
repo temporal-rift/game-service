@@ -23,6 +23,11 @@ public class ActionRoundSagaAdapter implements ActionRoundSagaRepository {
     }
 
     @Override
+    public void lockOpening(UUID gameId, int eraNumber, int roundNumber) {
+        jpaRepository.lockOpening("round-open:" + gameId + ":" + eraNumber + ":" + roundNumber);
+    }
+
+    @Override
     public ActionRoundSagaState save(ActionRoundSagaState state) {
         jpaRepository.save(toEntity(state));
         return state;

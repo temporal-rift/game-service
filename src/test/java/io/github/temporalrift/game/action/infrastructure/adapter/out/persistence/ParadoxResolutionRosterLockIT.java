@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.action.infrastructure.adapter.out.persistence;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -42,6 +43,24 @@ class ParadoxResolutionRosterLockIT {
     PlatformTransactionManager transactionManager;
 
     TransactionTemplate newTransaction;
+
+    @Test
+    void closureSurvivesCommitWithoutAPhase() {
+        var gameId = UUID.randomUUID();
+        newTransaction.executeWithoutResult(_ -> {
+            paradoxResolutionPhaseRepository.lockParticipantRoster(gameId, ERA);
+            paradoxResolutionPhaseRepository.recordClosure(gameId, ERA);
+        });
+        newTransaction.executeWithoutResult(_ -> {
+            paradoxResolutionPhaseRepository.lockParticipantRoster(gameId, ERA);
+            assertThat(paradoxResolutionPhaseRepository.isClosed(gameId, ERA)).isTrue();
+            assertThat(paradoxResolutionPhaseRepository.isClosed(gameId, ERA + 1))
+                    .isFalse();
+            assertThat(paradoxResolutionPhaseRepository.isClosed(UUID.randomUUID(), ERA))
+                    .isFalse();
+            paradoxResolutionPhaseRepository.recordClosure(gameId, ERA);
+        });
+    }
 
     @BeforeEach
     void setUp() {

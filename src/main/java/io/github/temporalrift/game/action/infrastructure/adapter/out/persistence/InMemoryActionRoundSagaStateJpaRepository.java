@@ -18,6 +18,8 @@ import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.Tabl
 class InMemoryActionRoundSagaStateJpaRepository extends InMemoryJpaRepository<ActionRoundSagaStateJpaEntity, UUID>
         implements ActionRoundSagaStateJpaRepository {
 
+    private final InMemoryDatabase database;
+
     private static final String WAITING = ActionRoundSagaStatus.WAITING.name();
 
     InMemoryActionRoundSagaStateJpaRepository(InMemoryDatabase database) {
@@ -28,6 +30,13 @@ class InMemoryActionRoundSagaStateJpaRepository extends InMemoryJpaRepository<Ac
                         .unique(
                                 "game_era_round",
                                 saga -> List.of(saga.getGameId(), saga.getEraNumber(), saga.getRoundNumber())));
+        this.database = database;
+    }
+
+    @Override
+    public int lockOpening(String key) {
+        database.lockUntilTransactionEnds(key);
+        return 1;
     }
 
     @Override

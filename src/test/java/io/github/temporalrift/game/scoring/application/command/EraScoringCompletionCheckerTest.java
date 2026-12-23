@@ -20,6 +20,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted.TerminalResolution;
+import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted.TerminalState;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
@@ -85,8 +87,8 @@ class EraScoringCompletionCheckerTest {
         given(contextRepository.activistDeclarationsResolved(GAME_ID, ERA_NUMBER))
                 .willReturn(true);
         given(contextRepository.revisionistActionsResolved(GAME_ID, ERA_NUMBER)).willReturn(true);
-        given(contextRepository.requiredAppliedOutcomeCount(GAME_ID, ERA_NUMBER))
-                .willReturn(3);
+        given(contextRepository.terminalResolutions(GAME_ID, ERA_NUMBER))
+                .willReturn(List.of(terminal(outcome), terminal(outcomeApplied())));
         given(outcomeInboxRepository.findByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
                 .willReturn(List.of(outcome));
 
@@ -121,7 +123,7 @@ class EraScoringCompletionCheckerTest {
 
         checker.tryComplete(GAME_ID, ERA_NUMBER);
 
-        then(contextRepository).should(never()).requiredAppliedOutcomeCount(any(), anyInt());
+        then(contextRepository).should(never()).terminalResolutions(any(), anyInt());
         then(scoringEraCompletionRepository).should(never()).tryMarkScoringComplete(any(), anyInt());
     }
 
@@ -134,8 +136,7 @@ class EraScoringCompletionCheckerTest {
         given(contextRepository.activistDeclarationsResolved(GAME_ID, ERA_NUMBER))
                 .willReturn(true);
         given(contextRepository.revisionistActionsResolved(GAME_ID, ERA_NUMBER)).willReturn(true);
-        given(contextRepository.requiredAppliedOutcomeCount(GAME_ID, ERA_NUMBER))
-                .willReturn(1);
+        given(contextRepository.terminalResolutions(GAME_ID, ERA_NUMBER)).willReturn(List.of(terminal(outcome)));
         given(outcomeInboxRepository.findByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
                 .willReturn(List.of(outcome));
         given(scoringEraCompletionRepository.tryMarkScoringComplete(GAME_ID, ERA_NUMBER))
@@ -160,8 +161,7 @@ class EraScoringCompletionCheckerTest {
         given(contextRepository.activistDeclarationsResolved(GAME_ID, ERA_NUMBER))
                 .willReturn(true);
         given(contextRepository.revisionistActionsResolved(GAME_ID, ERA_NUMBER)).willReturn(true);
-        given(contextRepository.requiredAppliedOutcomeCount(GAME_ID, ERA_NUMBER))
-                .willReturn(1);
+        given(contextRepository.terminalResolutions(GAME_ID, ERA_NUMBER)).willReturn(List.of(terminal(outcome)));
         given(outcomeInboxRepository.findByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
                 .willReturn(List.of(outcome));
         given(scoringEraCompletionRepository.tryMarkScoringComplete(GAME_ID, ERA_NUMBER))
@@ -183,8 +183,7 @@ class EraScoringCompletionCheckerTest {
         given(contextRepository.activistDeclarationsResolved(GAME_ID, ERA_NUMBER))
                 .willReturn(true);
         given(contextRepository.revisionistActionsResolved(GAME_ID, ERA_NUMBER)).willReturn(true);
-        given(contextRepository.requiredAppliedOutcomeCount(GAME_ID, ERA_NUMBER))
-                .willReturn(1);
+        given(contextRepository.terminalResolutions(GAME_ID, ERA_NUMBER)).willReturn(List.of(terminal(outcome)));
         given(outcomeInboxRepository.findByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
                 .willReturn(List.of(outcome));
         given(scoringEraCompletionRepository.tryMarkScoringComplete(GAME_ID, ERA_NUMBER))
@@ -223,15 +222,15 @@ class EraScoringCompletionCheckerTest {
     @Test
     @DisplayName("everything already resolved — the repeated check publishes no event and scores nothing twice")
     void tryComplete_alreadyResolved_publishesNothing() {
+        var outcome = outcomeApplied();
         given(contextRepository.actionFactsReady(GAME_ID, ERA_NUMBER)).willReturn(true);
         given(contextRepository.eraResolutionCompleted(GAME_ID, ERA_NUMBER)).willReturn(true);
         given(contextRepository.activistDeclarationsResolved(GAME_ID, ERA_NUMBER))
                 .willReturn(true);
         given(contextRepository.revisionistActionsResolved(GAME_ID, ERA_NUMBER)).willReturn(true);
-        given(contextRepository.requiredAppliedOutcomeCount(GAME_ID, ERA_NUMBER))
-                .willReturn(1);
+        given(contextRepository.terminalResolutions(GAME_ID, ERA_NUMBER)).willReturn(List.of(terminal(outcome)));
         given(outcomeInboxRepository.findByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                .willReturn(List.of(outcomeApplied()));
+                .willReturn(List.of(outcome));
         given(scoringEraCompletionRepository.tryMarkScoringComplete(GAME_ID, ERA_NUMBER))
                 .willReturn(false);
 
@@ -243,6 +242,21 @@ class EraScoringCompletionCheckerTest {
 
     private static ActivistDeclarationResolved declarationResolved() {
         return new ActivistDeclarationResolved(GAME_ID, ERA_NUMBER, UUID.randomUUID(), true);
+    }
+
+    @Test
+    void declaredWinnerMustMatchButAnOmittedWinnerUsesTheEventIdentity() {
+        var outcome = outcomeApplied();
+        var wrongWinner =
+                new TerminalResolution(outcome.eventId(), 0, TerminalState.OUTCOME_APPLIED, UUID.randomUUID());
+        var omitted = new TerminalResolution(outcome.eventId(), 0, TerminalState.OUTCOME_APPLIED, null);
+        assertThat(wrongWinner.matches(outcome)).isFalse();
+        assertThat(omitted.matches(outcome)).isTrue();
+        assertThat(omitted.matches(outcomeApplied())).isFalse();
+    }
+
+    private static TerminalResolution terminal(OutcomeApplied outcome) {
+        return new TerminalResolution(outcome.eventId(), 0, TerminalState.OUTCOME_APPLIED, outcome.winningOutcomeId());
     }
 
     private static OutcomeApplied outcomeApplied() {

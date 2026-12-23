@@ -5,13 +5,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +48,7 @@ import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
@@ -80,6 +81,9 @@ class TimelineScoringKafkaConsumerTest {
     @Mock
     ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    GameEditionRepository editions;
+
     TimelineScoringKafkaConsumer consumer;
 
     @BeforeEach
@@ -91,7 +95,7 @@ class TimelineScoringKafkaConsumerTest {
                 completionChecker,
                 applicationEventPublisher,
                 new TimelineScoringWireMapperImpl(),
-                mock(GameEditionRepository.class),
+                editions,
                 JSON_MAPPER);
     }
 
@@ -245,6 +249,20 @@ class TimelineScoringKafkaConsumerTest {
         then(outcomeInboxRepository)
                 .should()
                 .save(new OutcomeApplied(GAME_ID, ERA_NUMBER, eventId, winningOutcomeId, List.of(), null));
+    }
+
+    @Test
+    void objectiveEditionNeverStoresALegacyScoringBarrier() {
+        var terminal = new EraTerminalResolution(UUID.randomUUID(), 0, "CASCADED", null);
+        var payload = new EraResolutionCompletedPayload(GAME_ID, ERA_NUMBER, null, List.of(terminal));
+        var message = message("EraResolutionCompleted", json(payload));
+        givenClaim(message, true);
+        given(editions.find(GAME_ID)).willReturn(Optional.of(ObjectiveMarkRules.FIVE_ERAS));
+
+        consumer.handle(message);
+
+        then(contextRepository).shouldHaveNoInteractions();
+        then(completionChecker).shouldHaveNoInteractions();
     }
 
     @Test
@@ -473,6 +491,7 @@ class TimelineScoringKafkaConsumerTest {
                 .should()
                 .recordParadoxCascadeFact(
                         GAME_ID, 2, payload.paradoxId(), payload.affectedEventId(), detonatedByPlayerIds);
+        then(completionChecker).should().tryComplete(GAME_ID, 2);
         then(contextRepository).shouldHaveNoMoreInteractions();
     }
 

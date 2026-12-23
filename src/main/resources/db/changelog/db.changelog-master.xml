@@ -45,6 +45,7 @@
     <include file="db/changelog/action/009-create-declaration-phase.xml"/>
     <include file="db/changelog/action/010-create-reactive-offer.xml"/>
     <include file="db/changelog/action/011-private-round-plans.xml"/>
+    <include file="db/changelog/action/012-paradox-closure.xml"/>
 
     <!-- Simulation module -->
     <include file="db/changelog/simulation/001-create-simulation-execution.xml"/>

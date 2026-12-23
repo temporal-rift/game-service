@@ -15,6 +15,11 @@ interface ScoringContextPlayerJpaRepository extends JpaRepository<ScoringContext
 
     List<ScoringContextPlayerJpaEntity> findAllByGameId(UUID gameId);
 
+    @Query(value = """
+                    SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS scoring_lock
+                    """, nativeQuery = true)
+    int lockScoring(@Param("lockKey") String lockKey);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select player from ScoringContextPlayerJpaEntity player "
             + "where player.gameId = :gameId and player.playerId = :playerId")

@@ -689,7 +689,12 @@ class UpdateScoresCommandHandlerTest {
         }
 
         @Override
-        public int requiredAppliedOutcomeCount(UUID gameId, int eraNumber) {
+        public List<EraResolutionCompleted.TerminalResolution> terminalResolutions(UUID gameId, int eraNumber) {
+            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
+        }
+
+        @Override
+        public List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
         }
 

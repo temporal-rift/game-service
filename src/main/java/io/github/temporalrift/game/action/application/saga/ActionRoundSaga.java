@@ -36,5 +36,9 @@ interface ActionRoundSaga {
     /**
      * Metadata needed by the timer scheduler after the saga start transaction commits.
      */
-    record StartResult(UUID sagaId, Instant timerExpiresAt) {}
+    record StartResult(UUID sagaId, Instant timerExpiresAt, boolean created) {
+        StartResult(UUID sagaId, Instant timerExpiresAt) {
+            this(sagaId, timerExpiresAt, true);
+        }
+    }
 }

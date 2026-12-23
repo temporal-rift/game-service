@@ -62,11 +62,4 @@ class EraResolutionBarrierStore {
                 .map(EraResolutionCompleted.TerminalResolution::eventId)
                 .collect(Collectors.toUnmodifiableSet());
     }
-
-    int appliedOutcomeCount(UUID gameId, int eraNumber) {
-        return (int) terminalResolutions(gameId, eraNumber).stream()
-                .filter(resolution ->
-                        resolution.terminalState() == EraResolutionCompleted.TerminalState.OUTCOME_APPLIED)
-                .count();
-    }
 }

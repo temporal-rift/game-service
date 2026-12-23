@@ -129,13 +129,18 @@ class ScoringPersistenceIT {
         var detonatedByPlayerIds = List.of(UUID.randomUUID());
         contextRepository.recordParadoxCascadeFact(gameId, 5, paradoxId, affectedEventId, detonatedByPlayerIds);
 
-        // getRequired is called for era 1, but the fact keeps its own era (5) — proves consuming a
-        // fact during a later scoring pass doesn't misattribute it to that pass's era.
-        var firstContext = contextRepository.getRequired(gameId, 1);
+        contextRepository.saveEraResolutionCompleted(new EraResolutionCompleted(
+                gameId,
+                5,
+                List.of(new EraResolutionCompleted.TerminalResolution(
+                        affectedEventId, 0, EraResolutionCompleted.TerminalState.CASCADED, null))));
+        assertThat(contextRepository.getRequired(gameId, 1).paradoxCascadeFacts())
+                .isEmpty();
+        var firstContext = contextRepository.getRequired(gameId, 5);
         assertThat(firstContext.paradoxCascadeFacts())
                 .containsExactly(new ParadoxCascadeScoringFact(paradoxId, affectedEventId, detonatedByPlayerIds, 5));
 
-        var secondContext = contextRepository.getRequired(gameId, 2);
+        var secondContext = contextRepository.getRequired(gameId, 5);
         assertThat(secondContext.paradoxCascadeFacts()).isEmpty();
     }
 

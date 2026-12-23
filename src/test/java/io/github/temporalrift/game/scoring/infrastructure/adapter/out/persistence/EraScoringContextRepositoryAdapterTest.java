@@ -452,7 +452,7 @@ class EraScoringContextRepositoryAdapterTest {
     }
 
     @Test
-    void eraResolutionCompleted_and_requiredAppliedOutcomeCount_readTheResolutionBarrier() {
+    void eraResolutionCompleted_and_terminalResolutions_readTheResolutionBarrier() {
         var gameId = UUID.randomUUID();
         var resolution = new EraResolutionCompleted(
                 gameId,
@@ -469,7 +469,7 @@ class EraScoringContextRepositoryAdapterTest {
                 .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(resolution)));
 
         assertThat(adapter.eraResolutionCompleted(gameId, 2)).isTrue();
-        assertThat(adapter.requiredAppliedOutcomeCount(gameId, 2)).isOne();
+        assertThat(adapter.terminalResolutions(gameId, 2)).isEqualTo(resolution.terminalResolutions());
     }
 
     @Test
@@ -489,12 +489,12 @@ class EraScoringContextRepositoryAdapterTest {
     }
 
     @Test
-    void requiredAppliedOutcomeCount_defaultsToZeroWithoutAResolutionBarrier() {
+    void terminalResolutions_defaultsToEmptyWithoutAResolutionBarrier() {
         var gameId = UUID.randomUUID();
         given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(gameId, 2))
                 .willReturn(Optional.empty());
 
-        assertThat(adapter.requiredAppliedOutcomeCount(gameId, 2)).isZero();
+        assertThat(adapter.terminalResolutions(gameId, 2)).isEmpty();
     }
 
     @Test
@@ -1454,12 +1454,19 @@ class EraScoringContextRepositoryAdapterTest {
         factEntity.setAffectedEventId(affectedEventId);
         factEntity.setDetonatedByPlayerIds(detonatedByPlayerIds);
         factEntity.setConsumed(false);
-        given(paradoxCascadeFactJpaRepository.findAllByGameIdAndConsumedFalseWithLock(gameId))
+        var resolution = new EraResolutionCompleted(
+                gameId,
+                1,
+                List.of(new EraResolutionCompleted.TerminalResolution(
+                        affectedEventId, 0, EraResolutionCompleted.TerminalState.CASCADED, null)));
+        given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(gameId, 1))
+                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(resolution)));
+        given(paradoxCascadeFactJpaRepository.findPendingWithLock(gameId, 1, java.util.Set.of(affectedEventId)))
                 .willReturn(List.of(factEntity));
         given(paradoxCascadeFactJpaRepository.findDistinctConsumedAffectedEventIds(gameId))
                 .willReturn(List.of(alreadyPenalizedEventId));
 
-        var context = adapter.getRequired(gameId, 2);
+        var context = adapter.getRequired(gameId, 1);
 
         assertThat(context.paradoxCascadeFacts())
                 .containsExactly(new ParadoxCascadeScoringFact(paradoxId, affectedEventId, detonatedByPlayerIds, 1));

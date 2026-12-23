@@ -26,6 +26,13 @@ class ActionRoundSagaStateManager {
         this.repository = repository;
     }
 
+    /** Lock even an absent round so simultaneous first deliveries cannot both create it. */
+    @Transactional
+    Optional<ActionRoundSagaState> lockOpening(UUID gameId, int eraNumber, int roundNumber) {
+        repository.lockOpening(gameId, eraNumber, roundNumber);
+        return repository.findByGameIdAndEraNumberAndRoundNumber(gameId, eraNumber, roundNumber);
+    }
+
     @Transactional
     ActionRoundSagaState initWaiting(
             UUID sagaId, UUID gameId, int eraNumber, int roundNumber, List<UUID> playerIds, Instant timerExpiresAt) {

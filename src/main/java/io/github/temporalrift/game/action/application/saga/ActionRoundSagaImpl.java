@@ -140,6 +140,11 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
             List<UUID> playerIds,
             List<UUID> activePlayerIds,
             ActionMode actionMode) {
+        var previous = stateManager.lockOpening(gameId, eraNumber, roundNumber);
+        if (previous.isPresent()) {
+            var existing = previous.orElseThrow();
+            return new StartResult(existing.sagaId(), existing.timerExpiresAt(), false);
+        }
         // Declaration handlers lock one player row before checking the Round-1 boundary. Locking
         // every player row here prevents a declaration from being accepted after we read it but
         // before the round is created: either this transaction sees it, or the handler sees Round 1.

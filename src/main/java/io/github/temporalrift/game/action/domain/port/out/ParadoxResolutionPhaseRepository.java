@@ -7,6 +7,10 @@ import io.github.temporalrift.game.action.domain.paradoxresolutionphase.ParadoxR
 
 public interface ParadoxResolutionPhaseRepository {
 
+    boolean isClosed(UUID gameId, int eraNumber);
+
+    void recordClosure(UUID gameId, int eraNumber);
+
     ParadoxResolutionPhase save(ParadoxResolutionPhase phase);
 
     Optional<ParadoxResolutionPhase> findByGameIdAndEraNumber(UUID gameId, int eraNumber);

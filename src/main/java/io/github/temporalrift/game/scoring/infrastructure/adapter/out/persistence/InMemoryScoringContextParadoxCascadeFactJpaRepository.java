@@ -2,6 +2,7 @@ package io.github.temporalrift.game.scoring.infrastructure.adapter.out.persisten
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.InMemoryDatabase;
@@ -22,9 +23,23 @@ class InMemoryScoringContextParadoxCascadeFactJpaRepository
     }
 
     @Override
-    public List<ScoringContextParadoxCascadeFactJpaEntity> findAllByGameIdAndConsumedFalseWithLock(UUID gameId) {
+    public List<UUID> pendingEventIds(UUID gameId, int eraNumber) {
+        return findMatching(fact ->
+                        fact.getGameId().equals(gameId) && fact.getEraNumber() == eraNumber && !fact.isConsumed())
+                .stream()
+                .map(ScoringContextParadoxCascadeFactJpaEntity::getAffectedEventId)
+                .distinct()
+                .toList();
+    }
+
+    @Override
+    public List<ScoringContextParadoxCascadeFactJpaEntity> findPendingWithLock(
+            UUID gameId, int eraNumber, Set<UUID> events) {
         return findMatchingForUpdate(
-                fact -> fact.getGameId().equals(gameId) && !fact.isConsumed(),
+                fact -> fact.getGameId().equals(gameId)
+                        && fact.getEraNumber() == eraNumber
+                        && events.contains(fact.getAffectedEventId())
+                        && !fact.isConsumed(),
                 Comparator.comparing(fact -> fact.getId().toString()));
     }
 

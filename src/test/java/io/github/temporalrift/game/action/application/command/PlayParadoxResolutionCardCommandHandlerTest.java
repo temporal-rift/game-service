@@ -143,6 +143,17 @@ class PlayParadoxResolutionCardCommandHandlerTest {
     }
 
     @Test
+    void closureOverridesAnOpenRowFromAnOlderWriter() {
+        given(phaseRepository.findByGameIdAndEraNumberWithLock(GAME_ID, ERA)).willReturn(Optional.of(openPhase()));
+        given(phaseRepository.isClosed(GAME_ID, ERA)).willReturn(true);
+        var command = command();
+        assertThatExceptionOfType(ParadoxResolutionPhaseNotOpenException.class)
+                .isThrownBy(() -> handler.handle(command));
+        then(playerStateRepository).shouldHaveNoInteractions();
+        then(actionEventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
     void rejectsWhenNoMatchingPhaseExists() {
         given(phaseRepository.findByGameIdAndEraNumberWithLock(GAME_ID, ERA)).willReturn(Optional.empty());
         var command = command();
@@ -278,7 +289,8 @@ class PlayParadoxResolutionCardCommandHandlerTest {
         given(reactiveOfferRepository.findByGameIdAndEraNumberAndPlayerIdWithLock(GAME_ID, ERA, PLAYER_ID))
                 .willReturn(Optional.of(offer));
 
-        assertThatExceptionOfType(CardNotInHandException.class).isThrownBy(() -> handler.handle(command()));
+        var command = command();
+        assertThatExceptionOfType(CardNotInHandException.class).isThrownBy(() -> handler.handle(command));
         assertThat(offer.status()).isEqualTo(ReactiveOfferStatus.OFFERED);
         assertThat(phase.submittedPlayerIds()).isEmpty();
         then(phaseRepository).should(never()).save(any());
@@ -296,7 +308,8 @@ class PlayParadoxResolutionCardCommandHandlerTest {
         given(reactiveOfferRepository.findByGameIdAndEraNumberAndPlayerIdWithLock(GAME_ID, ERA, PLAYER_ID))
                 .willReturn(Optional.empty());
 
-        assertThatExceptionOfType(CardNotInHandException.class).isThrownBy(() -> handler.handle(command()));
+        var command = command();
+        assertThatExceptionOfType(CardNotInHandException.class).isThrownBy(() -> handler.handle(command));
         assertThat(phase.submittedPlayerIds()).isEmpty();
         then(reactiveOfferRepository).should(never()).createIfAbsent(any());
         then(reactiveOfferRepository).should(never()).save(any());

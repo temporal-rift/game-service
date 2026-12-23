@@ -15,17 +15,26 @@ import io.github.temporalrift.game.shared.infrastructure.adapter.out.memory.Tabl
 class InMemoryScoringContextPlayerJpaRepository extends InMemoryJpaRepository<ScoringContextPlayerJpaEntity, UUID>
         implements ScoringContextPlayerJpaRepository {
 
+    private final InMemoryDatabase database;
+
     InMemoryScoringContextPlayerJpaRepository(InMemoryDatabase database) {
         super(
                 database,
                 TableDefinition.<UUID, ScoringContextPlayerJpaEntity>of(
                                 "scoring_context_player", ScoringContextPlayerJpaEntity::getId)
                         .unique("game_player", player -> key(player.getGameId(), player.getPlayerId())));
+        this.database = database;
     }
 
     @Override
     public List<ScoringContextPlayerJpaEntity> findAllByGameId(UUID gameId) {
         return findMatching(player -> player.getGameId().equals(gameId));
+    }
+
+    @Override
+    public int lockScoring(String lockKey) {
+        database.lockUntilTransactionEnds(lockKey);
+        return 1;
     }
 
     @Override

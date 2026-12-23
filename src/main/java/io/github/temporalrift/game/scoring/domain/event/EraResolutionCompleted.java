@@ -7,7 +7,12 @@ import java.util.UUID;
 public record EraResolutionCompleted(UUID gameId, int eraNumber, List<TerminalResolution> terminalResolutions) {
 
     public record TerminalResolution(
-            UUID eventId, int revealIndex, TerminalState terminalState, UUID winningOutcomeId) {}
+            UUID eventId, int revealIndex, TerminalState terminalState, UUID winningOutcomeId) {
+        public boolean matches(OutcomeApplied outcome) {
+            return eventId.equals(outcome.eventId())
+                    && (winningOutcomeId == null || winningOutcomeId.equals(outcome.winningOutcomeId()));
+        }
+    }
 
     public enum TerminalState {
         OUTCOME_APPLIED,

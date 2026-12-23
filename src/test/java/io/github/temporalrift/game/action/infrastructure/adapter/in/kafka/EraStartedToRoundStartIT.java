@@ -245,12 +245,27 @@ class EraStartedToRoundStartIT {
         // One private availability fact per player, committed with the round open.
         assertThat(availabilityFacts(gameId)).isEqualTo(playerIds.size());
 
-        // A repeated open of the same round is rejected as a whole and leaves each player with a single fact.
-        transactionTemplate.executeWithoutResult(_ -> applicationEventPublisher.publishEvent(
-                new StartActionRoundRequested(gameId, eraNumber, roundNumber, playerIds, playerIds)));
-        await().during(Duration.ofSeconds(2))
-                .atMost(Duration.ofSeconds(5))
-                .untilAsserted(() -> assertThat(availabilityFacts(gameId)).isEqualTo(playerIds.size()));
+        // Two independent deliveries must both complete without repeating the committed round's effects.
+        await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(completedStarts(gameId)).isPositive());
+        var previous = completedStarts(gameId);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            transactionTemplate.executeWithoutResult(_ -> applicationEventPublisher.publishEvent(
+                    new StartActionRoundRequested(gameId, eraNumber, roundNumber, playerIds, playerIds)));
+        }
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            assertThat(completedStarts(gameId)).isGreaterThanOrEqualTo(previous + 2);
+            assertThat(availabilityFacts(gameId)).isEqualTo(playerIds.size());
+        });
+    }
+
+    private int completedStarts(UUID gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM event_publication WHERE event_type = ? AND serialized_event LIKE ? "
+                        + "AND completion_date IS NOT NULL",
+                Integer.class,
+                StartActionRoundRequested.class.getName(),
+                "%" + gameId + "%");
     }
 
     private Integer availabilityFacts(UUID gameId) {

@@ -41,6 +41,8 @@ public record ObjectiveState(
 
     public record Links(Instant observed, int active, Set<UUID> confirmed, Target pending) {}
 
+    public record PendingWriting(Target target, boolean voided) {}
+
     public record Actor(
             Set<UUID> preview,
             Set<Target> commitments,
@@ -49,7 +51,12 @@ public record ObjectiveState(
             List<Reservation> reserved,
             List<Reservation> awaiting,
             List<Links> links,
-            Set<Integer> marks) {
+            Set<Integer> marks,
+            List<PendingWriting> pendingWritings) {
+        public Actor {
+            pendingWritings = pendingWritings == null ? new ArrayList<>() : new ArrayList<>(pendingWritings);
+        }
+
         public Actor() {
             this(
                     new HashSet<>(),
@@ -59,11 +66,17 @@ public record ObjectiveState(
                     new ArrayList<>(),
                     new ArrayList<>(),
                     new ArrayList<>(),
-                    new HashSet<>());
+                    new HashSet<>(),
+                    List.of());
         }
 
         public boolean written() {
             return !commitments.isEmpty();
+        }
+
+        private boolean awaitingEvidence() {
+            return !awaiting.isEmpty()
+                    || commitments.stream().anyMatch(t -> !active.contains(t) && !voided.contains(t));
         }
 
         public boolean live(UUID event) {
@@ -151,10 +164,7 @@ public record ObjectiveState(
 
     /** Keep a verified opening durable while private activation facts catch up. */
     public boolean releasePending() {
-        if (pending.isEmpty()
-                || actors.values().stream()
-                        .anyMatch(a -> !a.awaiting().isEmpty()
-                                || (a.written() && a.active().isEmpty()))) {
+        if (pending.isEmpty() || actors.values().stream().anyMatch(Actor::awaitingEvidence)) {
             return false;
         }
         opening.addAll(pending);
@@ -162,12 +172,45 @@ public record ObjectiveState(
         return true;
     }
 
+    /** Evidence can precede activation. Only a fresh draw matching an awaiting coordinate may retain it. */
+    public void writing(UUID player, Target target, boolean voided) {
+        var actor = actors.get(player);
+        if (actor == null) {
+            return;
+        }
+        if (actor.commitments().contains(target)) {
+            actor.writing(target, voided);
+        } else if (!ready() && actor.awaiting().stream().map(this::drawnTarget).anyMatch(target::equals)) {
+            var pending = actor.pendingWritings();
+            if (voided) {
+                pending.removeIf(w -> w.target().equals(target));
+            }
+            if (pending.stream().noneMatch(w -> w.target().equals(target))) {
+                pending.add(new PendingWriting(target, voided));
+            }
+        }
+    }
+
     public void resolve(UUID player, Reservation reservation, Target bound) {
         var actor = actor(player);
         if (ready() || !actor.awaiting().contains(reservation)) {
             return;
         }
-        var match = draw.stream()
+        if (!Objects.equals(bound, drawnTarget(reservation))) {
+            return;
+        }
+        actor.awaiting().clear();
+        if (bound != null) {
+            actor.commitments().add(bound);
+            actor.pendingWritings().stream()
+                    .filter(w -> w.target().equals(bound))
+                    .forEach(w -> actor.writing(bound, w.voided()));
+        }
+        actor.pendingWritings().clear();
+    }
+
+    private Target drawnTarget(Reservation reservation) {
+        return draw.stream()
                 .filter(d -> d.fresh()
                         && reservation.catalogEventId().equals(d.catalogId())
                         && reservation.outcomeIndex() >= 0
@@ -175,13 +218,6 @@ public record ObjectiveState(
                 .map(d -> new Target(d.eventId(), d.outcomes().get(reservation.outcomeIndex())))
                 .findFirst()
                 .orElse(null);
-        if (!Objects.equals(bound, match)) {
-            return;
-        }
-        actor.awaiting().clear();
-        if (bound != null) {
-            actor.commitments().add(bound);
-        }
     }
 
     public int weight(UUID event, UUID outcome) {

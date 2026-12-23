@@ -172,6 +172,27 @@ class ActionRoundSagaImplTest {
     class StartTests {
 
         @Test
+        void replayReturnsThePersistedIdentityWithoutReopening() {
+            var previous = new ActionRoundSagaState(
+                    UUID.randomUUID(),
+                    GAME_ID,
+                    ERA_NUMBER,
+                    ROUND_NUMBER,
+                    ActionRoundSagaStatus.COMPLETED,
+                    List.of(),
+                    Instant.EPOCH);
+            given(stateManager.lockOpening(GAME_ID, ERA_NUMBER, ROUND_NUMBER)).willReturn(Optional.of(previous));
+
+            var result = saga.start(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_IDS, PLAYER_IDS);
+
+            assertThat(result.created()).isFalse();
+            assertThat(result.sagaId()).isEqualTo(previous.sagaId());
+            then(actionRoundRepository).shouldHaveNoInteractions();
+            then(actionEventPublisher).shouldHaveNoInteractions();
+            then(availabilityReporter).shouldHaveNoInteractions();
+        }
+
+        @Test
         @DisplayName("creates saga state with WAITING status, saves round, and publishes ActionRoundStarted")
         void start_createsWaitingStateAndReturnsTimerMetadata() {
             // given
