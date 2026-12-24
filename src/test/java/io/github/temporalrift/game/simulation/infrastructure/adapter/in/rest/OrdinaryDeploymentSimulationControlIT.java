@@ -26,14 +26,14 @@ import io.github.temporalrift.game.TestSecurityConfig;
 import io.github.temporalrift.game.shared.infrastructure.config.SecurityConfig;
 import io.github.temporalrift.game.simulation.infrastructure.config.SimulationControlSecurityConfig;
 
-@WebMvcTest(controllers = OrdinaryDeploymentSimulationControlTest.Probe.class)
+@WebMvcTest(controllers = OrdinaryDeploymentSimulationControlIT.Probe.class)
 @Import({
     SecurityConfig.class,
     SimulationControlSecurityConfig.class,
     TestSecurityConfig.class,
-    OrdinaryDeploymentSimulationControlTest.Probe.class
+    OrdinaryDeploymentSimulationControlIT.Probe.class
 })
-class OrdinaryDeploymentSimulationControlTest {
+class OrdinaryDeploymentSimulationControlIT {
 
     @Autowired
     MockMvc mockMvc;

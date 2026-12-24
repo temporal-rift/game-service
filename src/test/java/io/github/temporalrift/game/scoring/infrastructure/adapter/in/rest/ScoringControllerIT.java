@@ -32,7 +32,7 @@ import io.github.temporalrift.game.shared.infrastructure.config.SecurityConfig;
 
 @WebMvcTest(ScoringController.class)
 @Import({SecurityConfig.class, TestSecurityConfig.class})
-class ScoringControllerTest {
+class ScoringControllerIT {
 
     static final UUID GAME_ID = UUID.randomUUID();
     static final UUID PLAYER_ID = UUID.randomUUID();

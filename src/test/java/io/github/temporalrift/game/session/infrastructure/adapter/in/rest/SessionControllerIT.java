@@ -48,7 +48,7 @@ import io.github.temporalrift.game.shared.infrastructure.config.SecurityConfig;
 
 @WebMvcTest(SessionController.class)
 @Import({SecurityConfig.class, TestSecurityConfig.class})
-class SessionControllerTest {
+class SessionControllerIT {
 
     @Autowired
     MockMvc mockMvc;

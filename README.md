@@ -143,8 +143,11 @@ the original weighted deal. Re-delivery of an era start retains the original off
 ## Build and test
 
 ```bash
-# All tests (unit + integration via Testcontainers)
+# Unit tests
 mvn test
+
+# Full suite, including integration tests on main
+mvn verify
 
 # Single test class
 mvn test -Dtest="LobbyTest"
@@ -153,7 +156,7 @@ mvn test -Dtest="LobbyTest"
 mvn test -Dtest="*ArchitectureTest"
 
 # Integration test (Testcontainers PostgreSQL + Kafka + Modulith verify)
-mvn test -Dtest="GameServiceApplicationIT"
+mvn verify -Dit.test="GameServiceApplicationIT"
 
 # Mutation testing over the domain/application unit suite (on demand, not CI)
 mvn test-compile pitest:mutationCoverage
