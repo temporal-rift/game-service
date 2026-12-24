@@ -12,7 +12,7 @@ import io.github.temporalrift.game.contract.SimulationPortContracts;
 
 /** Runs every port contract against the adapters over the in-memory store. */
 @InMemoryPersistenceTest
-class InMemoryPortContractTest
+class InMemoryPortContractIT
         implements ProcessedEventPortContract,
                 SessionPortContracts.LobbyPortContract,
                 SessionPortContracts.GamePortContract,
