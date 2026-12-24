@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolutionPhaseStartedPayload;
 import io.github.temporalrift.game.action.application.ParadoxResolutionCardsOffering;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.ParadoxResolutionPhase;
@@ -136,7 +135,7 @@ class ParadoxResolutionPhaseKafkaConsumer {
     }
 
     private void closePhase(TimelineEventEnvelope envelope, Message<Object> message) {
-        var completed = MessagePayloads.read(objectMapper, message, EraResolutionCompletedPayload.class);
+        var completed = MessagePayloads.readEraClosure(objectMapper, message);
         if (!envelope.matchesGameId(completed.gameId())) {
             return;
         }

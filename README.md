@@ -21,11 +21,12 @@ it first. Do not start an older Game consumer or sweep while any such era
 is pending. If recovery cannot finish, retain both upgraded versions and
 recover missing records before retrying rollback.
 
-For legacy scoring, an era stays pending until Game has applied every result named
-in `actionFactEventIds` on `EraResolutionCompleted`. The separate
-`mimicCopyEventIds` list is required only when copied transfers are mandatory.
-An omitted list preserves compatibility with earlier publishers. A present empty
-list says that Timeline emitted no results of that category.
+Every `EraResolutionCompleted` must include `actionFactEventIds`,
+`mimicCopyEventIds`, `chainFactEventIds`, `objectiveEvaluations` and
+`terminalResolutions`. Game rejects omitted or null lists before applying the
+closure. Empty evidence lists mean that Timeline emitted no results of that
+category. Scoring waits for the named action and chain receipts. It also waits
+for copy receipts when copied transfers are mandatory.
 
 For a stalled era, compare the declared envelope IDs with processed event receipts
 for `scoring.timeline-events.ACTION.<gameId>.<eraNumber>` and, when required,
