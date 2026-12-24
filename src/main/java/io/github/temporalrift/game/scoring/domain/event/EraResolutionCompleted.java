@@ -12,15 +12,13 @@ public record EraResolutionCompleted(
         List<UUID> actionFactEventIds,
         List<UUID> mimicCopyEventIds) {
     public EraResolutionCompleted {
-        chainFactEventIds = unique(chainFactEventIds);
-        actionFactEventIds = unique(actionFactEventIds);
-        mimicCopyEventIds = unique(mimicCopyEventIds);
+        // A missing list is legacy input. Only an explicit empty list attests to no results.
+        chainFactEventIds = chainFactEventIds == null ? null : unique(chainFactEventIds);
+        actionFactEventIds = actionFactEventIds == null ? null : unique(actionFactEventIds);
+        mimicCopyEventIds = mimicCopyEventIds == null ? null : unique(mimicCopyEventIds);
     }
 
     private static List<UUID> unique(List<UUID> ids) {
-        if (ids == null) {
-            return null;
-        }
         if (ids.stream().distinct().count() != ids.size()) {
             throw new IllegalArgumentException("Duplicate scoring fact identity");
         }

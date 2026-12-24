@@ -4,6 +4,23 @@ Spring Modulith service that owns the full game lifecycle: lobby management, gam
 
 ## Recovering delayed scoring results
 
+Before upgrading, pause game creation, finish active eras on the current
+versions and drain pending Timeline records, parked results and scoring work.
+Confirm there are no open eras or unresolved closures. Upgrade every Game
+consumer and sweep worker before enabling the upgraded Timeline writer.
+Verify that no old consumer remains in the group before resuming ingress.
+Old Game versions wrote a global claim without the scoped receipt. Replaying
+such a claimed record cannot create that receipt. If versions overlapped,
+keep the affected era paused and reconcile its original applied results and
+envelope IDs before resuming. A global claim alone cannot establish application.
+
+For rollback, pause ingress and game creation. Keep the upgraded Game readers
+and sweep workers until every evidence-bearing era is complete, including
+closures still queued for delivery. Drain the new Timeline writer and revert
+it first. Do not start an older Game consumer or sweep while any such era
+is pending. If recovery cannot finish, retain both upgraded versions and
+recover missing records before retrying rollback.
+
 For legacy scoring, an era stays pending until Game has applied every result named
 in `actionFactEventIds` on `EraResolutionCompleted`. The separate
 `mimicCopyEventIds` list is required only when copied transfers are mandatory.
