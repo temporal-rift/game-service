@@ -5,14 +5,30 @@ import java.util.UUID;
 
 /** Durable terminal-resolution barrier received from the timeline service. */
 public record EraResolutionCompleted(
-        UUID gameId, int eraNumber, List<TerminalResolution> terminalResolutions, List<UUID> chainFactEventIds) {
+        UUID gameId,
+        int eraNumber,
+        List<TerminalResolution> terminalResolutions,
+        List<UUID> chainFactEventIds,
+        List<UUID> actionFactEventIds,
+        List<UUID> mimicCopyEventIds) {
     public EraResolutionCompleted {
-        if (chainFactEventIds != null) {
-            chainFactEventIds = List.copyOf(chainFactEventIds);
-            if (chainFactEventIds.stream().distinct().count() != chainFactEventIds.size()) {
-                throw new IllegalArgumentException("Duplicate chain fact identity");
-            }
+        chainFactEventIds = unique(chainFactEventIds);
+        actionFactEventIds = unique(actionFactEventIds);
+        mimicCopyEventIds = unique(mimicCopyEventIds);
+    }
+
+    private static List<UUID> unique(List<UUID> ids) {
+        if (ids == null) {
+            return null;
         }
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw new IllegalArgumentException("Duplicate scoring fact identity");
+        }
+        return List.copyOf(ids);
+    }
+
+    public EraResolutionCompleted(UUID gameId, int eraNumber, List<TerminalResolution> terminals, List<UUID> chains) {
+        this(gameId, eraNumber, terminals, chains, null, null);
     }
 
     public EraResolutionCompleted(UUID gameId, int eraNumber, List<TerminalResolution> terminals) {

@@ -695,6 +695,11 @@ class UpdateScoresCommandHandlerTest {
         }
 
         @Override
+        public boolean missingActionFacts(UUID gameId, int eraNumber, boolean requireCopy) {
+            throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
+        }
+
+        @Override
         public boolean missingChainFacts(UUID gameId, int eraNumber) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
         }

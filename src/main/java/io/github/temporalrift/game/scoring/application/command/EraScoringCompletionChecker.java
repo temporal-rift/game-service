@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted.TerminalState;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
 
@@ -20,18 +21,21 @@ import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxR
 public class EraScoringCompletionChecker {
 
     private final EraScoringContextRepository contextRepository;
+    private final ScoreRulesPort scoreRules;
     private final TimelineOutcomeInboxRepository outcomeInboxRepository;
     private final ScoringEraCompletionRepository scoringEraCompletionRepository;
     private final UpdateScoresCommandHandler updateScoresCommandHandler;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     public EraScoringCompletionChecker(
+            ScoreRulesPort scoreRules,
             EraScoringContextRepository contextRepository,
             TimelineOutcomeInboxRepository outcomeInboxRepository,
             ScoringEraCompletionRepository scoringEraCompletionRepository,
             UpdateScoresCommandHandler updateScoresCommandHandler,
             ApplicationEventPublisher applicationEventPublisher) {
         this.contextRepository = Objects.requireNonNull(contextRepository);
+        this.scoreRules = Objects.requireNonNull(scoreRules);
         this.outcomeInboxRepository = Objects.requireNonNull(outcomeInboxRepository);
         this.scoringEraCompletionRepository = Objects.requireNonNull(scoringEraCompletionRepository);
         this.updateScoresCommandHandler = Objects.requireNonNull(updateScoresCommandHandler);
@@ -49,7 +53,8 @@ public class EraScoringCompletionChecker {
             return;
         }
         if (!contextRepository.eraResolutionCompleted(gameId, eraNumber)
-                || contextRepository.missingChainFacts(gameId, eraNumber)) {
+                || contextRepository.missingChainFacts(gameId, eraNumber)
+                || contextRepository.missingActionFacts(gameId, eraNumber, scoreRules.mimicRequiresCopiedTransfer())) {
             return;
         }
         resolveOutstanding(gameId, eraNumber);

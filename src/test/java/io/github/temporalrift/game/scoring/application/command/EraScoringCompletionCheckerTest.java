@@ -24,6 +24,7 @@ import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted.T
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted.TerminalState;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationResolved;
@@ -36,6 +37,9 @@ class EraScoringCompletionCheckerTest {
 
     @Mock
     EraScoringContextRepository contextRepository;
+
+    @Mock
+    ScoreRulesPort scoreRules;
 
     @Mock
     TimelineOutcomeInboxRepository outcomeInboxRepository;
@@ -51,6 +55,19 @@ class EraScoringCompletionCheckerTest {
 
     @InjectMocks
     EraScoringCompletionChecker checker;
+
+    @Test
+    void copiedTransferRuleRequiresMimicEvidenceBeforeScoring() {
+        given(contextRepository.actionFactsReady(GAME_ID, ERA_NUMBER)).willReturn(true);
+        given(contextRepository.eraResolutionCompleted(GAME_ID, ERA_NUMBER)).willReturn(true);
+        given(scoreRules.mimicRequiresCopiedTransfer()).willReturn(true);
+        given(contextRepository.missingActionFacts(GAME_ID, ERA_NUMBER, true)).willReturn(true);
+
+        checker.tryComplete(GAME_ID, ERA_NUMBER);
+
+        then(contextRepository).should().missingActionFacts(GAME_ID, ERA_NUMBER, true);
+        then(scoringEraCompletionRepository).shouldHaveNoInteractions();
+    }
 
     @Test
     @DisplayName("action facts not ready — scoring not attempted at all")

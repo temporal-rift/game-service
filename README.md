@@ -2,6 +2,21 @@
 
 Spring Modulith service that owns the full game lifecycle: lobby management, game sessions, action rounds, and scoring.
 
+## Recovering delayed scoring results
+
+For legacy scoring, an era stays pending until Game has applied every result named
+in `actionFactEventIds` on `EraResolutionCompleted`. The separate
+`mimicCopyEventIds` list is required only when copied transfers are mandatory.
+An omitted list preserves compatibility with earlier publishers. A present empty
+list says that Timeline emitted no results of that category.
+
+For a stalled era, compare the declared envelope IDs with processed event receipts
+for `scoring.timeline-events.ACTION.<gameId>.<eraNumber>` and, when required,
+`scoring.timeline-events.MIMIC.<gameId>.<eraNumber>`. Recover the original parked
+record with its headers and identity intact. Applying the last result retries
+completion, and the scoring sweep covers concurrent commits. Never insert a
+receipt manually or publish a replacement closure to bypass a missing result.
+
 ## Objective games and printed events
 
 New two-slot games pin five eras and at most one mark per player per era in

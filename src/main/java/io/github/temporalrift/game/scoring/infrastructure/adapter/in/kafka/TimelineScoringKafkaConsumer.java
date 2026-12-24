@@ -12,6 +12,7 @@ import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelCon
 import static io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PARADOX_CASCADED_EVENT_TYPE;
 
 import java.util.Set;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +37,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.game.scoring.application.command.EraScoringCompletionChecker;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository.Receipt;
 import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxRepository;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
@@ -208,13 +210,13 @@ class TimelineScoringKafkaConsumer {
         completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
-    // Published at its round's close, so it precedes the same game's EraResolutionCompleted on this partition.
     private void handleMimicCopyResolved(Message<Object> message, TimelineEventEnvelope envelope) {
         var event = wireMapper.fromWire(read(message, MimicCopyResolvedPayload.class));
         if (!envelope.matchesGameId(event.gameId())) {
             return;
         }
         contextRepository.recordMimicCopy(event);
+        received(envelope, event.gameId(), event.eraNumber(), Receipt.MIMIC);
     }
 
     private void handleParadoxCascaded(Message<Object> message, TimelineEventEnvelope envelope) {
@@ -242,15 +244,22 @@ class TimelineScoringKafkaConsumer {
                 event.corruptingPlayerId(),
                 event.targetEventId(),
                 event.tookEffect());
+        received(envelope, event.gameId(), event.eraNumber(), Receipt.ACTION);
     }
 
-    // Published during round replay, so it precedes the same game's EraResolutionCompleted on this partition.
     private void handleAnnihilationResolved(Message<Object> message, TimelineEventEnvelope envelope) {
         var event = wireMapper.fromWire(read(message, AnnihilationResolvedPayload.class));
         if (!envelope.matchesGameId(event.gameId())) {
             return;
         }
         contextRepository.recordAnnihilation(event);
+        received(envelope, event.gameId(), event.eraNumber(), Receipt.ACTION);
+    }
+
+    // The global delivery claim alone cannot prove that the correct era and category were applied.
+    private void received(TimelineEventEnvelope envelope, UUID gameId, int eraNumber, Receipt receipt) {
+        processedEventRepository.tryMarkProcessed(envelope.eventId(), receipt.consumer(gameId, eraNumber));
+        completionChecker.tryComplete(gameId, eraNumber);
     }
 
     private void handleEraResolutionCompleted(Message<Object> message, TimelineEventEnvelope envelope) {
