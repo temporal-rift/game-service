@@ -71,7 +71,7 @@ class PlayerScoreRepositoryAdapterTest {
     }
 
     @Test
-    void findAllByGameIdWithLock_readsHistoricalExposeReason() {
+    void findAllByGameIdWithLock_readsExposeRevealReason() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var scoreId = UUID.randomUUID();
@@ -86,7 +86,7 @@ class PlayerScoreRepositoryAdapterTest {
         var history = new PlayerScoreHistoryJpaEntity();
         history.setPlayerScoreId(scoreId);
         history.setEraNumber(1);
-        history.setReason("EXPOSE_CHANGED_PLAYER_BEHAVIOR");
+        history.setReason("EXPOSE_SIGNATURE_REVEALED");
         history.setPointsDelta(2);
         history.setNewTotal(2);
         given(historyJpaRepository.findAllByGameIdOrderByEraNumberAsc(gameId)).willReturn(List.of(history));
@@ -95,8 +95,8 @@ class PlayerScoreRepositoryAdapterTest {
                 .singleElement()
                 .satisfies(score -> assertThat(score.history())
                         .singleElement()
-                        .satisfies(entry ->
-                                assertThat(entry.reason()).isEqualTo(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR)));
+                        .satisfies(
+                                entry -> assertThat(entry.reason()).isEqualTo(ScoreReason.EXPOSE_SIGNATURE_REVEALED)));
     }
 
     @Test

@@ -105,11 +105,7 @@ public final class ScoreRulesTestValues {
         return switch (reason) {
             case ANNIHILATED_OUTCOME -> 3;
             case ANNIHILATION_WASTED -> 0;
-            case CORRUPTED_OPPONENT_CARD,
-                    CHAIN_LINK_ADDED,
-                    MIMIC_CONTRIBUTED_TO_WIN,
-                    EXPOSE_CHANGED_PLAYER_BEHAVIOR,
-                    EXPOSE_SIGNATURE_REVEALED -> 2;
+            case CORRUPTED_OPPONENT_CARD, CHAIN_LINK_ADDED, MIMIC_CONTRIBUTED_TO_WIN, EXPOSE_SIGNATURE_REVEALED -> 2;
             case EVENT_RESOLVED_AS_WRITTEN, SECRET_OUTCOME_WON -> 4;
             case DECLARED_OUTCOME_WON -> 5;
             case DECLARED_OUTCOME_WON_WITH_RALLY -> 6;

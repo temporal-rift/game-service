@@ -60,8 +60,7 @@ class RoundCancellationTest {
     }
 
     private static SubmittedAction.CardAction nullify(UUID playerId, UUID targetPlayerId) {
-        return new SubmittedAction.CardAction(
-                playerId, UUID.randomUUID(), CardType.NULLIFY, CardGrade.I, null, null, null, targetPlayerId);
+        return nullify(playerId, CardGrade.I, List.of(targetPlayerId));
     }
 
     private static SubmittedAction.CardAction nullify(UUID playerId, CardGrade grade, List<UUID> targetPlayerIds) {

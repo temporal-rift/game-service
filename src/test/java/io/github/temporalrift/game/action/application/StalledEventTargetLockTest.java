@@ -158,31 +158,6 @@ class StalledEventTargetLockTest {
     }
 
     @Test
-    @DisplayName("legacy scalar-target NULLIFY still cancels the Stall")
-    void legacyScalarNullifyStillCancelsStall() {
-        // Rows stored before the player-target list existed carry a scalar NULLIFY target;
-        // the shared cancellation rule honors them, so the Stall does not lock the event.
-        var eventId = UUID.randomUUID();
-        var staller = UUID.randomUUID();
-        var nullifier = UUID.randomUUID();
-        var legacyNullify = new SubmittedAction.CardAction(
-                nullifier,
-                UUID.randomUUID(),
-                CardType.NULLIFY,
-                CardGrade.I,
-                null,
-                null,
-                null,
-                null,
-                staller,
-                null,
-                null);
-        givenClosedRound(1, List.of(stallAction(staller, eventId), legacyNullify));
-
-        assertThat(lock.stalledEventIds(GAME_ID, ERA, 2)).isEmpty();
-    }
-
-    @Test
     @DisplayName("null target and round 1 never throw")
     void nullTargetAndRound1NeverThrow() {
         assertThatCode(() -> lock.requireEventNotStalled(GAME_ID, ERA, 2, null)).doesNotThrowAnyException();

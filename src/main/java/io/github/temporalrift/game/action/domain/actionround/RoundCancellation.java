@@ -22,13 +22,10 @@ public final class RoundCancellation {
         var cancelledPlayerIds = new LinkedHashSet<UUID>();
         for (var action : submittedActions) {
             submittedPlayerIds.add(action.playerId());
-            if (action instanceof SubmittedAction.CardAction card && card.cardType() == CardType.NULLIFY) {
-                if (card.targetPlayerIds() != null) {
-                    cancelledPlayerIds.addAll(card.targetPlayerIds());
-                } else if (card.targetPlayerId() != null) {
-                    // Legacy single-target rows stored before the player-target list existed.
-                    cancelledPlayerIds.add(card.targetPlayerId());
-                }
+            if (action instanceof SubmittedAction.CardAction card
+                    && card.cardType() == CardType.NULLIFY
+                    && card.targetPlayerIds() != null) {
+                cancelledPlayerIds.addAll(card.targetPlayerIds());
             }
         }
         cancelledPlayerIds.retainAll(submittedPlayerIds);

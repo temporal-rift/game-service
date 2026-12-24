@@ -28,9 +28,6 @@ public enum ScoreReason {
     DECLARED_OUTCOME_MISSED_WITH_RALLY(Faction.ACTIVISTS),
     /** A recorded Momentum-mode declaration whose event resolved with another outcome. */
     DECLARED_OUTCOME_MISSED(Faction.ACTIVISTS),
-    /** Retained for score history recorded under the earlier Expose rule. */
-    @Deprecated
-    EXPOSE_CHANGED_PLAYER_BEHAVIOR(Faction.ACTIVISTS),
     EXPOSE_SIGNATURE_REVEALED(Faction.ACTIVISTS),
     /**
      * A recorded Activist declaration, in either mode, void because its outcome was erased that era. A payment, never

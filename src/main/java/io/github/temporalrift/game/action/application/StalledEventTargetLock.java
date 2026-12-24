@@ -57,8 +57,6 @@ public class StalledEventTargetLock {
     }
 
     private static Set<UUID> uncancelledStalls(List<SubmittedAction> submittedActions) {
-        // One shared cancellation rule with round resolution, including its legacy scalar-target
-        // rows, so admission can never disagree with the resolved round state.
         return submittedActions.stream()
                 .filter(StalledEventTargetLock::isLiveStall)
                 .map(action -> ((SubmittedAction.CardAction) action).targetEventId())
