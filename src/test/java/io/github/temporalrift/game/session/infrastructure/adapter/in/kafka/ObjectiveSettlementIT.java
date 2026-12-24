@@ -117,7 +117,9 @@ class ObjectiveSettlementIT {
     void retriesCannotRebankOrAdvanceBeforeValidEvidence() {
         transactions.executeWithoutResult(_ -> seedFinalEra());
         var invalid = message(null);
-        assertThatThrownBy(() -> consumer.handle(invalid)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumer.handle(invalid))
+                .isInstanceOf(tools.jackson.core.JacksonException.class)
+                .hasMessageContaining("objectiveEvaluations");
         assertThat(games.findById(gameId).orElseThrow().resolutionApplied(5)).isFalse();
 
         var facts = new CopyOnWriteArrayList<Object>();
@@ -241,9 +243,9 @@ class ObjectiveSettlementIT {
         var body = new EraResolutionCompletedPayload(
                 gameId,
                 5,
-                null,
-                null,
-                null,
+                List.of(),
+                List.of(),
+                List.of(),
                 evaluations,
                 List.of(
                         new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner),

@@ -1587,16 +1587,6 @@ class EraScoreEvaluatorTest {
         }
 
         @Test
-        @DisplayName("an older producer sent no list — the earlier rule applies")
-        void absentListKeepsTheEarlierRule() {
-            var context = context(annihilation(eventId, third));
-
-            assertThat(evaluator.evaluate(context, List.of(outcome(eventId, null))))
-                    .extracting(PlayerScoreDecision::reason)
-                    .containsExactly(ScoreReason.ANNIHILATED_OUTCOME);
-        }
-
-        @Test
         @DisplayName("rule switched off — an empty list still scores, as before")
         void ruleOffScoresAsBefore() {
             var withoutConsequence = new EraScoreEvaluator(ScoreRulesTestValues.rules(true, false), UNCONTESTED);

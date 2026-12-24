@@ -141,11 +141,13 @@ public final class ScoringPortContracts {
             var player = UUID.randomUUID();
             var chainId = UUID.randomUUID();
             repository.upsertPlayerFaction(gameId, player, Faction.WEAVERS);
-            repository.recordChainFact(UUID.randomUUID(), gameId, player, chainId, ScoreReason.CHAIN_COMPLETED, 5);
-
-            assertThat(repository.getRequired(gameId, 1).chainFacts())
+            var factId = UUID.randomUUID();
+            repository.recordChainFact(factId, gameId, player, chainId, ScoreReason.CHAIN_COMPLETED, 5);
+            assertThat(repository.getRequired(gameId, 1).chainFacts()).isEmpty();
+            repository.saveEraResolutionCompleted(new EraResolutionCompleted(gameId, 5, List.of(), List.of(factId)));
+            assertThat(repository.getRequired(gameId, 5).chainFacts())
                     .containsExactly(new ChainScoringFact(player, chainId, ScoreReason.CHAIN_COMPLETED, 5));
-            assertThat(repository.getRequired(gameId, 2).chainFacts()).isEmpty();
+            assertThat(repository.getRequired(gameId, 5).chainFacts()).isEmpty();
         }
 
         @Test

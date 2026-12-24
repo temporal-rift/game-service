@@ -47,43 +47,37 @@ class ScoringTimelineOutcomeInboxPersistenceIT {
     }
 
     @Test
-    void save_keepsListedEmptyAndAbsentConsequentialErasuresDistinct() {
+    void save_keepsListedAndEmptyConsequentialErasuresDistinct() {
         var gameId = UUID.randomUUID();
         var erasedOutcomeId = UUID.randomUUID();
         var listed = new OutcomeApplied(
                 gameId, 1, UUID.randomUUID(), UUID.randomUUID(), List.of(), List.of(erasedOutcomeId));
         var empty = new OutcomeApplied(gameId, 1, UUID.randomUUID(), UUID.randomUUID(), List.of(), List.of());
-        var absent = new OutcomeApplied(gameId, 1, UUID.randomUUID(), UUID.randomUUID(), List.of(), null);
 
         transactionTemplate.executeWithoutResult(_ -> {
             outcomeInboxRepository.save(listed);
             outcomeInboxRepository.save(empty);
-            outcomeInboxRepository.save(absent);
         });
 
-        assertThat(outcomeInboxRepository.findByGameIdAndEraNumber(gameId, 1))
-                .containsExactlyInAnyOrder(listed, empty, absent);
+        assertThat(outcomeInboxRepository.findByGameIdAndEraNumber(gameId, 1)).containsExactlyInAnyOrder(listed, empty);
     }
 
     @Test
-    void findByGameIdAndEraNumber_rowStoredBeforeTheListLoadsWithItAbsent() {
+    void rejectsStoredOutcomeWithoutErasureEvidence() {
         var gameId = UUID.randomUUID();
         var eventId = UUID.randomUUID();
         var winningOutcomeId = UUID.randomUUID();
-        var legacyPayload = """
+        var incompletePayload = """
                 {"gameId":"%s","eraNumber":1,"eventId":"%s","winningOutcomeId":"%s","finalProbabilities":[]}
                 """.formatted(gameId, eventId, winningOutcomeId);
         jdbcTemplate.update("""
                 INSERT INTO scoring_timeline_outcome_inbox
                     (id, game_id, era_number, event_id, winning_outcome_id, payload)
                 VALUES (?, ?, 1, ?, ?, CAST(? AS jsonb))
-                """, UUID.randomUUID(), gameId, eventId, winningOutcomeId, legacyPayload);
+                """, UUID.randomUUID(), gameId, eventId, winningOutcomeId, incompletePayload);
 
-        assertThat(outcomeInboxRepository.findByGameIdAndEraNumber(gameId, 1))
-                .singleElement()
-                .satisfies(outcome -> {
-                    assertThat(outcome.eventId()).isEqualTo(eventId);
-                    assertThat(outcome.consequentialErasures()).isNull();
-                });
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> outcomeInboxRepository.findByGameIdAndEraNumber(gameId, 1))
+                .hasRootCauseInstanceOf(NullPointerException.class);
     }
 }

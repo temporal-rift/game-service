@@ -31,7 +31,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.game.scoring.domain.context.AnnihilationFact;
-import io.github.temporalrift.game.scoring.domain.context.ChainScoringFact;
 import io.github.temporalrift.game.scoring.domain.context.CorruptCorrelationFact;
 import io.github.temporalrift.game.scoring.domain.context.EraScoringContextNotFoundException;
 import io.github.temporalrift.game.scoring.domain.context.EventOutcomeFact;
@@ -196,16 +195,19 @@ class EraScoringContextRepositoryAdapterTest {
     }
 
     @Test
-    void legacyAndEmptyEvidenceBothAllowCompletionButRemainDistinct() {
+    void missingEvidenceIsRejectedAndEmptyEvidenceAllowsCompletion() {
         var game = UUID.randomUUID();
-        var legacy = new EraResolutionCompleted(game, 1, List.of());
-        var empty = new EraResolutionCompleted(game, 1, List.of(), List.of(), List.of(), List.of());
+        List<EraResolutionCompleted.TerminalResolution> terminals = List.of();
+        List<UUID> empty = List.of();
+        assertThatThrownBy(() -> new EraResolutionCompleted(game, 1, terminals, null, empty, empty))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new EraResolutionCompleted(game, 1, terminals, empty, null, empty))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new EraResolutionCompleted(game, 1, terminals, empty, empty, null))
+                .isInstanceOf(NullPointerException.class);
+        var barrier = new EraResolutionCompleted(game, 1, terminals, empty, empty, empty);
         given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(game, 1))
-                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(legacy)))
-                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(empty)));
-        assertThat(legacy.actionFactEventIds()).isNull();
-        assertThat(empty.actionFactEventIds()).isEmpty();
-        assertThat(adapter.missingActionFacts(game, 1, true)).isFalse();
+                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(barrier)));
         assertThat(adapter.missingActionFacts(game, 1, true)).isFalse();
         then(receipts).shouldHaveNoInteractions();
     }
@@ -216,7 +218,7 @@ class EraScoringContextRepositoryAdapterTest {
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
         var mimic = UUID.randomUUID();
-        var barrier = new EraResolutionCompleted(game, 2, List.of(), null, List.of(first, second), List.of(mimic));
+        var barrier = new EraResolutionCompleted(game, 2, List.of(), List.of(), List.of(first, second), List.of(mimic));
         given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(game, 2))
                 .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(barrier)));
         given(receipts.hasProcessed(first, Receipt.ACTION.consumer(game, 2))).willReturn(true);
@@ -234,7 +236,8 @@ class EraScoringContextRepositoryAdapterTest {
         var id = UUID.randomUUID();
         var duplicated = List.of(id, id);
         List<EraResolutionCompleted.TerminalResolution> terminals = List.of();
-        assertThatThrownBy(() -> new EraResolutionCompleted(game, 1, terminals, null, duplicated, null))
+        List<UUID> empty = List.of();
+        assertThatThrownBy(() -> new EraResolutionCompleted(game, 1, terminals, empty, duplicated, empty))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -335,7 +338,7 @@ class EraScoringContextRepositoryAdapterTest {
     }
 
     @Test
-    void getRequired_assemblesPlayersAndUnconsumedChainFacts() {
+    void getRequired_doesNotClaimAnotherErasChainFactsWithoutABarrier() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var playerEntity = new ScoringContextPlayerJpaEntity();
@@ -364,8 +367,8 @@ class EraScoringContextRepositoryAdapterTest {
         assertThat(context.gameId()).isEqualTo(gameId);
         assertThat(context.eraNumber()).isEqualTo(2);
         assertThat(context.players()).containsExactly(new PlayerFaction(playerId, Faction.WEAVERS));
-        assertThat(context.chainFacts())
-                .containsExactly(new ChainScoringFact(playerId, chainId, ScoreReason.CHAIN_COMPLETED, 1));
+        assertThat(context.chainFacts()).isEmpty();
+        assertThat(chainFactEntity.isConsumed()).isFalse();
         assertThat(context.eventOutcomes()).isEmpty();
         assertThat(context.actionFacts()).isEmpty();
         assertThat(context.priorCascadePenaltyEventIds()).isEmpty();
@@ -387,7 +390,11 @@ class EraScoringContextRepositoryAdapterTest {
         chainFactEntity.setPlayerId(UUID.randomUUID());
         chainFactEntity.setChainId(UUID.randomUUID());
         chainFactEntity.setReason(ScoreReason.CHAIN_LINK_ADDED.name());
+        chainFactEntity.setEraNumber(1);
         chainFactEntity.setConsumed(false);
+        var barrier = new EraResolutionCompleted(gameId, 1, List.of(), List.of(chainFactEntity.getId()));
+        given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(gameId, 1))
+                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(barrier)));
         given(chainFactJpaRepository.findAllByGameIdAndConsumedFalseWithLock(gameId))
                 .willReturn(List.of(chainFactEntity));
         given(paradoxCascadeFactJpaRepository.findDistinctConsumedAffectedEventIds(gameId))

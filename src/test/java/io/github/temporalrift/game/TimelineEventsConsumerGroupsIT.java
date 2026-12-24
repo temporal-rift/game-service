@@ -72,10 +72,10 @@ class TimelineEventsConsumerGroupsIT {
                 new EraResolutionCompletedPayload(
                         gameId,
                         ERA_NUMBER,
-                        null,
-                        null,
-                        null,
-                        null,
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
                         List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null))));
         var outcome = event(
                 gameId,
@@ -97,7 +97,6 @@ class TimelineEventsConsumerGroupsIT {
                 new ParadoxCascadedPayload(
                         gameId,
                         ERA_NUMBER,
-                        paradoxId,
                         List.of(paradoxId),
                         cascadedEventId,
                         List.of(),

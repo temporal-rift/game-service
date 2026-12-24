@@ -127,10 +127,10 @@ class TimelineScoringKafkaConsumerTest {
                 new EraResolutionCompletedPayload(
                         GAME_ID,
                         1,
-                        null,
-                        null,
-                        null,
-                        null,
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
                         List.of(new EraTerminalResolution(target, 0, "CASCADED", null)));
             case "ParadoxCascaded" -> paradoxCascaded(List.of());
             case "CorruptInversionConfirmed" ->
@@ -156,6 +156,18 @@ class TimelineScoringKafkaConsumerTest {
         then(outcomeInboxRepository).shouldHaveNoInteractions();
         then(completionChecker).shouldHaveNoInteractions();
         then(applicationEventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void rejectsEmptyCascadeBeforeRecordingAFact() {
+        var payload = new ParadoxCascadedPayload(GAME_ID, 2, List.of(), UUID.randomUUID(), List.of(), List.of());
+        var message = message("ParadoxCascaded", json(payload));
+        givenClaim(message, true);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.handle(message))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("paradoxIds");
+        then(contextRepository).shouldHaveNoInteractions();
     }
 
     @Test
@@ -293,8 +305,7 @@ class TimelineScoringKafkaConsumerTest {
     }
 
     @Test
-    @DisplayName("OutcomeApplied from a producer that predates the list — stored with the list absent, not empty")
-    void handle_outcomeAppliedWithoutConsequentialErasures_storesItAbsent() {
+    void rejectsOutcomeAppliedWithoutErasureEvidence() {
         var eventId = UUID.randomUUID();
         var winningOutcomeId = UUID.randomUUID();
         var body = """
@@ -303,17 +314,17 @@ class TimelineScoringKafkaConsumerTest {
         var message = message("OutcomeApplied", body);
         givenClaim(message, true);
 
-        consumer.handle(message);
-
-        then(outcomeInboxRepository)
-                .should()
-                .save(new OutcomeApplied(GAME_ID, ERA_NUMBER, eventId, winningOutcomeId, List.of(), null));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.handle(message))
+                .isInstanceOf(tools.jackson.core.JacksonException.class)
+                .hasMessageContaining("consequentialErasures");
+        then(outcomeInboxRepository).shouldHaveNoInteractions();
     }
 
     @Test
     void objectiveEditionNeverStoresALegacyScoringBarrier() {
         var terminal = new EraTerminalResolution(UUID.randomUUID(), 0, "CASCADED", null);
-        var payload = new EraResolutionCompletedPayload(GAME_ID, ERA_NUMBER, null, null, null, null, List.of(terminal));
+        var payload = new EraResolutionCompletedPayload(
+                GAME_ID, ERA_NUMBER, List.of(), List.of(), List.of(), List.of(), List.of(terminal));
         var message = message("EraResolutionCompleted", json(payload));
         givenClaim(message, true);
         given(editions.find(GAME_ID)).willReturn(Optional.of(ObjectiveMarkRules.FIVE_ERAS));
@@ -331,10 +342,10 @@ class TimelineScoringKafkaConsumerTest {
         var payload = new EraResolutionCompletedPayload(
                 GAME_ID,
                 ERA_NUMBER,
-                null,
-                null,
-                null,
-                null,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
                 List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null)));
         var message = message("EraResolutionCompleted", json(payload));
         givenClaim(message, true);
@@ -554,13 +565,7 @@ class TimelineScoringKafkaConsumerTest {
         var detonatedByPlayerIds = List.of(UUID.randomUUID());
         var firstId = UUID.randomUUID();
         var payload = new ParadoxCascadedPayload(
-                GAME_ID,
-                2,
-                firstId,
-                List.of(firstId, UUID.randomUUID()),
-                UUID.randomUUID(),
-                List.of(),
-                detonatedByPlayerIds);
+                GAME_ID, 2, List.of(firstId, UUID.randomUUID()), UUID.randomUUID(), List.of(), detonatedByPlayerIds);
         var message = message("ParadoxCascaded", json(payload));
         givenClaim(message, true);
 
@@ -568,8 +573,7 @@ class TimelineScoringKafkaConsumerTest {
 
         then(contextRepository)
                 .should()
-                .recordParadoxCascadeFact(
-                        GAME_ID, 2, payload.paradoxId(), payload.affectedEventId(), detonatedByPlayerIds);
+                .recordParadoxCascadeFact(GAME_ID, 2, firstId, payload.affectedEventId(), detonatedByPlayerIds);
         then(completionChecker).should().tryComplete(GAME_ID, 2);
         then(contextRepository).shouldHaveNoMoreInteractions();
     }
@@ -580,7 +584,8 @@ class TimelineScoringKafkaConsumerTest {
         var paradoxId = UUID.randomUUID();
         var affectedEventId = UUID.randomUUID();
         var body = """
-                {"gameId":"%s","eraNumber":2,"paradoxId":"%s","affectedEventId":"%s","carryForwardProbabilityState":[]}
+                {"gameId":"%s","eraNumber":2,"paradoxIds":["%s"],
+                 "affectedEventId":"%s","carryForwardProbabilityState":[]}
                 """.formatted(GAME_ID, paradoxId, affectedEventId);
         var message = message("ParadoxCascaded", body);
         givenClaim(message, true);
@@ -692,7 +697,7 @@ class TimelineScoringKafkaConsumerTest {
     private static ParadoxCascadedPayload paradoxCascaded(List<UUID> detonatedByPlayerIds) {
         var paradoxId = UUID.randomUUID();
         return new ParadoxCascadedPayload(
-                GAME_ID, 2, paradoxId, List.of(paradoxId), UUID.randomUUID(), List.of(), detonatedByPlayerIds);
+                GAME_ID, 2, List.of(paradoxId), UUID.randomUUID(), List.of(), detonatedByPlayerIds);
     }
 
     private static Map<String, Object> chainLinkAdded(UUID chainId, UUID playerId, int eraNumber) {
