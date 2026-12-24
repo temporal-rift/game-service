@@ -122,7 +122,7 @@ class EraScoringContextLoader {
 
     boolean missingChainFacts(UUID gameId, int eraNumber) {
         var manifest = barrier.chainFactEventIds(gameId, eraNumber);
-        if (manifest == null || manifest.isEmpty()) {
+        if (manifest.isEmpty()) {
             return false;
         }
         // Read claims first so a concurrent commit cannot make a late receipt look lost.
@@ -147,7 +147,7 @@ class EraScoringContextLoader {
 
     private List<ChainScoringFact> claimChainFacts(UUID gameId, int eraNumber, List<UUID> manifest) {
         var unconsumed = chainFactJpaRepository.findAllByGameIdAndConsumedFalseWithLock(gameId).stream()
-                .filter(row -> manifest == null || (row.getEraNumber() == eraNumber && manifest.contains(row.getId())))
+                .filter(row -> row.getEraNumber() == eraNumber && manifest.contains(row.getId()))
                 .toList();
         var facts = unconsumed.stream()
                 .map(entity -> new ChainScoringFact(
@@ -298,7 +298,7 @@ class EraScoringContextLoader {
 
     private List<ClearedLinkFact> clearedLinks(UUID gameId, int eraNumber, List<UUID> manifest) {
         return clearedLinkJpaRepository.findAllByGameIdAndEraNumber(gameId, eraNumber).stream()
-                .filter(row -> manifest == null || row.receipts().stream().anyMatch(manifest::contains))
+                .filter(row -> row.receipts().stream().anyMatch(manifest::contains))
                 .map(entity -> new ClearedLinkFact(
                         entity.getPlayerId(), entity.getChainId(), entity.getEventId(), entity.getOutcomeId()))
                 .toList();

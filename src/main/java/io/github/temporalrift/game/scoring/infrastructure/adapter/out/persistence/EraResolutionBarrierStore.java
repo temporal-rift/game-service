@@ -65,7 +65,7 @@ class EraResolutionBarrierStore {
                 .findByGameIdAndEraNumber(gameId, eraNumber)
                 .map(ScoringTimelineResolutionBarrierJpaEntity::payload)
                 .map(EraResolutionCompleted::chainFactEventIds)
-                .orElse(null);
+                .orElse(List.of());
     }
 
     boolean missingActionFacts(UUID gameId, int eraNumber, boolean requireCopy) {
@@ -78,7 +78,7 @@ class EraResolutionBarrierStore {
     }
 
     private boolean missing(List<UUID> ids, String consumer) {
-        return ids != null && ids.stream().anyMatch(id -> !claims.hasProcessed(id, consumer));
+        return ids.stream().anyMatch(id -> !claims.hasProcessed(id, consumer));
     }
 
     boolean isCompleted(UUID gameId, int eraNumber) {

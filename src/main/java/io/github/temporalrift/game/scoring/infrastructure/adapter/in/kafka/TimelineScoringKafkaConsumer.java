@@ -30,7 +30,6 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkAddedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkInvalidatedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.CorruptInversionConfirmedPayload;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.MimicCopyResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
@@ -263,7 +262,7 @@ class TimelineScoringKafkaConsumer {
     }
 
     private void handleEraResolutionCompleted(Message<Object> message, TimelineEventEnvelope envelope) {
-        var resolution = wireMapper.fromWire(read(message, EraResolutionCompletedPayload.class));
+        var resolution = wireMapper.fromWire(MessagePayloads.readEraClosure(objectMapper, message));
         if (!envelope.matchesGameId(resolution.gameId())) {
             return;
         }

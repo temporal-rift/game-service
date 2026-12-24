@@ -29,12 +29,8 @@ class OutcomeAppliedTest {
     }
 
     @Test
-    @DisplayName("an absent list, from a producer that predates it, credits every erasure as before")
-    void absentListKeepsTheEarlierRule() {
-        var outcome = outcome(null);
-
-        assertThat(outcome.consequentialErasures()).isNull();
-        assertThat(outcome.creditsErasureOf(ERASED)).isTrue();
+    void requiresExplicitErasureEvidence() {
+        org.assertj.core.api.Assertions.assertThatNullPointerException().isThrownBy(() -> outcome(null));
     }
 
     @Test

@@ -12,10 +12,10 @@ public record EraResolutionCompleted(
         List<UUID> actionFactEventIds,
         List<UUID> mimicCopyEventIds) {
     public EraResolutionCompleted {
-        // A missing list is legacy input. Only an explicit empty list attests to no results.
-        chainFactEventIds = chainFactEventIds == null ? null : unique(chainFactEventIds);
-        actionFactEventIds = actionFactEventIds == null ? null : unique(actionFactEventIds);
-        mimicCopyEventIds = mimicCopyEventIds == null ? null : unique(mimicCopyEventIds);
+        terminalResolutions = List.copyOf(terminalResolutions);
+        chainFactEventIds = unique(chainFactEventIds);
+        actionFactEventIds = unique(actionFactEventIds);
+        mimicCopyEventIds = unique(mimicCopyEventIds);
     }
 
     private static List<UUID> unique(List<UUID> ids) {
@@ -26,11 +26,11 @@ public record EraResolutionCompleted(
     }
 
     public EraResolutionCompleted(UUID gameId, int eraNumber, List<TerminalResolution> terminals, List<UUID> chains) {
-        this(gameId, eraNumber, terminals, chains, null, null);
+        this(gameId, eraNumber, terminals, chains, List.of(), List.of());
     }
 
     public EraResolutionCompleted(UUID gameId, int eraNumber, List<TerminalResolution> terminals) {
-        this(gameId, eraNumber, terminals, null);
+        this(gameId, eraNumber, terminals, List.of());
     }
 
     public record TerminalResolution(

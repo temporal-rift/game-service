@@ -141,9 +141,9 @@ class EraResolutionCompletedKafkaConsumerTest {
         var payload = new EraResolutionCompletedPayload(
                 GAME_ID,
                 1,
-                null,
-                null,
-                null,
+                List.of(),
+                List.of(),
+                List.of(),
                 List.of(),
                 List.of(cascaded(PLAYER_1, 0), cascaded(PLAYER_2, 1), cascaded(PLAYER_3, 2)));
         consumer.handle(messageFor(payload));
@@ -399,7 +399,7 @@ class EraResolutionCompletedKafkaConsumerTest {
     void handle_mismatchedPayloadGameId_noGameMutation() {
         var otherGame = UUID.randomUUID();
         var resolution = new EraResolutionCompletedPayload(
-                otherGame, 1, null, null, null, null, List.of(cascaded(UUID.randomUUID(), 0)));
+                otherGame, 1, List.of(), List.of(), List.of(), List.of(), List.of(cascaded(UUID.randomUUID(), 0)));
         givenClaimedBarrier();
 
         consumer.handle(messageFor(resolution));
@@ -449,7 +449,7 @@ class EraResolutionCompletedKafkaConsumerTest {
     private static EraResolutionCompletedPayload resolution(
             int eraNumber, EraTerminalResolution... terminalResolutions) {
         return new EraResolutionCompletedPayload(
-                GAME_ID, eraNumber, null, null, null, null, List.of(terminalResolutions));
+                GAME_ID, eraNumber, List.of(), List.of(), List.of(), List.of(), List.of(terminalResolutions));
     }
 
     private static EraTerminalResolution cascaded(UUID eventId, int revealIndex) {

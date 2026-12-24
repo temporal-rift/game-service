@@ -105,10 +105,10 @@ class TimelineScoringKafkaConsumerIT {
                 new EraResolutionCompletedPayload(
                         game,
                         1,
-                        null,
-                        null,
+                        List.of(),
+                        List.of(),
                         List.of(eventId(fact), eventId(clear)),
-                        null,
+                        List.of(),
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
         consumer.handle(closureFirst ? closure : last);
         assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
@@ -156,7 +156,7 @@ class TimelineScoringKafkaConsumerIT {
                         List.of(eventId(annihilation), eventId(corrupt)),
                         List.of(UUID.randomUUID()),
                         List.of(),
-                        null,
+                        List.of(),
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
         consumer.handle(closure);
         assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
@@ -188,7 +188,7 @@ class TimelineScoringKafkaConsumerIT {
                         List.of(id),
                         List.of(),
                         List.of(),
-                        null,
+                        List.of(),
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
         consumer.handle(closure);
         transactionTemplate.executeWithoutResult(status -> {
@@ -238,10 +238,10 @@ class TimelineScoringKafkaConsumerIT {
                 new EraResolutionCompletedPayload(
                         game,
                         1,
-                        null,
-                        null,
+                        List.of(),
+                        List.of(),
                         List.of(expected),
-                        null,
+                        List.of(),
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
         assertThatThrownBy(() -> consumer.handle(closure))
                 .hasMessageContaining("Reconcile game " + game + " era 1 event " + expected);
@@ -257,15 +257,15 @@ class TimelineScoringKafkaConsumerIT {
 
         contextRepository.upsertPlayerFaction(gameId, playerId, Faction.WEAVERS);
         contextRepository.upsertExpectedOutcomeCount(gameId, eraNumber, 1);
-        contextRepository.recordChainFact(
-                UUID.randomUUID(), gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
+        var factId = UUID.randomUUID();
+        contextRepository.recordChainFact(factId, gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
         contextRepository.markActionFactsReady(gameId, eraNumber);
 
         var eventId = UUID.randomUUID();
         var winningOutcomeId = UUID.randomUUID();
 
         consumer.handle(outcomeEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
-        consumer.handle(terminalBarrierEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
+        consumer.handle(terminalBarrierEnvelope(gameId, eraNumber, eventId, winningOutcomeId, factId));
 
         var late = message(
                 "ChainLinkAdded",
@@ -297,8 +297,8 @@ class TimelineScoringKafkaConsumerIT {
 
         contextRepository.upsertPlayerFaction(gameId, playerId, Faction.WEAVERS);
         contextRepository.upsertExpectedOutcomeCount(gameId, eraNumber, 1);
-        contextRepository.recordChainFact(
-                UUID.randomUUID(), gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
+        var factId = UUID.randomUUID();
+        contextRepository.recordChainFact(factId, gameId, playerId, chainId, ScoreReason.CHAIN_LINK_ADDED, eraNumber);
 
         // The last OutcomeApplied for the era arrives before round 3 has closed — this simulates
         // timeline-service resolving faster than the action module's final-round bundle
@@ -306,7 +306,7 @@ class TimelineScoringKafkaConsumerIT {
         var eventId = UUID.randomUUID();
         var winningOutcomeId = UUID.randomUUID();
         consumer.handle(outcomeEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
-        consumer.handle(terminalBarrierEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
+        consumer.handle(terminalBarrierEnvelope(gameId, eraNumber, eventId, winningOutcomeId, factId));
 
         assertThat(playerScoreRepository.findAllByGameId(gameId)).isEmpty();
 
@@ -630,23 +630,6 @@ class TimelineScoringKafkaConsumerIT {
         assertEraserScoreAndProgress(gameId, eraNumber, eraser, 0, 0);
     }
 
-    @Test
-    void handle_outcomeFromAnOlderProducer_keepsTheEarlierAnnihilationCredit() {
-        var gameId = UUID.randomUUID();
-        var eraser = UUID.randomUUID();
-        var eraNumber = 1;
-        var eventId = UUID.randomUUID();
-        var winningOutcomeId = UUID.randomUUID();
-        var erasedOutcomeId = UUID.randomUUID();
-        prepareEraserScoring(gameId, eraNumber, eraser);
-
-        consumer.handle(annihilationEnvelope(gameId, eraNumber, eraser, eventId, erasedOutcomeId, true, true));
-        consumer.handle(outcomeEnvelope(gameId, eraNumber, eventId, winningOutcomeId, null));
-        consumer.handle(terminalBarrierEnvelope(gameId, eraNumber, eventId, winningOutcomeId));
-
-        assertEraserScoreAndProgress(gameId, eraNumber, eraser, 3, 1);
-    }
-
     private static Message<Object> annihilationEnvelope(
             UUID gameId,
             int eraNumber,
@@ -713,14 +696,14 @@ class TimelineScoringKafkaConsumerIT {
     }
 
     private static Message<Object> terminalBarrierEnvelope(
-            UUID gameId, int eraNumber, UUID eventId, UUID winningOutcomeId) {
+            UUID gameId, int eraNumber, UUID eventId, UUID winningOutcomeId, UUID... chainFacts) {
         var barrier = new EraResolutionCompletedPayload(
                 gameId,
                 eraNumber,
-                null,
-                null,
-                null,
-                null,
+                List.of(),
+                List.of(),
+                List.of(chainFacts),
+                List.of(),
                 List.of(new EraTerminalResolution(eventId, 0, "OUTCOME_APPLIED", winningOutcomeId)));
         return message("EraResolutionCompleted", gameId, "Game", barrier);
     }

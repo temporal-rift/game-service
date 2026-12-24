@@ -65,10 +65,15 @@ interface TimelineScoringWireMapper {
      * to decide the penalty multiplier.
      */
     default ParadoxCascaded fromWire(ParadoxCascadedPayload payload) {
+        // One fact per affected event. The first finding in deterministic order identifies the cascade.
+        var findings = payload.paradoxIds();
+        if (findings == null || findings.isEmpty()) {
+            throw new IllegalArgumentException("A cascade requires paradoxIds");
+        }
         return new ParadoxCascaded(
                 payload.gameId(),
                 payload.eraNumber(),
-                payload.paradoxId(),
+                findings.getFirst(),
                 payload.affectedEventId(),
                 payload.detonatedByPlayerIds() == null ? List.of() : List.copyOf(payload.detonatedByPlayerIds()));
     }

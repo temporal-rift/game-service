@@ -60,7 +60,7 @@
         <action-event.version>10.1.0</action-event.version>
         <actor-round-plan-event.version>1.1.0</actor-round-plan-event.version>
         <round-resolution-event.version>1.1.0</round-resolution-event.version>
-        <timeline-event.version>7.13.0</timeline-event.version>
+        <timeline-event.version>8.0.0</timeline-event.version>
         <scoring-event.version>3.6.0</scoring-event.version>
         <session-api.version>3.0.0</session-api.version>
         <action-api.version>7.8.0</action-api.version>

@@ -108,13 +108,14 @@ class ScoringPersistenceIT {
         chainFact.setConsumed(false);
         chainFactJpaRepository.save(chainFact);
 
-        // getRequired is called for era 1, but the fact keeps its own era (5) — proves consuming a
-        // fact during a later scoring pass doesn't misattribute it to that pass's era.
-        var firstContext = contextRepository.getRequired(gameId, 1);
+        assertThat(contextRepository.getRequired(gameId, 1).chainFacts()).isEmpty();
+        contextRepository.saveEraResolutionCompleted(
+                new EraResolutionCompleted(gameId, 5, List.of(), List.of(chainFact.getId())));
+        var firstContext = contextRepository.getRequired(gameId, 5);
         assertThat(firstContext.chainFacts())
                 .containsExactly(new ChainScoringFact(playerId, chainId, ScoreReason.CHAIN_COMPLETED, 5));
 
-        var secondContext = contextRepository.getRequired(gameId, 2);
+        var secondContext = contextRepository.getRequired(gameId, 5);
         assertThat(secondContext.chainFacts()).isEmpty();
     }
 

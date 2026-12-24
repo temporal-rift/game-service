@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.game.session.application.saga.AbandonmentEndingPublisher;
 import io.github.temporalrift.game.session.application.saga.PlayerAbandonmentProcessor;
 import io.github.temporalrift.game.session.application.saga.ResolutionAppliedApplicationEvent;
@@ -110,8 +109,7 @@ class EraResolutionCompletedKafkaConsumer {
             return;
         }
 
-        var resolution =
-                wireMapper.fromWire(MessagePayloads.read(objectMapper, message, EraResolutionCompletedPayload.class));
+        var resolution = wireMapper.fromWire(MessagePayloads.readEraClosure(objectMapper, message));
         if (!envelope.matchesGameId(resolution.gameId())) {
             return;
         }
