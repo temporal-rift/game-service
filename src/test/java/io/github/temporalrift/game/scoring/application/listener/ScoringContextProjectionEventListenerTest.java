@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.temporalrift.game.scoring.application.command.EraScoringCompletionChecker;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
@@ -50,6 +51,9 @@ class ScoringContextProjectionEventListenerTest {
 
     @Mock
     ScoreRulesPort scoreRules;
+
+    @Mock
+    PlatformTransactionManager transactions;
 
     @InjectMocks
     ScoringContextProjectionEventListener listener;

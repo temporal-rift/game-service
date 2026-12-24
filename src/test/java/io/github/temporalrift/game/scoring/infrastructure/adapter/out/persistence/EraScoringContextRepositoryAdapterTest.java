@@ -43,6 +43,7 @@ import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository.Receipt;
 import io.github.temporalrift.game.scoring.domain.port.out.ForesightRulesPort;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationResolved;
@@ -142,13 +143,13 @@ class EraScoringContextRepositoryAdapterTest {
 
     EraScoringContextRepositoryAdapter adapter;
 
+    @Mock
+    ProcessedEventRepository receipts;
+
     @BeforeEach
     void wireTheAdapterWithItsCollaborators() {
         var barrier = new EraResolutionBarrierStore(
-                resolutionBarrierJpaRepository,
-                objectMapper,
-                mock(ProcessedEventRepository.class),
-                mock(ScoringEraCompletionJpaRepository.class));
+                resolutionBarrierJpaRepository, objectMapper, receipts, mock(ScoringEraCompletionJpaRepository.class));
         var actionFacts = new ActionFactWriter(actionFactJpaRepository);
         adapter = new EraScoringContextRepositoryAdapter(
                 new EraScoringContextLoader(
@@ -192,6 +193,49 @@ class EraScoringContextRepositoryAdapterTest {
                 actionFactsReadyJpaRepository);
         // Allow every writing unless a test caps them.
         Mockito.lenient().when(foresightRules.writingsPerEra()).thenReturn(3);
+    }
+
+    @Test
+    void legacyAndEmptyEvidenceBothAllowCompletionButRemainDistinct() {
+        var game = UUID.randomUUID();
+        var legacy = new EraResolutionCompleted(game, 1, List.of());
+        var empty = new EraResolutionCompleted(game, 1, List.of(), List.of(), List.of(), List.of());
+        given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(game, 1))
+                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(legacy)))
+                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(empty)));
+        assertThat(legacy.actionFactEventIds()).isNull();
+        assertThat(empty.actionFactEventIds()).isEmpty();
+        assertThat(adapter.missingActionFacts(game, 1, true)).isFalse();
+        assertThat(adapter.missingActionFacts(game, 1, true)).isFalse();
+        then(receipts).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void requiredResultsMatchEveryIdentityAndMimicOnlyWhenEnabled() {
+        var game = UUID.randomUUID();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var mimic = UUID.randomUUID();
+        var barrier = new EraResolutionCompleted(game, 2, List.of(), null, List.of(first, second), List.of(mimic));
+        given(resolutionBarrierJpaRepository.findByGameIdAndEraNumber(game, 2))
+                .willReturn(Optional.of(ScoringTimelineResolutionBarrierJpaEntity.fromDomain(barrier)));
+        given(receipts.hasProcessed(first, Receipt.ACTION.consumer(game, 2))).willReturn(true);
+        given(receipts.hasProcessed(second, Receipt.ACTION.consumer(game, 2))).willReturn(false, true);
+        given(receipts.hasProcessed(mimic, Receipt.MIMIC.consumer(game, 2))).willReturn(false, true);
+        assertThat(adapter.missingActionFacts(game, 2, false)).isTrue();
+        assertThat(adapter.missingActionFacts(game, 2, false)).isFalse();
+        assertThat(adapter.missingActionFacts(game, 2, true)).isTrue();
+        assertThat(adapter.missingActionFacts(game, 2, true)).isFalse();
+    }
+
+    @Test
+    void duplicateActionEvidenceIsRejectedBeforePersistence() {
+        var game = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var duplicated = List.of(id, id);
+        List<EraResolutionCompleted.TerminalResolution> terminals = List.of();
+        assertThatThrownBy(() -> new EraResolutionCompleted(game, 1, terminals, null, duplicated, null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

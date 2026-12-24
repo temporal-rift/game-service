@@ -2,6 +2,38 @@
 
 Spring Modulith service that owns the full game lifecycle: lobby management, game sessions, action rounds, and scoring.
 
+## Recovering delayed scoring results
+
+Before upgrading, pause game creation, finish active eras on the current
+versions and drain pending Timeline records, parked results and scoring work.
+Confirm there are no open eras or unresolved closures. Upgrade every Game
+consumer and sweep worker before enabling the upgraded Timeline writer.
+Verify that no old consumer remains in the group before resuming ingress.
+Old Game versions wrote a global claim without the scoped receipt. Replaying
+such a claimed record cannot create that receipt. If versions overlapped,
+keep the affected era paused and reconcile its original applied results and
+envelope IDs before resuming. A global claim alone cannot establish application.
+
+For rollback, pause ingress and game creation. Keep the upgraded Game readers
+and sweep workers until every evidence-bearing era is complete, including
+closures still queued for delivery. Drain the new Timeline writer and revert
+it first. Do not start an older Game consumer or sweep while any such era
+is pending. If recovery cannot finish, retain both upgraded versions and
+recover missing records before retrying rollback.
+
+For legacy scoring, an era stays pending until Game has applied every result named
+in `actionFactEventIds` on `EraResolutionCompleted`. The separate
+`mimicCopyEventIds` list is required only when copied transfers are mandatory.
+An omitted list preserves compatibility with earlier publishers. A present empty
+list says that Timeline emitted no results of that category.
+
+For a stalled era, compare the declared envelope IDs with processed event receipts
+for `scoring.timeline-events.ACTION.<gameId>.<eraNumber>` and, when required,
+`scoring.timeline-events.MIMIC.<gameId>.<eraNumber>`. Recover the original parked
+record with its headers and identity intact. Applying the last result retries
+completion, and the scoring sweep covers concurrent commits. Never insert a
+receipt manually or publish a replacement closure to bypass a missing result.
+
 ## Objective games and printed events
 
 New two-slot games pin five eras and at most one mark per player per era in

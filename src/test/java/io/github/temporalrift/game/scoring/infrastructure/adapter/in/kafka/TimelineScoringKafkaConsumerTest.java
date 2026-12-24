@@ -125,7 +125,13 @@ class TimelineScoringKafkaConsumerTest {
             case "OutcomeApplied" -> outcomeApplied();
             case "EraResolutionCompleted" ->
                 new EraResolutionCompletedPayload(
-                        GAME_ID, 1, null, null, List.of(new EraTerminalResolution(target, 0, "CASCADED", null)));
+                        GAME_ID,
+                        1,
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(new EraTerminalResolution(target, 0, "CASCADED", null)));
             case "ParadoxCascaded" -> paradoxCascaded(List.of());
             case "CorruptInversionConfirmed" ->
                 new GeneratedChannelContract.CorruptInversionConfirmedPayload(
@@ -307,7 +313,7 @@ class TimelineScoringKafkaConsumerTest {
     @Test
     void objectiveEditionNeverStoresALegacyScoringBarrier() {
         var terminal = new EraTerminalResolution(UUID.randomUUID(), 0, "CASCADED", null);
-        var payload = new EraResolutionCompletedPayload(GAME_ID, ERA_NUMBER, null, null, List.of(terminal));
+        var payload = new EraResolutionCompletedPayload(GAME_ID, ERA_NUMBER, null, null, null, null, List.of(terminal));
         var message = message("EraResolutionCompleted", json(payload));
         givenClaim(message, true);
         given(editions.find(GAME_ID)).willReturn(Optional.of(ObjectiveMarkRules.FIVE_ERAS));
@@ -325,6 +331,8 @@ class TimelineScoringKafkaConsumerTest {
         var payload = new EraResolutionCompletedPayload(
                 GAME_ID,
                 ERA_NUMBER,
+                null,
+                null,
                 null,
                 null,
                 List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null)));

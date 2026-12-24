@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.game.GameServiceIntegrationTest;
@@ -44,6 +45,23 @@ class ScoringCompletionRecoveryIT {
 
     @Autowired
     PlayerScoreRepository scores;
+
+    @Test
+    void readinessCannotEscapeAnUncommittedOrRolledBackProjection() {
+        var game = UUID.randomUUID();
+        var reader = new TransactionTemplate(transactionTemplate.getTransactionManager());
+        reader.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transactionTemplate.executeWithoutResult(status -> {
+            contextRepository.recordRevisionistAction(
+                    game, 1, UUID.randomUUID(), SpecialAction.REWRITE, UUID.randomUUID(), UUID.randomUUID());
+            contextRepository.markActionFactsReady(game, 1);
+            assertThat(contextRepository.actionFactsReady(game, 1)).isTrue();
+            reader.executeWithoutResult(
+                    _ -> assertThat(contextRepository.actionFactsReady(game, 1)).isFalse());
+            status.setRollbackOnly();
+        });
+        assertThat(contextRepository.actionFactsReady(game, 1)).isFalse();
+    }
 
     @Test
     void cascadeBeforeClosureIsChargedOnceAcrossConcurrentRetries() throws Exception {

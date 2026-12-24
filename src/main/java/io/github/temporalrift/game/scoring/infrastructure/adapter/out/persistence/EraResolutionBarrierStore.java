@@ -11,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import io.github.temporalrift.game.scoring.domain.context.PendingEraScoringCompletion;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
+import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository.Receipt;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
 /**
@@ -65,6 +66,19 @@ class EraResolutionBarrierStore {
                 .map(ScoringTimelineResolutionBarrierJpaEntity::payload)
                 .map(EraResolutionCompleted::chainFactEventIds)
                 .orElse(null);
+    }
+
+    boolean missingActionFacts(UUID gameId, int eraNumber, boolean requireCopy) {
+        var resolution = resolutionBarrierJpaRepository
+                .findByGameIdAndEraNumber(gameId, eraNumber)
+                .map(ScoringTimelineResolutionBarrierJpaEntity::payload)
+                .orElseThrow();
+        return missing(resolution.actionFactEventIds(), Receipt.ACTION.consumer(gameId, eraNumber))
+                || (requireCopy && missing(resolution.mimicCopyEventIds(), Receipt.MIMIC.consumer(gameId, eraNumber)));
+    }
+
+    private boolean missing(List<UUID> ids, String consumer) {
+        return ids != null && ids.stream().anyMatch(id -> !claims.hasProcessed(id, consumer));
     }
 
     boolean isCompleted(UUID gameId, int eraNumber) {

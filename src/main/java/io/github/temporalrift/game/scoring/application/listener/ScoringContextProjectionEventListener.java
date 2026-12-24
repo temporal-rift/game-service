@@ -9,6 +9,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.game.scoring.application.command.EraScoringCompletionChecker;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
@@ -33,13 +36,17 @@ class ScoringContextProjectionEventListener {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final RevisionistExposureRepository revisionistExposureRepository;
     private final ScoreRulesPort scoreRules;
+    private final TransactionTemplate finalization;
 
     ScoringContextProjectionEventListener(
             EraScoringContextRepository contextRepository,
             EraScoringCompletionChecker completionChecker,
             ApplicationEventPublisher applicationEventPublisher,
             RevisionistExposureRepository revisionistExposureRepository,
-            ScoreRulesPort scoreRules) {
+            ScoreRulesPort scoreRules,
+            PlatformTransactionManager transactions) {
+        this.finalization = new TransactionTemplate(transactions);
+        finalization.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.scoreRules = scoreRules;
         this.contextRepository = contextRepository;
         this.completionChecker = completionChecker;
@@ -89,6 +96,13 @@ class ScoringContextProjectionEventListener {
 
     @ApplicationModuleListener
     void onEraActionFactsFinalized(EraActionFactsFinalized event) {
+        // Keep the entire projection durable if the subsequent completion attempt needs a retry.
+        finalization.executeWithoutResult(_ -> recordFinalizedFacts(event));
+        publishResolutions(event.gameId(), event.eraNumber());
+        completionChecker.tryComplete(event.gameId(), event.eraNumber());
+    }
+
+    private void recordFinalizedFacts(EraActionFactsFinalized event) {
         // Redundant with onForesightDeclared for this same round, but harmless:
         // both paths are idempotent upserts. This is the path that is *guaranteed* complete for the
         // final round, since it is built from the round's own submittedActions at close() time rather
@@ -136,8 +150,6 @@ class ScoringContextProjectionEventListener {
                 .forEach(playerId -> revisionistExposureRepository.recordExposure(event.gameId(), playerId));
         contextRepository.resolveRevisionistActions(event.gameId(), event.eraNumber());
         contextRepository.markActionFactsReady(event.gameId(), event.eraNumber());
-        publishResolutions(event.gameId(), event.eraNumber());
-        completionChecker.tryComplete(event.gameId(), event.eraNumber());
     }
 
     /**

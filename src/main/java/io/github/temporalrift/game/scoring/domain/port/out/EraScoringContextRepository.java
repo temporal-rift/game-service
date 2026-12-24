@@ -61,6 +61,17 @@ public interface EraScoringContextRepository {
 
     boolean missingChainFacts(UUID gameId, int eraNumber);
 
+    boolean missingActionFacts(UUID gameId, int eraNumber, boolean requireCopy);
+
+    enum Receipt {
+        ACTION,
+        MIMIC;
+
+        public String consumer(UUID gameId, int eraNumber) {
+            return TIMELINE_CONSUMER + "." + name() + "." + gameId + "." + eraNumber;
+        }
+    }
+
     List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber);
 
     List<ActivistDeclarationResolved> resolveActivistDeclarations(UUID gameId, int eraNumber);

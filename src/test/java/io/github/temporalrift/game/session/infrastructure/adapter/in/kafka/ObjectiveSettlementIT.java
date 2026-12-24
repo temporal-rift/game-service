@@ -242,6 +242,8 @@ class ObjectiveSettlementIT {
                 gameId,
                 5,
                 null,
+                null,
+                null,
                 evaluations,
                 List.of(
                         new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner),

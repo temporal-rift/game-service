@@ -105,6 +105,8 @@ class TimelineScoringKafkaConsumerIT {
                 new EraResolutionCompletedPayload(
                         game,
                         1,
+                        null,
+                        null,
                         List.of(eventId(fact), eventId(clear)),
                         null,
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
@@ -118,6 +120,83 @@ class TimelineScoringKafkaConsumerIT {
             assertThat(score.totalScore()).isEqualTo(2);
             assertThat(score.history()).hasSize(1);
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true,5", "true,false,3", "false,true,5", "false,false,3"})
+    void actionEvidenceGatesScoringUntilTheLastResult(boolean corruptLast, boolean tookEffect, int expected) {
+        var game = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var winner = UUID.randomUUID();
+        var erased = UUID.randomUUID();
+        prepareEraserScoring(game, 1, actor);
+        contextRepository.recordCorruptCorrelation(
+                game,
+                1,
+                new EraActionFactsFinalized.CorruptCorrelationFact(
+                        actor, UUID.randomUUID(), UUID.randomUUID(), event, erased, winner));
+        var annihilation = annihilationEnvelope(game, 1, actor, event, erased, true, true);
+        var corrupt = message(
+                "CorruptInversionConfirmed",
+                game,
+                "FutureEvent",
+                new GeneratedChannelContract.CorruptInversionConfirmedPayload(
+                        game, 1, 2, actor, event, winner, tookEffect));
+        var last = corruptLast ? corrupt : annihilation;
+        consumer.handle(corruptLast ? annihilation : corrupt);
+        consumer.handle(outcomeEnvelope(game, 1, event, winner, List.of(erased)));
+        var closure = message(
+                "EraResolutionCompleted",
+                game,
+                "Game",
+                new EraResolutionCompletedPayload(
+                        game,
+                        1,
+                        List.of(eventId(annihilation), eventId(corrupt)),
+                        List.of(UUID.randomUUID()),
+                        List.of(),
+                        null,
+                        List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
+        consumer.handle(closure);
+        assertThat(playerScoreRepository.findAllByGameId(game)).isEmpty();
+        assertThat(contextRepository.missingActionFacts(game, 1, false)).isTrue();
+
+        consumer.handle(last);
+        consumer.handle(last);
+        consumer.handle(closure);
+        assertThat(contextRepository.missingActionFacts(game, 1, false)).isFalse();
+        assertThat(contextRepository.missingActionFacts(game, 1, true)).isTrue();
+        assertThat(playerScoreRepository.findAllByGameId(game))
+                .singleElement()
+                .satisfies(score -> assertThat(score.totalScore()).isEqualTo(expected));
+    }
+
+    @Test
+    void scopedEvidenceRejectsAnotherGameEraOrCategory() {
+        var game = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var winner = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var closure = message(
+                "EraResolutionCompleted",
+                game,
+                "Game",
+                new EraResolutionCompletedPayload(
+                        game,
+                        1,
+                        List.of(id),
+                        List.of(),
+                        List.of(),
+                        null,
+                        List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
+        consumer.handle(closure);
+        transactionTemplate.executeWithoutResult(status -> {
+            claims.tryMarkProcessed(id, EraScoringContextRepository.Receipt.ACTION.consumer(UUID.randomUUID(), 1));
+            claims.tryMarkProcessed(id, EraScoringContextRepository.Receipt.ACTION.consumer(game, 2));
+            claims.tryMarkProcessed(id, EraScoringContextRepository.Receipt.MIMIC.consumer(game, 1));
+        });
+        assertThat(contextRepository.missingActionFacts(game, 1, false)).isTrue();
     }
 
     private static UUID eventId(Message<Object> input) {
@@ -159,6 +238,8 @@ class TimelineScoringKafkaConsumerIT {
                 new EraResolutionCompletedPayload(
                         game,
                         1,
+                        null,
+                        null,
                         List.of(expected),
                         null,
                         List.of(new EraTerminalResolution(event, 0, "OUTCOME_APPLIED", winner))));
@@ -636,6 +717,8 @@ class TimelineScoringKafkaConsumerIT {
         var barrier = new EraResolutionCompletedPayload(
                 gameId,
                 eraNumber,
+                null,
+                null,
                 null,
                 null,
                 List.of(new EraTerminalResolution(eventId, 0, "OUTCOME_APPLIED", winningOutcomeId)));

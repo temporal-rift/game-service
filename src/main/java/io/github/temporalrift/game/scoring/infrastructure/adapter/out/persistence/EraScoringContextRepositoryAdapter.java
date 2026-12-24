@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.scoring.domain.context.EraScoringContext;
@@ -100,11 +99,7 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     }
 
     @Override
-    // REQUIRES_NEW, not the default REQUIRED: onEraActionFactsFinalized calls this and then
-    // markActionFactsReady/tryComplete() in the same @ApplicationModuleListener transaction. If
-    // tryComplete() throws — e.g. a transient EraScoringContextNotFoundException while EventsDrawn's
-    // own listener is still landing — that must not roll back a fact this method already wrote.
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void upsertWrittenOutcome(
             UUID gameId, int eraNumber, int roundNumber, UUID eventId, UUID outcomeId, UUID playerId) {
         facts.upsertWrittenOutcome(gameId, eraNumber, roundNumber, eventId, outcomeId, playerId);
@@ -170,6 +165,11 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     }
 
     @Override
+    public boolean missingActionFacts(UUID gameId, int eraNumber, boolean requireCopy) {
+        return barrier.missingActionFacts(gameId, eraNumber, requireCopy);
+    }
+
+    @Override
     public List<UUID> pendingCascadeEventIds(UUID gameId, int eraNumber) {
         return contextLoader.pendingCascadeEventIds(gameId, eraNumber);
     }
@@ -191,12 +191,8 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     }
 
     @Override
-    // REQUIRES_NEW, not the default REQUIRED: this must commit and become durable independently of
-    // whatever the caller does afterward (e.g. ScoringContextProjectionEventListener.onActionRoundClosed
-    // also calls EraScoringCompletionChecker.tryComplete() in the same @ApplicationModuleListener
-    // transaction). If tryComplete() throws — e.g. the era's context genuinely is not ready yet — that
-    // must not roll back the readiness marker this method just wrote.
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    // A concurrent sweep must see the finalized facts in the same commit as their readiness marker.
+    @Transactional
     public void markActionFactsReady(UUID gameId, int eraNumber) {
         actionFactsReadyJpaRepository.insertIfAbsent(gameId, eraNumber);
     }
@@ -220,11 +216,7 @@ class EraScoringContextRepositoryAdapter implements EraScoringContextRepository 
     }
 
     @Override
-    // REQUIRES_NEW for the same reason as upsertWrittenOutcome above:
-    // onEraActionFactsFinalized calls this and then markActionFactsReady/tryComplete() in the same
-    // listener transaction. If tryComplete() throws, that must not roll back a declaration this
-    // method already wrote.
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void recordFulfillmentDeclaration(UUID gameId, int eraNumber, UUID playerId, UUID targetEventId) {
         facts.recordFulfillmentDeclaration(gameId, eraNumber, playerId, targetEventId);
     }
