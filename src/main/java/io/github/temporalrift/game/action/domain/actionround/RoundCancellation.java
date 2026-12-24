@@ -25,9 +25,6 @@ public final class RoundCancellation {
             if (action instanceof SubmittedAction.CardAction card && card.cardType() == CardType.NULLIFY) {
                 if (card.targetPlayerIds() != null) {
                     cancelledPlayerIds.addAll(card.targetPlayerIds());
-                } else if (card.targetPlayerId() != null) {
-                    // Legacy single-target rows stored before the player-target list existed.
-                    cancelledPlayerIds.add(card.targetPlayerId());
                 }
             }
         }

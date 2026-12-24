@@ -71,16 +71,6 @@ public record ScoreRulesProperties(
         Objects.requireNonNull(scoreDeltas, "game.rules.scoring.score-deltas must not be null");
         var normalized = new EnumMap<ScoreReason, Integer>(ScoreReason.class);
         normalized.putAll(scoreDeltas);
-        if (!normalized.containsKey(ScoreReason.EXPOSE_SIGNATURE_REVEALED)
-                && normalized.containsKey(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR)) {
-            normalized.put(
-                    ScoreReason.EXPOSE_SIGNATURE_REVEALED, normalized.get(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR));
-        }
-        if (!normalized.containsKey(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR)
-                && normalized.containsKey(ScoreReason.EXPOSE_SIGNATURE_REVEALED)) {
-            normalized.put(
-                    ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR, normalized.get(ScoreReason.EXPOSE_SIGNATURE_REVEALED));
-        }
         normalized.putIfAbsent(ScoreReason.SECRET_OUTCOME_MISSED, DEFAULT_SECRET_OUTCOME_MISSED_DELTA);
         normalized.putIfAbsent(
                 ScoreReason.DECLARED_OUTCOME_MISSED_WITH_RALLY, DEFAULT_DECLARED_OUTCOME_MISSED_WITH_RALLY_DELTA);

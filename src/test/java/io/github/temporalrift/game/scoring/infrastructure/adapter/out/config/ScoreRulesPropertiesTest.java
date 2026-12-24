@@ -77,32 +77,6 @@ class ScoreRulesPropertiesTest {
     }
 
     @Test
-    void acceptsEarlierExposeKeyDuringConfigRollout() {
-        var scoreDeltas = completeScoreDeltas();
-        scoreDeltas.remove(ScoreReason.EXPOSE_SIGNATURE_REVEALED);
-
-        var properties = new ScoreRulesProperties(scoreDeltas, true, true, true, true, Map.of(), false);
-
-        assertThat(properties.pointsDelta(ScoreReason.EXPOSE_SIGNATURE_REVEALED))
-                .isEqualTo(2);
-        assertThat(properties.pointsDelta(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR))
-                .isEqualTo(2);
-    }
-
-    @Test
-    void acceptsRevealExposeKeyWithoutTheHistoricalKey() {
-        var scoreDeltas = completeScoreDeltas();
-        scoreDeltas.remove(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR);
-
-        var properties = new ScoreRulesProperties(scoreDeltas, true, true, true, true, Map.of(), false);
-
-        assertThat(properties.pointsDelta(ScoreReason.EXPOSE_SIGNATURE_REVEALED))
-                .isEqualTo(2);
-        assertThat(properties.pointsDelta(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR))
-                .isEqualTo(2);
-    }
-
-    @Test
     void defaultsAMissingSecretOutcomeMissedToMinusOne() {
         var scoreDeltas = completeScoreDeltas();
         scoreDeltas.remove(ScoreReason.SECRET_OUTCOME_MISSED);
@@ -133,9 +107,8 @@ class ScoreRulesPropertiesTest {
     }
 
     @Test
-    void rejectsMissingExposeKeys() {
+    void rejectsMissingExposeKey() {
         var scoreDeltas = completeScoreDeltas();
-        scoreDeltas.remove(ScoreReason.EXPOSE_CHANGED_PLAYER_BEHAVIOR);
         scoreDeltas.remove(ScoreReason.EXPOSE_SIGNATURE_REVEALED);
 
         assertThatIllegalArgumentException()

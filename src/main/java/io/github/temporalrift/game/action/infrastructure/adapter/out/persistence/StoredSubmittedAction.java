@@ -152,29 +152,25 @@ record StoredSubmittedAction(
     SubmittedAction toDomain() {
         return switch (type) {
             case "CARD" -> {
-                var resolvedCardType = CardType.valueOf(cardType);
-                // Rows stored before the player-target list existed carry a scalar NULLIFY target.
-                var resolvedPlayerIds = targetPlayerIds;
-                if (resolvedPlayerIds == null && resolvedCardType == CardType.NULLIFY && targetPlayerId != null) {
-                    resolvedPlayerIds = List.of(targetPlayerId);
+                var typeOfCard = CardType.valueOf(cardType);
+                if (typeOfCard == CardType.NULLIFY && targetPlayerIds == null) {
+                    throw new IllegalArgumentException("NULLIFY requires targetPlayerIds");
                 }
-                // Rows stored before Decoy declared a disguise carry none; they keep Decoy's own category.
-                var resolvedDisguise = disguiseCategory == null ? null : CardCategory.valueOf(disguiseCategory);
-                if (resolvedDisguise == null && resolvedCardType == CardType.DECOY) {
-                    resolvedDisguise = CardType.DECOY.getCategory();
+                if (typeOfCard == CardType.DECOY && disguiseCategory == null) {
+                    throw new IllegalArgumentException("DECOY requires disguiseCategory");
                 }
                 yield new SubmittedAction.CardAction(
                         playerId,
                         cardInstanceId,
-                        resolvedCardType,
-                        cardGrade == null ? CardGrade.I : CardGrade.valueOf(cardGrade),
+                        typeOfCard,
+                        CardGrade.valueOf(cardGrade),
                         targetEventId,
                         targetEventIds,
                         sourceOutcomeId,
                         targetOutcomeId,
                         targetPlayerId,
-                        resolvedPlayerIds,
-                        resolvedDisguise);
+                        targetPlayerIds,
+                        disguiseCategory == null ? null : CardCategory.valueOf(disguiseCategory));
             }
             case "SPECIAL" ->
                 new SubmittedAction.SpecialActionSubmission(

@@ -76,31 +76,7 @@ class StoredSubmittedActionTest {
     }
 
     @Test
-    void legacyJsonWithoutTargetEventIdsRehydratesWithNullList() throws Exception {
-
-        var playerId = UUID.randomUUID();
-        var cardId = UUID.randomUUID();
-        var eventId = UUID.randomUUID();
-        var json = """
-                {
-                  "type": "CARD",
-                  "playerId": "%s",
-                  "cardInstanceId": "%s",
-                  "cardType": "PUSH",
-                  "cardGrade": "I",
-                  "targetEventId": "%s"
-                }
-                """.formatted(playerId, cardId, eventId);
-
-        var action = (SubmittedAction.CardAction)
-                objectMapper.readValue(json, StoredSubmittedAction.class).toDomain();
-
-        assertThat(action.targetEventId()).isEqualTo(eventId);
-        assertThat(action.targetEventIds()).isNull();
-    }
-
-    @Test
-    void legacyDecoyWithoutDisguiseRehydratesWithItsOwnCategory() throws Exception {
+    void decoyRequiresDisguise() throws Exception {
         var json = """
                 {
                   "type": "CARD",
@@ -112,11 +88,10 @@ class StoredSubmittedActionTest {
                 }
                 """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
-        var action = (SubmittedAction.CardAction)
-                objectMapper.readValue(json, StoredSubmittedAction.class).toDomain();
-
-        assertThat(action.disguiseCategory()).isEqualTo(CardCategory.INFORMATION);
-        assertThat(action.publicCategory()).contains(CardCategory.INFORMATION);
+        var stored = objectMapper.readValue(json, StoredSubmittedAction.class);
+        assertThatThrownBy(stored::toDomain)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("disguiseCategory");
     }
 
     @Test
@@ -145,7 +120,7 @@ class StoredSubmittedActionTest {
     }
 
     @Test
-    void legacyScalarNullifyRehydratesToSingleEntryList() throws Exception {
+    void nullifyRequiresTargetList() throws Exception {
         var playerId = UUID.randomUUID();
         var cardId = UUID.randomUUID();
         var targetId = UUID.randomUUID();
@@ -160,9 +135,9 @@ class StoredSubmittedActionTest {
                 }
                 """.formatted(playerId, cardId, targetId);
 
-        var action = (SubmittedAction.CardAction)
-                objectMapper.readValue(json, StoredSubmittedAction.class).toDomain();
-
-        assertThat(action.targetPlayerIds()).containsExactly(targetId);
+        var stored = objectMapper.readValue(json, StoredSubmittedAction.class);
+        assertThatThrownBy(stored::toDomain)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("targetPlayerIds");
     }
 }
