@@ -22,10 +22,10 @@ public final class RoundCancellation {
         var cancelledPlayerIds = new LinkedHashSet<UUID>();
         for (var action : submittedActions) {
             submittedPlayerIds.add(action.playerId());
-            if (action instanceof SubmittedAction.CardAction card && card.cardType() == CardType.NULLIFY) {
-                if (card.targetPlayerIds() != null) {
-                    cancelledPlayerIds.addAll(card.targetPlayerIds());
-                }
+            if (action instanceof SubmittedAction.CardAction card
+                    && card.cardType() == CardType.NULLIFY
+                    && card.targetPlayerIds() != null) {
+                cancelledPlayerIds.addAll(card.targetPlayerIds());
             }
         }
         cancelledPlayerIds.retainAll(submittedPlayerIds);
