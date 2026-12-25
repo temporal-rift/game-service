@@ -4,7 +4,6 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 /** Refuse incompatible games before timers and message consumers start. */
 @Component
@@ -18,8 +17,8 @@ class ActiveGameValidation implements SmartInitializingSingleton {
 
     @Override
     public void afterSingletonsInstantiated() {
-        if (games.hasInProgressGameInMode(ActionMode.SINGLE_SLOT)) {
-            throw new IllegalStateException("Cannot resume single-slot games with plan-only round resolution");
+        if (games.hasIncompatibleActiveGame()) {
+            throw new IllegalStateException("Cannot resume games without two slots and objective mark rules");
         }
     }
 }

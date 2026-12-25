@@ -56,7 +56,7 @@
         <sonar.exclusions>**/generated-sources/**/*</sonar.exclusions>
         <sonar.coverage.exclusions>**/generated-sources/**/*</sonar.coverage.exclusions>
 
-        <session-event.version>8.1.0</session-event.version>
+        <session-event.version>9.0.0</session-event.version>
         <action-event.version>11.0.0</action-event.version>
         <actor-round-plan-event.version>1.1.0</actor-round-plan-event.version>
         <round-resolution-event.version>1.1.0</round-resolution-event.version>

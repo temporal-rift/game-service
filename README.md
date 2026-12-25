@@ -39,7 +39,9 @@ receipt manually or publish a replacement closure to bypass a missing result.
 
 New two-slot games pin five eras and at most one mark per player per era in
 `GameStarted.objectiveMarkRules`. The saved edition determines the limit after recovery.
-Games without an edition keep their original rules, even if they already used two slots.
+An in-progress game without a saved edition prevents startup, even if it already used two slots.
+The last remaining player wins with the marks already banked in the ledger. An empty
+ledger means zero marks. A missing ledger prevents publication of the result.
 Action validation, special availability, scoring, and objective progress read the same
 edition by game ID. The service records it in the game-start transaction before the first round can open.
 

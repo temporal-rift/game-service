@@ -44,7 +44,6 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
-import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.PlayerReconnectSagaRepository;
@@ -56,9 +55,12 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.GameEnded;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PlayerAbandonmentEndingTest {
@@ -88,7 +90,7 @@ class PlayerAbandonmentEndingTest {
     ApplicationEventPublisher internalEvents;
 
     @Mock
-    FinalScoreQueryPort finalScores;
+    ObjectiveLedgerRepository ledgers;
 
     @Mock
     SessionGameRulesPort rules;
@@ -176,9 +178,9 @@ class PlayerAbandonmentEndingTest {
         });
         var stateManager = new PlayerReconnectSagaStateManager(reconnects);
         var abandonment = new PlayerAbandonmentProcessor(stateManager, lobbies, timers, events, clock);
-        var ending = new AbandonmentEndingPublisher(events, internalEvents, clock);
+        var ending = new AbandonmentEndingPublisher(events, internalEvents, clock, ledgers);
         reconnectSaga = new PlayerReconnectSagaImpl(
-                lobbies, games, eras, events, ending, abandonment, finalScores, stateManager, rules, timers, clock);
+                lobbies, games, eras, events, ending, abandonment, stateManager, rules, timers, clock);
         advancer = new EraSagaAdvancer(
                 eras,
                 scoresInbox,
@@ -231,14 +233,14 @@ class PlayerAbandonmentEndingTest {
             lobby.markPlayerReconnected(PLAYERS.get(2));
             grace.remove(SAGAS.get(2));
         }
-        given(finalScores.getScores(GAME_ID))
-                .willReturn(List.of(new GameEnded.PlayerScoreResult(PLAYERS.get(2), Faction.PROPHETS.name(), 9)));
+        given(ledgers.findLedger(GAME_ID))
+                .willReturn(Optional.of(new ObjectiveLedger(
+                        List.of(new ObjectiveMarksBanked(GAME_ID, 2, List.of(new Mark(PLAYERS.get(2), 1, 2)))))));
         fireTimers(reverse);
 
         assertThat(lobby.contenders()).extracting(LobbyPlayer::playerId).containsExactly(PLAYERS.get(2));
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
-        var win =
-                new WinConditionMet(GAME_ID, PLAYERS.get(2), Faction.PROPHETS.name(), 9, "LAST_PLAYER_STANDING", null);
+        var win = WinConditionMet.survivor(GAME_ID, PLAYERS.get(2), Faction.PROPHETS.name(), 2);
         then(internalEvents).should().publishEvent(win);
         then(events).should(never()).publish(argThat(envelope -> envelope.payload() instanceof GameEndedAbnormally));
         then(events).should(times(2)).publish(argThat(envelope -> envelope.payload() instanceof PlayerAbandoned));
@@ -252,7 +254,7 @@ class PlayerAbandonmentEndingTest {
         assertAllAbandoned();
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
         then(internalEvents).shouldHaveNoInteractions();
-        then(finalScores).shouldHaveNoInteractions();
+        then(ledgers).shouldHaveNoInteractions();
 
         advancer.handleScoresUpdated(GAME_ID, scores(25));
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);

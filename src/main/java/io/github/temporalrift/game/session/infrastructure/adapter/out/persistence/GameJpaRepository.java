@@ -11,6 +11,8 @@ interface GameJpaRepository extends JpaRepository<GameJpaEntity, UUID> {
 
     boolean existsByStatusAndActionMode(String status, String actionMode);
 
+    boolean existsByStatusAndObjectiveMarkRulesIsNull(String status);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameJpaEntity> findLockedById(UUID id);
 }

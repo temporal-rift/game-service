@@ -31,8 +31,7 @@ import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.Sc
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.GameStartedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.GameStartedPlayer;
-import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat;
-import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules;
+import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
 @ExtendWith(MockitoExtension.class)
@@ -66,8 +65,7 @@ class OutboundIntegrationEventPublisherTest {
                 List.of(new GameStartedPlayer(UUID.randomUUID(), "Ada")),
                 3,
                 30,
-                new VictoryRules(StandingsFormat.TOTAL, null, true, 20),
-                null);
+                new ObjectiveMarkRules(5, 1));
 
         outboundEvents.publish("GameStarted", payload, envelope(gameId));
 
@@ -105,14 +103,7 @@ class OutboundIntegrationEventPublisherTest {
     @Test
     void publish_rejectedPayload_doesNotExposeEventData() {
         var gameId = UUID.randomUUID();
-        var payload = new GameStartedPayload(
-                null,
-                UUID.randomUUID(),
-                List.of(),
-                3,
-                30,
-                new VictoryRules(StandingsFormat.TOTAL, null, true, 20),
-                null);
+        var payload = new GameStartedPayload(null, UUID.randomUUID(), List.of(), 3, 30, new ObjectiveMarkRules(5, 1));
 
         var envelope = envelope(gameId);
         var thrown = Assertions.assertThrows(

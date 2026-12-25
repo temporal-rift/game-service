@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.out.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.List;
 import java.util.UUID;
@@ -27,73 +28,46 @@ class GameStartedWireContractTest {
     private final SessionEventWireMapper mapper = Mappers.getMapper(SessionEventWireMapper.class);
 
     @Test
-    void onlyObjectiveGamesPublishThePinnedEdition() {
-        var legacy = gameStarted(GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(), true, 25));
-        var objective = new GameStarted(
-                legacy.gameId(),
-                legacy.lobbyId(),
-                legacy.players(),
-                1,
-                30,
-                legacy.victory(),
-                ActionMode.TWO_SLOT,
-                ObjectiveMarkRules.FIVE_ERAS);
-        assertThat(objectMapper.valueToTree(mapper.toWire(legacy)).has("objectiveMarkRules"))
-                .isFalse();
-        var rules = mapper.toWire(objective).objectiveMarkRules();
-        assertThat(rules.maxEras()).isEqualTo(5);
-        assertThat(rules.maxMarksPerEra()).isOne();
+    void gameStartedPinsMarksWithoutClassicVictorySettings() {
+        var started = gameStarted(ObjectiveMarkRules.FIVE_ERAS);
+        JsonNode json = objectMapper.valueToTree(mapper.toWire(started));
+        var rules = json.path("objectiveMarkRules");
+        assertThat(rules.path("maxEras").asInt()).isEqualTo(5);
+        assertThat(rules.path("maxMarksPerEra").asInt()).isOne();
+        assertThat(json.has("victory")).isFalse();
     }
 
     @Test
-    void wirePayload_underTotal_carriesTheThresholdAndOmitsTheAwards() {
-        JsonNode victory = objectMapper
-                .valueToTree(mapper.toWire(
-                        gameStarted(GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(2, 1), true, 25))))
-                .path("victory");
-
-        assertThat(victory.path("standingsFormat").asText()).isEqualTo("TOTAL");
-        assertThat(victory.path("normalVictory").asBoolean()).isTrue();
-        assertThat(victory.path("winScoreThreshold").asInt()).isEqualTo(25);
-        assertThat(victory.has("placementAwards")).isFalse();
+    void missingEditionCannotBePublished() {
+        var started = gameStarted(null);
+        assertThatIllegalArgumentException().isThrownBy(() -> mapper.toWire(started));
     }
 
     @Test
-    void wirePayload_underEraPlacement_carriesTheAwardsAndOmitsTheThreshold() {
-        JsonNode victory = objectMapper
-                .valueToTree(mapper.toWire(gameStarted(
-                        GameStarted.VictoryRules.of(StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, 25))))
-                .path("victory");
-
-        assertThat(victory.path("standingsFormat").asText()).isEqualTo("ERA_PLACEMENT");
-        assertThat(victory.path("normalVictory").asBoolean()).isFalse();
-        assertThat(victory.path("placementAwards")).isEqualTo(objectMapper.readTree("[3, 1]"));
-        assertThat(victory.has("winScoreThreshold")).isFalse();
-    }
-
-    @Test
-    void gameEnded_omitsMatchPointsUnderTotalAndCarriesThemUnderEraPlacement() {
-        var playerId = UUID.randomUUID();
-        JsonNode total = objectMapper.valueToTree(mapper.toWire(new GameEnded(
-                UUID.randomUUID(), "COLLAPSE", List.of(new GameEnded.PlayerScoreResult(playerId, "ERASERS", 9)))));
-        JsonNode placement = objectMapper.valueToTree(mapper.toWire(new GameEnded(
+    void gameEndedIncludesTheEntireRosterAndZeroMarks() {
+        var ended = new GameEnded(
                 UUID.randomUUID(),
-                "COLLAPSE",
-                List.of(new GameEnded.PlayerScoreResult(playerId, "ERASERS", 9, new MatchPoints(7, 12))))));
-
-        assertThat(total.path("finalScores").get(0).has("matchPoints")).isFalse();
-        assertThat(placement.path("finalScores").get(0).path("matchPoints")).isEqualTo(objectMapper.readTree("""
-                        {"numerator": 7, "denominator": 12}
-                        """));
+                "STABILIZATION",
+                List.of(
+                        new GameEnded.PlayerScoreResult(UUID.randomUUID(), "ERASERS", 9, new MatchPoints(7, 12), 2),
+                        new GameEnded.PlayerScoreResult(UUID.randomUUID(), "PROPHETS", 0, null, 0)));
+        JsonNode results = objectMapper.valueToTree(mapper.toWire(ended)).path("finalScores");
+        assertThat(results.size()).isEqualTo(2);
+        assertThat(results.get(0).path("objectiveMarks").asInt()).isEqualTo(2);
+        assertThat(results.get(1).get("objectiveMarks").asInt()).isZero();
+        assertThat(results.get(0).has("score")).isFalse();
+        assertThat(results.get(0).has("matchPoints")).isFalse();
     }
 
-    private static GameStarted gameStarted(GameStarted.VictoryRules victory) {
+    private static GameStarted gameStarted(ObjectiveMarkRules rules) {
         return new GameStarted(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 List.of(new GameStarted.Player(UUID.randomUUID(), "Ada")),
                 1,
                 30,
-                victory);
+                GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(), true, 25),
+                ActionMode.TWO_SLOT,
+                rules);
     }
 }

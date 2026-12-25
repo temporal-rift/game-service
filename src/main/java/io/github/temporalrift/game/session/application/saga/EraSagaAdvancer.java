@@ -207,7 +207,7 @@ class EraSagaAdvancer {
                     if (contenders.isEmpty()) {
                         endWithoutPlayers(game, state);
                     } else if (contenders.size() == 1) {
-                        endWithSurvivor(game, state, contenders.getFirst(), 0);
+                        endWithSurvivor(game, state, contenders.getFirst());
                     } else {
                         finishEra(game, state, () -> ObjectiveEndingPolicy.stabilize(banked, lobby));
                     }
@@ -351,7 +351,7 @@ class EraSagaAdvancer {
         var contenders = lobby.contenders();
         if (contenders.size() == 1) {
             var winner = contenders.getFirst();
-            endWithSurvivor(game, state, winner, newTotal(scoresUpdated, winner.playerId()));
+            endWithSurvivor(game, state, winner);
             return;
         }
         if (game.collapsePending()) {
@@ -371,11 +371,11 @@ class EraSagaAdvancer {
         endingPublisher.publishAllPlayersAbandoned(game);
     }
 
-    private void endWithSurvivor(Game game, EraSagaState state, LobbyPlayer winner, int score) {
+    private void endWithSurvivor(Game game, EraSagaState state, LobbyPlayer winner) {
         game.end();
         gameRepository.save(game);
         eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
-        endingPublisher.publishLastPlayerStanding(game, winner, score);
+        endingPublisher.publishLastPlayerStanding(game, winner);
     }
 
     private void finishEra(Game game, EraSagaState state, Supplier<TimelineStabilized> result) {
@@ -409,14 +409,6 @@ class EraSagaAdvancer {
                 .filter(LobbyPlayer::abandoned)
                 .map(LobbyPlayer::playerId)
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    private static int newTotal(ScoresUpdated scoresUpdated, UUID playerId) {
-        return scoresUpdated.updates().stream()
-                .filter(update -> update.playerId().equals(playerId))
-                .mapToInt(ScoresUpdated.ScoreUpdate::newTotal)
-                .findFirst()
-                .orElse(0);
     }
 
     private record Qualifier(

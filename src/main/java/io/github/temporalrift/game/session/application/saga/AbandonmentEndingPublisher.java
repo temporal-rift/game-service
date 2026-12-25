@@ -12,6 +12,7 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 /**
  * Publishes the same abandonment ending from immediate expiry and deferred era scoring.
@@ -19,14 +20,17 @@ import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 @Component
 public class AbandonmentEndingPublisher {
 
-    static final String WIN_TYPE = "LAST_PLAYER_STANDING";
-
     private final SessionEventPublisher eventPublisher;
     private final SagaHandoffPublisher sagaHandoffPublisher;
     private final Clock clock;
+    private final ObjectiveLedgerRepository ledgers;
 
     AbandonmentEndingPublisher(
-            SessionEventPublisher eventPublisher, ApplicationEventPublisher applicationEventPublisher, Clock clock) {
+            SessionEventPublisher eventPublisher,
+            ApplicationEventPublisher applicationEventPublisher,
+            Clock clock,
+            ObjectiveLedgerRepository ledgers) {
+        this.ledgers = ledgers;
         this.eventPublisher = eventPublisher;
         this.sagaHandoffPublisher = new SagaHandoffPublisher(applicationEventPublisher);
         this.clock = clock;
@@ -44,9 +48,11 @@ public class AbandonmentEndingPublisher {
                         clock));
     }
 
-    void publishLastPlayerStanding(Game game, LobbyPlayer winner, int finalScore) {
-        var winConditionMet = new WinConditionMet(
-                game.id(), winner.playerId(), winner.faction().name(), finalScore, WIN_TYPE, null);
+    void publishLastPlayerStanding(Game game, LobbyPlayer winner) {
+        var ledger = ledgers.findLedger(game.id())
+                .orElseThrow(() -> new IllegalStateException("Missing objective ledger for survivor"));
+        var winConditionMet = WinConditionMet.survivor(
+                game.id(), winner.playerId(), winner.faction().name(), ledger.total(winner.playerId()));
         sagaHandoffPublisher.publish(
                 eventPublisher::publish,
                 DomainEventEnvelope.create(

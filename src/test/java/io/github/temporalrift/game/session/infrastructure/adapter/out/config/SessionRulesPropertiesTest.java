@@ -394,10 +394,10 @@ class SessionRulesPropertiesTest {
         var games = mock(GameRepository.class);
         var validation = new ActiveGameValidation(games);
         validation.afterSingletonsInstantiated();
-        given(games.hasInProgressGameInMode(ActionMode.SINGLE_SLOT)).willReturn(true);
+        given(games.hasIncompatibleActiveGame()).willReturn(true);
         assertThatThrownBy(validation::afterSingletonsInstantiated)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Cannot resume single-slot games");
+                .hasMessageContaining("Cannot resume games without two slots and objective mark rules");
     }
 
     private static SessionRulesProperties bindValidated(MockPropertySource source) {

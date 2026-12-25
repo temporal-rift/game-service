@@ -18,7 +18,6 @@ import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.lobby.Lobby;
 import io.github.temporalrift.game.session.domain.lobby.LobbyNotFoundException;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
-import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
@@ -27,7 +26,6 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
 @Service
@@ -41,7 +39,6 @@ class PlayerReconnectSagaImpl implements PlayerReconnectSaga {
     private final SessionEventPublisher eventPublisher;
     private final AbandonmentEndingPublisher endingPublisher;
     private final PlayerAbandonmentProcessor abandonmentProcessor;
-    private final FinalScoreQueryPort finalScoreQueryPort;
     private final PlayerReconnectSagaStateManager stateManager;
     private final SessionGameRulesPort gameRules;
     private final PlayerReconnectTimerRegistry timerRegistry;
@@ -54,7 +51,6 @@ class PlayerReconnectSagaImpl implements PlayerReconnectSaga {
             SessionEventPublisher eventPublisher,
             AbandonmentEndingPublisher endingPublisher,
             PlayerAbandonmentProcessor abandonmentProcessor,
-            FinalScoreQueryPort finalScoreQueryPort,
             PlayerReconnectSagaStateManager stateManager,
             SessionGameRulesPort gameRules,
             PlayerReconnectTimerRegistry timerRegistry,
@@ -65,7 +61,6 @@ class PlayerReconnectSagaImpl implements PlayerReconnectSaga {
         this.eventPublisher = eventPublisher;
         this.endingPublisher = endingPublisher;
         this.abandonmentProcessor = abandonmentProcessor;
-        this.finalScoreQueryPort = finalScoreQueryPort;
         this.stateManager = stateManager;
         this.gameRules = gameRules;
         this.timerRegistry = timerRegistry;
@@ -214,11 +209,6 @@ class PlayerReconnectSagaImpl implements PlayerReconnectSaga {
             return;
         }
         var winner = contenders.getFirst();
-        var score = finalScoreQueryPort.getScores(game.id()).stream()
-                .filter(result -> result.playerId().equals(winner.playerId()))
-                .mapToInt(GameEnded.PlayerScoreResult::score)
-                .findFirst()
-                .orElse(0);
-        endingPublisher.publishLastPlayerStanding(game, winner, score);
+        endingPublisher.publishLastPlayerStanding(game, winner);
     }
 }
