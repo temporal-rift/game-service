@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,9 +22,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.game.GameServiceIntegrationTest;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
-import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase;
+import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.DuplicateParadoxResolutionSubmissionException;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.ParadoxResolutionPhase;
@@ -32,7 +34,12 @@ import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.FutureEventDefinitionPort;
 import io.github.temporalrift.game.action.domain.port.out.ParadoxResolutionPhaseRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 /**
  * Concurrency coverage for the simultaneous-submission path. Simultaneous submission is the core game
@@ -50,7 +57,13 @@ class PlayCardConcurrencyIT {
     private static final int TIMER_SECONDS = 45;
 
     @Autowired
-    SubmitRoundActionUseCase submitRoundActionUseCase;
+    GameEditionRepository editions;
+
+    @Autowired
+    ObjectiveStateRepository states;
+
+    @Autowired
+    SubmitRoundPlanUseCase plans;
 
     @Autowired
     SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase;
@@ -134,8 +147,20 @@ class PlayCardConcurrencyIT {
 
         var roundId = UUID.randomUUID();
         transactionTemplate.executeWithoutResult(_ -> {
+            editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
+            var branch = new ObjectiveState.Branch(targetOutcomeId, 50, true);
+            var opening = new ObjectiveState.Opening(targetEventId, List.of(branch));
+            states.saveState(gameId, new ObjectiveState(ERA, List.of(), List.of(opening), new HashMap<>(), Set.of()));
             actionRoundRepository.save(new ActionRound(
-                    roundId, new ActionRoundConfig(gameId, ERA, ROUND, TIMER_SECONDS), List.of(playerA, playerB)));
+                    roundId,
+                    new ActionRoundConfig(
+                            gameId,
+                            ERA,
+                            ROUND,
+                            TIMER_SECONDS,
+                            ActionMode.TWO_SLOT,
+                            Instant.now().plusSeconds(TIMER_SECONDS)),
+                    List.of(playerA, playerB)));
             playerStateRepository.save(playerStateWithCard(gameId, playerA, cardA));
             playerStateRepository.save(playerStateWithCard(gameId, playerB, cardB));
             futureEventDefinitionPort.replaceForGameEra(
@@ -150,22 +175,18 @@ class PlayCardConcurrencyIT {
         var barrier = new CyclicBarrier(2);
         var executor = Executors.newFixedThreadPool(2);
         try {
-            Future<SubmitRoundActionUseCase.Result> submitA = executor.submit(() -> {
+            var planA = plan(playerA, cardA, targetEventId, targetOutcomeId);
+            var planB = plan(playerB, cardB, targetEventId, targetOutcomeId);
+            var submitA = executor.submit(() -> {
                 barrier.await();
-                return submitRoundActionUseCase.handle(command(gameId, playerA, cardA, targetEventId, targetOutcomeId));
+                return plans.handle(gameId, ERA, ROUND, planA);
             });
-            Future<SubmitRoundActionUseCase.Result> submitB = executor.submit(() -> {
+            var submitB = executor.submit(() -> {
                 barrier.await();
-                return submitRoundActionUseCase.handle(command(gameId, playerB, cardB, targetEventId, targetOutcomeId));
+                return plans.handle(gameId, ERA, ROUND, planB);
             });
-
-            var resultA = submitA.get(30, TimeUnit.SECONDS);
-            var resultB = submitB.get(30, TimeUnit.SECONDS);
-
-            // Exactly one submission observes the emptied pending list; the other still saw a peer pending.
-            assertThat(resultA.roundClosed() ^ resultB.roundClosed())
-                    .as("exactly one submission should report the round fully submitted")
-                    .isTrue();
+            assertThat(submitA.get(30, TimeUnit.SECONDS)).isEqualTo(planA.planId());
+            assertThat(submitB.get(30, TimeUnit.SECONDS)).isEqualTo(planB.planId());
         } finally {
             executor.shutdownNow();
         }
@@ -188,7 +209,15 @@ class PlayCardConcurrencyIT {
         var gameId = UUID.randomUUID();
         var roundId = UUID.randomUUID();
         transactionTemplate.executeWithoutResult(_ -> actionRoundRepository.save(new ActionRound(
-                roundId, new ActionRoundConfig(gameId, ERA, ROUND, TIMER_SECONDS), List.of(UUID.randomUUID()))));
+                roundId,
+                new ActionRoundConfig(
+                        gameId,
+                        ERA,
+                        ROUND,
+                        TIMER_SECONDS,
+                        ActionMode.TWO_SLOT,
+                        Instant.now().plusSeconds(TIMER_SECONDS)),
+                List.of(UUID.randomUUID()))));
 
         var lockAcquiredByFirst = new CountDownLatch(1);
         var secondAttempting = new CountDownLatch(1);
@@ -229,10 +258,9 @@ class PlayCardConcurrencyIT {
         }
     }
 
-    private SubmitRoundActionUseCase.PlayCard command(
-            UUID gameId, UUID playerId, UUID cardInstanceId, UUID targetEventId, UUID targetOutcomeId) {
-        return new SubmitRoundActionUseCase.PlayCard(
-                gameId, ERA, ROUND, playerId, cardInstanceId, targetEventId, null, targetOutcomeId, null);
+    private static RoundPlan plan(UUID playerId, UUID cardInstanceId, UUID targetEventId, UUID targetOutcomeId) {
+        var card = new RoundPlan.Card(cardInstanceId, targetEventId, null, null, targetOutcomeId, null, null, null);
+        return new RoundPlan(UUID.randomUUID(), playerId, card, null);
     }
 
     private PlayerState playerStateWithCard(UUID gameId, UUID playerId, UUID cardInstanceId) {

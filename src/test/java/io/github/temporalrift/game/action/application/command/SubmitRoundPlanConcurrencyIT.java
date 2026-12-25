@@ -8,7 +8,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -34,6 +36,9 @@ import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @PersistenceIntegrationTest
@@ -51,6 +56,12 @@ class SubmitRoundPlanConcurrencyIT {
     @Autowired
     EntityManager entityManager;
 
+    @Autowired
+    GameEditionRepository editions;
+
+    @Autowired
+    ObjectiveStateRepository states;
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -63,12 +74,15 @@ class SubmitRoundPlanConcurrencyIT {
         var handler = new SubmitRoundPlanCommandHandler(
                 rounds,
                 players,
-                mock(PlayCardCommandHandler.class),
-                mock(PlaySpecialActionCommandHandler.class),
+                mock(PlanCardValidator.class),
+                mock(PlanSpecialReservation.class),
                 mock(ActionEventPublisher.class),
-                mock(ObjectiveStateRepository.class),
+                states,
                 Clock.fixed(deadline.minusSeconds(1), ZoneOffset.UTC));
         transactions.executeWithoutResult(_ -> {
+            editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
+            var opening = new ObjectiveState.Opening(UUID.randomUUID(), List.of());
+            states.saveState(gameId, new ObjectiveState(1, List.of(), List.of(opening), new HashMap<>(), Set.of()));
             rounds.save(new ActionRound(
                     roundId,
                     new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
@@ -149,6 +163,10 @@ class SubmitRoundPlanConcurrencyIT {
                         .executeUpdate();
                 entityManager
                         .createNativeQuery("delete from player_state where game_id = :game")
+                        .setParameter("game", gameId)
+                        .executeUpdate();
+                entityManager
+                        .createNativeQuery("delete from game_edition where game_id = :game")
                         .setParameter("game", gameId)
                         .executeUpdate();
             });
