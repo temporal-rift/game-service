@@ -17,7 +17,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.temporalrift.game.session.domain.event.EraStarted;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
-import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -57,16 +56,17 @@ class EraSagaEventListenerTest {
     }
 
     @Test
-    @DisplayName("ActionRoundClosed — delegates to advancer.handleRoundClosed with gameId from event")
-    void onActionRoundClosed_delegatesToAdvancerHandleRoundClosed() {
+    @DisplayName(
+            "RoundResolutionSettledApplicationEvent — delegates to advancer.handleRoundSettled with gameId from event")
+    void onRoundResolutionSettled_delegatesToAdvancer() {
         // given
-        var event = new ActionRoundClosed(GAME_ID, 1, 2, "ALL_SUBMITTED", 4);
+        var event = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 2);
 
         // when
-        listener.onActionRoundClosed(event);
+        listener.onRoundResolutionSettled(event);
 
         // then
-        then(eraSagaAdvancer).should().handleRoundClosed(GAME_ID, event);
+        then(eraSagaAdvancer).should().handleRoundSettled(event);
     }
 
     @Test

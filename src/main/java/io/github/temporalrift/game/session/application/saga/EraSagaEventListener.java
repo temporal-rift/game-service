@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.session.domain.event.EraStarted;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
-import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
@@ -31,11 +30,6 @@ class EraSagaEventListener {
     @ApplicationModuleListener
     void onEraStarted(EraStarted event) {
         eraSaga.start(event.gameId(), event.eraNumber(), event.playerIds(), event.carryOverEvents());
-    }
-
-    @ApplicationModuleListener
-    void onActionRoundClosed(ActionRoundClosed event) {
-        eraSagaAdvancer.handleRoundClosed(event.gameId(), event);
     }
 
     @ApplicationModuleListener

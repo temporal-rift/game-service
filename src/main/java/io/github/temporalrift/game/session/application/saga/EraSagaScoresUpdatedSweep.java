@@ -11,8 +11,8 @@ import io.github.temporalrift.game.shared.domain.event.LogicalClockAdvanced;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 
 /**
- * Database-driven safety net for the era saga's {@code WAITING_SCORES} transition. {@code
- * ActionRoundClosed} (round 3) sets the saga to {@code WAITING_SCORES} and {@code ScoresUpdated} fires
+ * Database-driven safety net for the era saga's {@code WAITING_SCORES} transition.
+ * Round three settlement sets the saga to {@code WAITING_SCORES} and {@code ScoresUpdated} fires
  * from an independent, asynchronously-dispatched chain (timeline-service resolution -> scoring); with no
  * ordering guarantee between them, {@code ScoresUpdated} can arrive before the status write commits, and
  * {@link EraSagaAdvancer#handleScoresUpdated} silently no-ops. This sweep, which any instance can run

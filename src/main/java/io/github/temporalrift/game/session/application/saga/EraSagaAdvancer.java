@@ -45,7 +45,6 @@ import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPo
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
-import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
@@ -120,15 +119,6 @@ class EraSagaAdvancer {
     }
 
     @Transactional(propagation = REQUIRES_NEW)
-    void handleRoundClosed(UUID gameId, ActionRoundClosed roundClosed) {
-        findExpectedStatus(roundClosed.roundNumber())
-                .ifPresent(expectedStatus -> eraSagaRepository
-                        .findByGameIdWithLock(gameId)
-                        .filter(s -> s.status() == expectedStatus && s.eraNumber() == roundClosed.eraNumber())
-                        .ifPresent(state -> advanceRound(state, roundClosed.roundNumber())));
-    }
-
-    @Transactional(propagation = REQUIRES_NEW)
     void handleRoundSettled(RoundResolutionSettledApplicationEvent settled) {
         findExpectedStatus(settled.roundNumber())
                 .ifPresent(expected -> eraSagaRepository
@@ -146,7 +136,7 @@ class EraSagaAdvancer {
     // already having advanced (or claimed) this same era first.
     @Transactional(propagation = REQUIRES_NEW)
     boolean handleScoresUpdated(UUID gameId, ScoresUpdated scoresUpdated) {
-        // Recorded durably before the status check below: ActionRoundClosed (round 3) sets
+        // Recorded durably before the status check below: RoundResolutionSettledApplicationEvent (round 3) sets
         // WAITING_SCORES and ScoresUpdated fires from an independent async chain (timeline-service
         // resolution -> scoring), so either can arrive first. If this one loses the race, the record
         // lets EraSagaScoresUpdatedSweep complete the transition later without a second delivery.
