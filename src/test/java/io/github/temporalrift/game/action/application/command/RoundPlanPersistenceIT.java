@@ -5,14 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,8 +42,10 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
@@ -59,6 +59,12 @@ class RoundPlanPersistenceIT {
 
     @Autowired
     EntityManager entityManager;
+
+    @Autowired
+    GameEditionRepository editions;
+
+    @Autowired
+    ObjectiveStateRepository states;
 
     @ParameterizedTest
     @CsvSource({"false,false", "true,false", "false,true", "true,true"})
@@ -76,27 +82,20 @@ class RoundPlanPersistenceIT {
         var rules = mock(GameRulesPort.class);
         var usage = mock(SpecialActionEraUsageRepository.class);
         var eraLimits = mock(GameEraLimits.class);
-        var cards =
-                new PlayCardCommandHandler(rounds, players, events, targets, participants, stalled, eraLimits, clock);
-        var specials = new PlaySpecialActionCommandHandler(
+        var cards = new PlanCardValidator(targets, participants, stalled, eraLimits);
+        var specials = new PlanSpecialReservation(
                 rounds,
-                players,
                 mock(ActivistEraStateRepository.class),
                 usage,
                 mock(SealGameUsageRepository.class),
-                events,
                 targets,
                 mock(ActivistMomentumEligibility.class),
                 participants,
                 stalled,
                 rules,
-                eraLimits,
-                clock);
-        var states = mock(ObjectiveStateRepository.class);
+                eraLimits);
         var branch = new ObjectiveState.Branch(outcomeId, 50, true);
         var opening = new ObjectiveState.Opening(eventId, List.of(branch));
-        when(states.lockState(gameId))
-                .thenReturn(Optional.of(new ObjectiveState(1, List.of(), List.of(opening), new HashMap<>(), Set.of())));
         var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, states, clock);
         var roundId = UUID.randomUUID();
         rounds.save(new ActionRound(
@@ -108,6 +107,13 @@ class RoundPlanPersistenceIT {
         player.assignFaction(Faction.PROPHETS);
         player.receiveHand(List.of(new PlayerState.CardInstance(cardId, CardType.PUSH, CardGrade.I)));
         players.save(player);
+        reload();
+
+        var pass = new RoundPlan(UUID.randomUUID(), playerId, null, null);
+        assertThatThrownBy(() -> handler.handle(gameId, 1, 1, pass)).isInstanceOf(RoundPlanConflictException.class);
+        editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
+        assertThatThrownBy(() -> handler.handle(gameId, 1, 1, pass)).isInstanceOf(RoundPlanConflictException.class);
+        states.saveState(gameId, new ObjectiveState(1, List.of(), List.of(opening), new HashMap<>(), Set.of()));
         reload();
 
         var card = new RoundPlan.Card(cardId, eventId, null, null, outcomeId, null, null, null);
@@ -129,6 +135,8 @@ class RoundPlanPersistenceIT {
 
         var plan = new RoundPlan(UUID.randomUUID(), playerId, withCard ? card : null, withSpecial ? preview : null);
         assertThat(handler.handle(gameId, 1, 1, plan)).isEqualTo(plan.planId());
+        reload();
+        states.saveState(gameId, new ObjectiveState());
         reload();
         assertThat(handler.handle(gameId, 1, 1, plan)).isEqualTo(plan.planId());
         var changed = new RoundPlan(plan.planId(), playerId, withCard ? null : card, plan.special());

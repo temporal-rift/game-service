@@ -59,22 +59,19 @@ class SubmitRoundPlanCommandHandlerTest {
         var rules = mock(GameRulesPort.class);
         var usage = mock(SpecialActionEraUsageRepository.class);
         var limits = mock(GameEraLimits.class);
-        var specials = new PlaySpecialActionCommandHandler(
+        var specials = new PlanSpecialReservation(
                 rounds,
-                players,
                 mock(ActivistEraStateRepository.class),
                 usage,
                 mock(SealGameUsageRepository.class),
-                events,
                 mock(ActionTargetValidator.class),
                 mock(ActivistMomentumEligibility.class),
                 mock(GameParticipantValidator.class),
                 mock(StalledEventTargetLock.class),
                 rules,
-                limits,
-                clock);
+                limits);
         var handler = new SubmitRoundPlanCommandHandler(
-                rounds, players, mock(PlayCardCommandHandler.class), specials, events, states, clock);
+                rounds, players, mock(PlanCardValidator.class), specials, events, states, clock);
         var player = new PlayerState(UUID.randomUUID(), game, actor);
         player.assignFaction(Faction.PROPHETS);
         var round = new ActionRound(
@@ -102,7 +99,7 @@ class SubmitRoundPlanCommandHandlerTest {
     }
 
     @Test
-    void jammedReweaveRejectsTheWholePairThenPushAloneLocksAndReplays() {
+    void jammedThreadRejectsTheWholePairThenPushAloneLocksAndReplays() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var cardId = UUID.randomUUID();
@@ -118,24 +115,24 @@ class SubmitRoundPlanCommandHandlerTest {
         var rules = mock(GameRulesPort.class);
         var usage = mock(SpecialActionEraUsageRepository.class);
         var eraLimits = mock(GameEraLimits.class);
-        var cards =
-                new PlayCardCommandHandler(rounds, players, events, targets, participants, stalled, eraLimits, clock);
-        var specials = new PlaySpecialActionCommandHandler(
+        var cards = new PlanCardValidator(targets, participants, stalled, eraLimits);
+        var specials = new PlanSpecialReservation(
                 rounds,
-                players,
                 mock(ActivistEraStateRepository.class),
                 usage,
                 mock(SealGameUsageRepository.class),
-                events,
                 targets,
                 mock(ActivistMomentumEligibility.class),
                 participants,
                 stalled,
                 rules,
-                eraLimits,
-                clock);
-        var handler = new SubmitRoundPlanCommandHandler(
-                rounds, players, cards, specials, events, mock(ObjectiveStateRepository.class), clock);
+                eraLimits);
+        var states = mock(ObjectiveStateRepository.class);
+        var branch = new ObjectiveState.Branch(outcomeId, 50, true);
+        var opening = new ObjectiveState.Opening(eventId, List.of(branch));
+        when(states.lockState(gameId))
+                .thenReturn(Optional.of(new ObjectiveState(1, List.of(), List.of(opening), new HashMap<>(), Set.of())));
+        var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, states, clock);
         var round = new ActionRound(
                 UUID.randomUUID(),
                 new ActionRoundConfig(
@@ -153,7 +150,7 @@ class SubmitRoundPlanCommandHandlerTest {
                 UUID.randomUUID(),
                 playerId,
                 card,
-                new RoundPlan.Special(SpecialAction.REWEAVE, eventId, outcomeId, null));
+                new RoundPlan.Special(SpecialAction.THREAD, eventId, outcomeId, null));
         assertThatThrownBy(() -> handler.handle(gameId, 1, 2, pair)).isInstanceOf(RoundPlanValidationException.class);
         assertThat(player.hand())
                 .extracting(PlayerState.CardInstance::cardInstanceId)
