@@ -3,6 +3,8 @@ package io.github.temporalrift.game.action.infrastructure.adapter.in.rest;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -201,6 +203,11 @@ class ActionExceptionHandler {
     })
     ProblemDetail handleNotEligibleForRound(RuntimeException ex) {
         return ProblemDetails.of(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), "422-12");
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class})
+    ProblemDetail handleInvalidActionDocument() {
+        return ProblemDetails.of(HttpStatus.BAD_REQUEST, "Invalid action request", "400-01");
     }
 
     @ExceptionHandler(InvalidParadoxResolutionRequestException.class)
