@@ -6,9 +6,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
-import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -17,11 +14,8 @@ import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 /**
- * One player's submission for a round. Each variant owns its own structural validation and knows how
- * to represent itself as the round-level "played" event and, where applicable, a private
- * scoring-internal fact. {@link ActionRound} enforces round-level invariants (open, not a duplicate
- * submission) and delegates everything action-specific here — it does not need to know the rules of
- * every card or special action.
+ * A resolved card or special slot. Each variant validates its own targets and supplies any
+ * private scoring fact. {@link ActionRound} enforces the deadline and locks both slots together.
  *
  * <p>Validation here is limited to what a submission can verify about itself and the round context
  * {@link ActionRound} passes in (its own fields, plus the era/round number). Cross-aggregate eligibility
@@ -50,13 +44,10 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
 
     /**
      * Checks only the configured final-era rule, without repeating round-scoped structural validation.
-     * Command handlers call this before {@code ActionRound.submit} so a final-era Stall fails fast with
+     * Command handlers call this before {@code ActionRound.acceptPlan} so a final-era Stall fails fast with
      * the round-ineligibility error while all other structural checks stay in the aggregate.
      */
     default void validateFinalEra(int eraNumber, int roundNumber, int maxEras) {}
-
-    /** The round-level event recorded for every submission, regardless of type. */
-    ActionEventPayload toPlayedEvent(UUID gameId, int eraNumber, int roundNumber);
 
     /** Whether a Trace of {@code eventId} lists this submission's player as having directly influenced it. */
     boolean isTracedInfluenceOn(UUID eventId);
@@ -326,25 +317,6 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         }
 
         @Override
-        public CardPlayed toPlayedEvent(UUID gameId, int eraNumber, int roundNumber) {
-            return new CardPlayed(
-                    gameId,
-                    eraNumber,
-                    roundNumber,
-                    playerId,
-                    cardInstanceId,
-                    cardType,
-                    grade,
-                    targetEventId,
-                    targetEventIds,
-                    sourceOutcomeId,
-                    targetOutcomeId,
-                    targetPlayerId,
-                    targetPlayerIds,
-                    disguiseCategory);
-        }
-
-        @Override
         public Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
             return Optional.empty();
         }
@@ -487,22 +459,6 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
             if (targetPlayerId == null) {
                 throw InvalidActionTargetException.specialActionRequiresTargetPlayer(specialAction);
             }
-        }
-
-        @Override
-        public SpecialActionPlayed toPlayedEvent(UUID gameId, int eraNumber, int roundNumber) {
-            return new SpecialActionPlayed(
-                    gameId,
-                    eraNumber,
-                    roundNumber,
-                    playerId,
-                    faction,
-                    specialAction,
-                    sourceEventId,
-                    sourceOutcomeId,
-                    targetEventId,
-                    targetOutcomeId,
-                    targetPlayerId);
         }
 
         @Override

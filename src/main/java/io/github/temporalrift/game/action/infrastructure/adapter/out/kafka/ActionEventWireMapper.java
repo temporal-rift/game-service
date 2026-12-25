@@ -3,12 +3,10 @@ package io.github.temporalrift.game.action.infrastructure.adapter.out.kafka;
 import org.mapstruct.Mapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundClosedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundTimerExpiredPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionSummary;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationOptionsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationWindowOpenedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EligibleResolutionCard;
@@ -27,13 +25,10 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Pla
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ReportedSpecialAvailability;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
 import io.github.temporalrift.game.action.domain.activisterastate.ProbabilityInfluenceSignature;
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
 import io.github.temporalrift.game.action.domain.event.ActionRoundTimerExpired;
 import io.github.temporalrift.game.action.domain.event.ActivistDeclarationRecorded;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered;
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
 import io.github.temporalrift.game.action.domain.event.ExposeBehaviorChanged;
@@ -47,7 +42,6 @@ import io.github.temporalrift.game.action.domain.event.PlayerJammed;
 import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 
@@ -82,12 +76,6 @@ interface ActionEventWireMapper {
     InterceptedHandCard toWire(HandCardIntercepted.RevealedCard card);
 
     ActionRoundStartedPayload toWire(ActionRoundStarted event);
-
-    CardPlayedPayload toWire(CardPlayed event);
-
-    ActionRoundPassedPayload toWire(ActionRoundPassed event);
-
-    SpecialActionPlayedPayload toWire(SpecialActionPlayed event);
 
     SpecialActionAvailabilityReportedPayload toWire(SpecialActionAvailabilityReported event);
 

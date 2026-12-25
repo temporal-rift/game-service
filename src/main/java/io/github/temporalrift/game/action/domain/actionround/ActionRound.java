@@ -12,7 +12,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
 import io.github.temporalrift.game.action.domain.event.ActorRoundPlanLocked;
 import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
@@ -22,7 +21,6 @@ import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.shared.domain.AggregateRoot;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 
 public class ActionRound extends AggregateRoot {
@@ -34,7 +32,6 @@ public class ActionRound extends AggregateRoot {
     private final int eraNumber;
     private final int roundNumber;
     private final int timerSeconds;
-    private final ActionMode actionMode;
     private final Instant deadline;
     private final List<RoundPlan> acceptedPlans;
     private final List<UUID> pendingPlayerIds;
@@ -54,28 +51,15 @@ public class ActionRound extends AggregateRoot {
         this.eraNumber = config.eraNumber();
         this.roundNumber = config.roundNumber();
         this.timerSeconds = config.timerSeconds();
-        this.actionMode = config.actionMode();
         this.deadline = config.deadline();
         this.pendingPlayerIds = new ArrayList<>(participants.pendingPlayerIds());
         this.submittedActions = new ArrayList<>(participants.submittedActions());
         this.acceptedPlans = new ArrayList<>();
-        if (actionMode == ActionMode.SINGLE_SLOT) {
-            this.submittedActions.forEach(action -> this.pendingPlayerIds.remove(action.playerId()));
-        }
         this.passedPlayerIds = new ArrayList<>();
         this.status = RoundStatus.OPEN;
         this.closedReason = null;
         registerEvent(new ActionRoundStarted(
                 gameId, eraNumber, roundNumber, timerSeconds, List.copyOf(this.pendingPlayerIds)));
-        // participants.submittedActions() carry Activist RALLY/MOMENTUM declarations made and validated
-        // earlier, by RecordActivistDeclarationCommandHandler against ActivistEraStateRepository, before
-        // this round existed — round 1 replays them as already-submitted so the player isn't asked again.
-        // submit() is skipped deliberately: SpecialActionSubmission.validate() rejects RALLY/MOMENTUM
-        // unconditionally (see its switch), since a declaration is never made through submit().
-        if (actionMode == ActionMode.SINGLE_SLOT) {
-            this.submittedActions.forEach(
-                    action -> registerEvent(action.toPlayedEvent(gameId, eraNumber, roundNumber)));
-        }
     }
 
     private ActionRound(UUID id, ActionRoundConfig config, PersistedState state) {
@@ -84,7 +68,6 @@ public class ActionRound extends AggregateRoot {
         this.eraNumber = config.eraNumber();
         this.roundNumber = config.roundNumber();
         this.timerSeconds = config.timerSeconds();
-        this.actionMode = config.actionMode();
         this.deadline = config.deadline();
         this.status = state.status();
         this.closedReason = state.closedReason();
@@ -105,83 +88,10 @@ public class ActionRound extends AggregateRoot {
             List<UUID> pendingPlayerIds,
             List<SubmittedAction> submittedActions,
             List<UUID> passedPlayerIds,
-            List<RoundPlan> acceptedPlans) {
-
-        public PersistedState(
-                RoundStatus status,
-                String closedReason,
-                List<UUID> pendingPlayerIds,
-                List<SubmittedAction> submittedActions,
-                List<UUID> passedPlayerIds) {
-            this(status, closedReason, pendingPlayerIds, submittedActions, passedPlayerIds, List.of());
-        }
-
-        public PersistedState(
-                RoundStatus status,
-                String closedReason,
-                List<UUID> pendingPlayerIds,
-                List<SubmittedAction> submittedActions) {
-            this(status, closedReason, pendingPlayerIds, submittedActions, List.of());
-        }
-    }
-
-    /**
-     * Accepts one player's submission for this round. {@code ActionRound} enforces only round-level
-     * invariants (open, not a duplicate submission); the submission validates its own fields via
-     * {@link SubmittedAction#validate(int, int)}. Cross-aggregate eligibility (faction allows this special,
-     * player is not jammed) is the caller's responsibility — {@code ActionRound} has no visibility into
-     * {@code PlayerState} to verify those itself.
-     */
-    public boolean submit(SubmittedAction action) {
-        requireLegacyMode();
-        if (this.status != RoundStatus.OPEN) {
-            throw new ActionRoundClosedException();
-        }
-        if (!this.pendingPlayerIds.contains(action.playerId())) {
-            throw new DuplicateSubmissionException(action.playerId());
-        }
-        action.validate(eraNumber, roundNumber);
-
-        pendingPlayerIds.remove(action.playerId());
-        submittedActions.add(action);
-        registerEvent(action.toPlayedEvent(gameId, eraNumber, roundNumber));
-
-        return allSubmitted();
-    }
-
-    /**
-     * Accepts one player's explicit pass: it consumes their slot exactly like a submission, so it counts
-     * toward closing the round early, but records no action and spends no card. Jam does not restrict it.
-     * The private {@link ActionRoundPassed} is registered; publicly the pass surfaces only at close, as a skip.
-     */
-    public boolean pass(UUID playerId) {
-        requireLegacyMode();
-        Objects.requireNonNull(playerId, "playerId must not be null");
-        if (this.status != RoundStatus.OPEN) {
-            throw new ActionRoundClosedException();
-        }
-        if (!this.pendingPlayerIds.contains(playerId)) {
-            throw new DuplicateSubmissionException(playerId);
-        }
-
-        pendingPlayerIds.remove(playerId);
-        passedPlayerIds.add(playerId);
-        registerEvent(new ActionRoundPassed(gameId, eraNumber, roundNumber, playerId));
-
-        return allSubmitted();
-    }
-
-    private void requireLegacyMode() {
-        if (actionMode != ActionMode.SINGLE_SLOT) {
-            throw new RoundPlanConflictException("Use the round plan endpoint for this game");
-        }
-    }
+            List<RoundPlan> acceptedPlans) {}
 
     /** Checks replay before cutoff and pending-seat checks; the caller holds the round write lock. */
     public boolean isAcceptedReplay(RoundPlan plan, Instant now) {
-        if (actionMode != ActionMode.TWO_SLOT) {
-            throw new RoundPlanConflictException("This game uses single-slot actions");
-        }
         var accepted = acceptedPlans.stream()
                 .filter(existing -> existing.playerId().equals(plan.playerId()))
                 .findFirst();
@@ -253,10 +163,6 @@ public class ActionRound extends AggregateRoot {
         }
     }
 
-    public ActionMode actionMode() {
-        return actionMode;
-    }
-
     public Instant deadline() {
         return deadline;
     }
@@ -280,15 +186,9 @@ public class ActionRound extends AggregateRoot {
     }
 
     public List<SubmittedAction> liveActions() {
-        if (actionMode == ActionMode.TWO_SLOT) {
-            var cancelled = cancelledSlots();
-            return submittedActions.stream()
-                    .filter(action -> !cancelled.contains(new RoundPlan.SlotTarget(action.playerId(), slotOf(action))))
-                    .toList();
-        }
-        var cancelled = RoundCancellation.cancelledPlayerIds(submittedActions);
+        var cancelled = cancelledSlots();
         return submittedActions.stream()
-                .filter(action -> !cancelled.contains(action.playerId()))
+                .filter(action -> !cancelled.contains(new RoundPlan.SlotTarget(action.playerId(), slotOf(action))))
                 .toList();
     }
 
@@ -307,9 +207,8 @@ public class ActionRound extends AggregateRoot {
         // A pass resolves as the same neutral skip a timer expiry produces: passers and timed-out players
         // are merged into one list, ordered by id alone so its order cannot tell the two apart.
         var skippedPlayerIds = Stream.concat(passedPlayerIds.stream(), pendingPlayerIds.stream())
-                .filter(playerId -> actionMode == ActionMode.SINGLE_SLOT
-                        || submittedActions.stream()
-                                .noneMatch(action -> action.playerId().equals(playerId)))
+                .filter(playerId -> submittedActions.stream()
+                        .noneMatch(action -> action.playerId().equals(playerId)))
                 .sorted()
                 .toList();
         skippedPlayerIds.forEach(
@@ -317,10 +216,8 @@ public class ActionRound extends AggregateRoot {
         pendingPlayerIds.clear();
 
         status = RoundStatus.CLOSED;
-        if (actionMode == ActionMode.TWO_SLOT) {
-            registerEvent(freeze(skippedPlayerIds));
-            recordPreparation();
-        }
+        registerEvent(freeze(skippedPlayerIds));
+        recordPreparation();
         liveActions().stream()
                 .map(action -> action.scoringFact(gameId, eraNumber, roundNumber))
                 .flatMap(Optional::stream)
@@ -370,10 +267,6 @@ public class ActionRound extends AggregateRoot {
                 .sorted(Comparator.comparing(RoundPlan.SlotTarget::playerId).thenComparing(RoundPlan.SlotTarget::slot))
                 .toList();
         return new RoundResolutionRequested(gameId, eraNumber, roundNumber, plans, mask);
-    }
-
-    private boolean allSubmitted() {
-        return pendingPlayerIds.isEmpty();
     }
 
     public UUID id() {

@@ -24,11 +24,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundTimerExpiredPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationOptionsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationWindowOpenedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ExposeBehaviorChangedPayload;
@@ -41,7 +39,6 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Par
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PlayerJammedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PlayerSkippedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
@@ -49,12 +46,10 @@ import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
 import io.github.temporalrift.game.action.domain.activisterastate.ProbabilityInfluenceSignature;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
 import io.github.temporalrift.game.action.domain.event.ActionRoundTimerExpired;
 import io.github.temporalrift.game.action.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.action.domain.event.ActorRoundPlanLocked;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered;
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
 import io.github.temporalrift.game.action.domain.event.ExposeBehaviorChanged;
@@ -70,14 +65,10 @@ import io.github.temporalrift.game.action.domain.event.RoundParticipantReady;
 import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
-import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka.OutboundIntegrationEvent;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.kafka.OutboundIntegrationEventPublisher;
 
@@ -103,8 +94,7 @@ class ActionEventPublisherAdapterTest {
         var clock = Clock.systemUTC();
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(
-                        gameId, 1, 1, 60, ActionMode.TWO_SLOT, clock.instant().plusSeconds(60)),
+                new ActionRoundConfig(gameId, 1, 1, 60, clock.instant().plusSeconds(60)),
                 List.of(actor));
         var choice = new RoundPlan.Card(cardId, target, null, null, outcome, null, null, null);
         round.acceptPlan(
@@ -198,20 +188,6 @@ class ActionEventPublisherAdapterTest {
     }
 
     @Test
-    void publishActionRoundPassed_usesStableMessageType() {
-        var adapter = new ActionEventPublisherAdapter(applicationEventPublisher, mapper, outboundEvents);
-        var gameId = UUID.randomUUID();
-        var passed = new ActionRoundPassed(gameId, 2, 1, UUID.randomUUID());
-        var wire = mock(ActionRoundPassedPayload.class);
-        var event = envelope(gameId, passed);
-        given(mapper.toWire(passed)).willReturn(wire);
-
-        adapter.publish(event);
-
-        then(outboundEvents).should().publish(eq("ActionRoundPassed"), same(wire), same(event));
-    }
-
-    @Test
     void publishParadoxResolutionCardsOffered_usesStableMessageType() {
         var adapter = new ActionEventPublisherAdapter(applicationEventPublisher, mapper, outboundEvents);
         var gameId = UUID.randomUUID();
@@ -269,20 +245,6 @@ class ActionEventPublisherAdapterTest {
         var actionRoundStartedWire = mock(ActionRoundStartedPayload.class);
         given(mapper.toWire(actionRoundStarted)).willReturn(actionRoundStartedWire);
 
-        var cardPlayed = new CardPlayed(
-                gameId,
-                1,
-                2,
-                playerId,
-                UUID.randomUUID(),
-                CardType.PUSH,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                null);
-        var cardPlayedWire = mock(CardPlayedPayload.class);
-        given(mapper.toWire(cardPlayed)).willReturn(cardPlayedWire);
-
         var exposeSignatureRevealed = new ExposeSignatureRevealed(
                 gameId,
                 1,
@@ -297,21 +259,6 @@ class ActionEventPublisherAdapterTest {
         var exposeBehaviorChanged = new ExposeBehaviorChanged(gameId, 1, 2, playerId, UUID.randomUUID());
         var exposeBehaviorChangedWire = mock(ExposeBehaviorChangedPayload.class);
         given(mapper.toWire(exposeBehaviorChanged)).willReturn(exposeBehaviorChangedWire);
-
-        var specialActionPlayed = new SpecialActionPlayed(
-                gameId,
-                1,
-                2,
-                playerId,
-                Faction.ERASERS,
-                SpecialAction.ANNIHILATE,
-                null,
-                null,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID());
-        var specialActionPlayedWire = mock(SpecialActionPlayedPayload.class);
-        given(mapper.toWire(specialActionPlayed)).willReturn(specialActionPlayedWire);
 
         var actionRoundTimerExpired = new ActionRoundTimerExpired(gameId, 1, 2, List.of(playerId));
         var actionRoundTimerExpiredWire = mock(ActionRoundTimerExpiredPayload.class);
@@ -344,10 +291,8 @@ class ActionEventPublisherAdapterTest {
 
         var activistDeclarationRecordedEnvelope = envelope(gameId, activistDeclarationRecorded);
         var actionRoundStartedEnvelope = envelope(gameId, actionRoundStarted);
-        var cardPlayedEnvelope = envelope(gameId, cardPlayed);
         var exposeSignatureRevealedEnvelope = envelope(gameId, exposeSignatureRevealed);
         var exposeBehaviorChangedEnvelope = envelope(gameId, exposeBehaviorChanged);
-        var specialActionPlayedEnvelope = envelope(gameId, specialActionPlayed);
         var actionRoundTimerExpiredEnvelope = envelope(gameId, actionRoundTimerExpired);
         var playerSkippedEnvelope = envelope(gameId, playerSkipped);
         var roundSummaryPublishedEnvelope = envelope(gameId, roundSummaryPublished);
@@ -358,10 +303,8 @@ class ActionEventPublisherAdapterTest {
 
         adapter.publish(activistDeclarationRecordedEnvelope);
         adapter.publish(actionRoundStartedEnvelope);
-        adapter.publish(cardPlayedEnvelope);
         adapter.publish(exposeSignatureRevealedEnvelope);
         adapter.publish(exposeBehaviorChangedEnvelope);
-        adapter.publish(specialActionPlayedEnvelope);
         adapter.publish(actionRoundTimerExpiredEnvelope);
         adapter.publish(playerSkippedEnvelope);
         adapter.publish(roundSummaryPublishedEnvelope);
@@ -379,7 +322,6 @@ class ActionEventPublisherAdapterTest {
         then(outboundEvents)
                 .should()
                 .publish(eq("ActionRoundStarted"), same(actionRoundStartedWire), same(actionRoundStartedEnvelope));
-        then(outboundEvents).should().publish(eq("CardPlayed"), same(cardPlayedWire), same(cardPlayedEnvelope));
         then(outboundEvents)
                 .should()
                 .publish(
@@ -392,9 +334,6 @@ class ActionEventPublisherAdapterTest {
                         eq("ExposeBehaviorChanged"),
                         same(exposeBehaviorChangedWire),
                         same(exposeBehaviorChangedEnvelope));
-        then(outboundEvents)
-                .should()
-                .publish(eq("SpecialActionPlayed"), same(specialActionPlayedWire), same(specialActionPlayedEnvelope));
         then(outboundEvents)
                 .should()
                 .publish(

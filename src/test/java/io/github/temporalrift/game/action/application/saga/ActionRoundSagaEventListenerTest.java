@@ -13,13 +13,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
+import io.github.temporalrift.game.action.domain.event.RoundPlanAccepted;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
-import io.github.temporalrift.game.shared.domain.model.CardType;
-import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 @ExtendWith(MockitoExtension.class)
 class ActionRoundSagaEventListenerTest {
@@ -66,55 +61,9 @@ class ActionRoundSagaEventListenerTest {
     }
 
     @Test
-    @DisplayName("onCardPlayed delegates player submission to the saga")
-    void onCardPlayed_delegatesToSaga() {
-        // given
+    void acceptedPlanAdvancesTheSubmittingPlayer() {
         var listener = new ActionRoundSagaEventListener(saga, timerScheduler);
-        var event = new CardPlayed(
-                GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_ID, UUID.randomUUID(), CardType.PUSH, null, null, null, null);
-
-        // when
-        listener.onCardPlayed(event);
-
-        // then
-        then(saga).should().handlePlayerSubmitted(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_ID);
-    }
-
-    @Test
-    @DisplayName("onSpecialActionPlayed delegates player submission to the saga")
-    void onSpecialActionPlayed_delegatesToSaga() {
-        // given
-        var listener = new ActionRoundSagaEventListener(saga, timerScheduler);
-        var event = new SpecialActionPlayed(
-                GAME_ID,
-                ERA_NUMBER,
-                ROUND_NUMBER,
-                PLAYER_ID,
-                Faction.ERASERS,
-                SpecialAction.ANNIHILATE,
-                null,
-                null,
-                null,
-                null,
-                null);
-
-        // when
-        listener.onSpecialActionPlayed(event);
-
-        // then
-        then(saga).should().handlePlayerSubmitted(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_ID);
-    }
-
-    @Test
-    @DisplayName("onActionRoundPassed delegates the consumed slot to the saga, like any submission")
-    void onActionRoundPassed_delegatesToSaga() {
-        // given
-        var listener = new ActionRoundSagaEventListener(saga, timerScheduler);
-
-        // when
-        listener.onActionRoundPassed(new ActionRoundPassed(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_ID));
-
-        // then
+        listener.onRoundPlanAccepted(new RoundPlanAccepted(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_ID));
         then(saga).should().handlePlayerSubmitted(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_ID);
     }
 }

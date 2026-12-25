@@ -1,6 +1,5 @@
 package io.github.temporalrift.game.action.domain.actionround;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -129,16 +128,6 @@ class NullifyCardActionTest {
         assertThatExceptionOfType(InvalidActionTargetException.class)
                 .isThrownBy(() -> action.validate(1, 1))
                 .withMessageContaining("III");
-    }
-
-    @Test
-    void toPlayedEventCarriesTheResolvedTargetList() {
-        var action = nullify(CardGrade.II, List.of(TARGET_1, TARGET_2));
-
-        var played = action.toPlayedEvent(UUID.randomUUID(), 1, 1);
-
-        assertThat(played.targetPlayerId()).isNull();
-        assertThat(played.targetPlayerIds()).containsExactly(TARGET_1, TARGET_2);
     }
 
     private static SubmittedAction.CardAction nullify(CardGrade grade, List<UUID> targets) {

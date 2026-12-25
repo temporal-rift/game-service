@@ -38,7 +38,6 @@ import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.SealGameUsageRepository;
 import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageRepository;
 import io.github.temporalrift.game.shared.application.GameEraLimits;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -99,10 +98,7 @@ class RoundPlanPersistenceIT {
         var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, states, clock);
         var roundId = UUID.randomUUID();
         rounds.save(new ActionRound(
-                roundId,
-                new ActionRoundConfig(
-                        gameId, 1, 1, 60, ActionMode.TWO_SLOT, clock.instant().plusSeconds(60)),
-                List.of(playerId)));
+                roundId, new ActionRoundConfig(gameId, 1, 1, 60, clock.instant().plusSeconds(60)), List.of(playerId)));
         var player = new PlayerState(UUID.randomUUID(), gameId, playerId);
         player.assignFaction(Faction.PROPHETS);
         player.receiveHand(List.of(new PlayerState.CardInstance(cardId, CardType.PUSH, CardGrade.I)));

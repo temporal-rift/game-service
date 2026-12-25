@@ -10,11 +10,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
+import io.github.temporalrift.game.action.domain.event.RoundPlanAccepted;
+import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -33,7 +32,10 @@ class ActionRoundTest {
     static final UUID PLAYER_B = UUID.randomUUID();
 
     ActionRound openRound(List<UUID> players) {
-        return new ActionRound(UUID.randomUUID(), new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS), players);
+        return new ActionRound(
+                UUID.randomUUID(),
+                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS, RoundPlans.DEADLINE),
+                players);
     }
 
     static SubmittedAction.CardAction card(UUID playerId, CardType cardType) {
@@ -101,8 +103,7 @@ class ActionRoundTest {
     }
 
     @Test
-    @DisplayName("constructor with initialSubmittedActions — removes those players from pending, exposes the "
-            + "replayed action, and registers ActionRoundStarted then SpecialActionPlayed")
+    @DisplayName("A declaration occupies the special slot and leaves the card decision pending")
     void constructorWithInitialSubmittedActionsReplaysDeclarations() {
         // given
         var declaration =
@@ -111,19 +112,17 @@ class ActionRoundTest {
         // when
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS),
+                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS, RoundPlans.DEADLINE),
                 new ActionRoundParticipants(List.of(PLAYER_A, PLAYER_B), List.of(declaration)));
 
         // then
-        assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_B);
+        assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A, PLAYER_B);
         assertThat(round.submittedActions()).containsExactly(declaration);
-        var events = round.pullEvents();
-        assertThat(events).hasSize(2);
-        assertThat(events.get(0)).isInstanceOf(ActionRoundStarted.class);
-        assertThat(events.get(1)).isInstanceOfSatisfying(SpecialActionPlayed.class, played -> {
-            assertThat(played.playerId()).isEqualTo(PLAYER_A);
-            assertThat(played.specialAction()).isEqualTo(SpecialAction.RALLY);
-        });
+        assertThat(round.pullEvents()).singleElement().isInstanceOf(ActionRoundStarted.class);
+        RoundPlans.pass(round, PLAYER_A);
+        assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_B);
+        assertThat(round.passedPlayerIds()).isEmpty();
+        assertThat(round.submittedActions()).containsExactly(declaration);
     }
 
     @Test
@@ -132,8 +131,9 @@ class ActionRoundTest {
         // when
         var round = ActionRound.reconstitute(
                 UUID.randomUUID(),
-                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS),
-                new ActionRound.PersistedState(RoundStatus.OPEN, null, List.of(PLAYER_A), List.of()));
+                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS, RoundPlans.DEADLINE),
+                new ActionRound.PersistedState(
+                        RoundStatus.OPEN, null, List.of(PLAYER_A), List.of(), List.of(), List.of()));
 
         // then
         assertThat(round.pullEvents()).isEmpty();
@@ -142,8 +142,7 @@ class ActionRoundTest {
     }
 
     @Test
-    @DisplayName("submit — CardAction — removes player from pending, registers CardPlayed, returns false when "
-            + "others still pending")
+    @DisplayName("Locking a card removes only its owner from pending")
     void submitCardRemovesPlayerAndRegistersEvent() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
@@ -151,17 +150,11 @@ class ActionRoundTest {
         var cardId = UUID.randomUUID();
 
         // when
-        var allSubmitted =
-                round.submit(card(PLAYER_A, cardId, CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
+        RoundPlans.accept(round, card(PLAYER_A, cardId, CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
 
         // then
-        assertThat(allSubmitted).isFalse();
         assertThat(round.pendingPlayerIds()).doesNotContain(PLAYER_A).contains(PLAYER_B);
-        var events = round.pullEvents();
-        assertThat(events).singleElement().isInstanceOf(CardPlayed.class);
-        assertThat(((CardPlayed) events.getFirst()).playerId()).isEqualTo(PLAYER_A);
-        assertThat(((CardPlayed) events.getFirst()).cardType()).isEqualTo(CardType.PUSH);
-        assertThat(((CardPlayed) events.getFirst()).sourceOutcomeId()).isNull();
+        assertThat(round.acceptedPlans().getFirst().card().cardInstanceId()).isEqualTo(cardId);
     }
 
     @Test
@@ -176,7 +169,7 @@ class ActionRoundTest {
         var targetOutcomeId = UUID.randomUUID();
 
         // when
-        round.submit(card(PLAYER_A, cardId, CardType.SWING, eventId, sourceOutcomeId, targetOutcomeId));
+        RoundPlans.accept(round, card(PLAYER_A, cardId, CardType.SWING, eventId, sourceOutcomeId, targetOutcomeId));
 
         // then
         assertThat(round.submittedActions())
@@ -185,11 +178,7 @@ class ActionRoundTest {
                     assertThat(c.sourceOutcomeId()).isEqualTo(sourceOutcomeId);
                     assertThat(c.targetOutcomeId()).isEqualTo(targetOutcomeId);
                 });
-        assertThat(round.pullEvents()).singleElement().isInstanceOfSatisfying(CardPlayed.class, cardPlayed -> {
-            assertThat(cardPlayed.targetEventId()).isEqualTo(eventId);
-            assertThat(cardPlayed.sourceOutcomeId()).isEqualTo(sourceOutcomeId);
-            assertThat(cardPlayed.targetOutcomeId()).isEqualTo(targetOutcomeId);
-        });
+        assertThat(round.acceptedPlans().getFirst().card().targetEventId()).isEqualTo(eventId);
     }
 
     @Test
@@ -202,7 +191,8 @@ class ActionRoundTest {
         var targetOutcomeId = UUID.randomUUID();
         var action = card(PLAYER_A, cardId, CardType.SWING, targetEventId, null, targetOutcomeId);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
@@ -215,7 +205,8 @@ class ActionRoundTest {
         var sourceOutcomeId = UUID.randomUUID();
         var action = card(PLAYER_A, cardId, CardType.SWING, targetEventId, sourceOutcomeId, null);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
@@ -228,7 +219,8 @@ class ActionRoundTest {
         var outcomeId = UUID.randomUUID();
         var action = card(PLAYER_A, cardId, CardType.SWING, targetEventId, outcomeId, outcomeId);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
@@ -241,7 +233,8 @@ class ActionRoundTest {
         var targetOutcomeId = UUID.randomUUID();
         var action = card(PLAYER_A, cardId, CardType.COLLIDE, targetEventId, null, targetOutcomeId);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
@@ -254,7 +247,8 @@ class ActionRoundTest {
         var sourceOutcomeId = UUID.randomUUID();
         var action = card(PLAYER_A, cardId, CardType.COLLIDE, targetEventId, sourceOutcomeId, null);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
@@ -268,25 +262,12 @@ class ActionRoundTest {
         var outcomeId = UUID.randomUUID();
         var action = card(PLAYER_A, cardId, CardType.COLLIDE, targetEventId, outcomeId, outcomeId);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
-    @DisplayName("submit — CardAction — last player submits — returns true")
-    void submitCardLastPlayerReturnsTrue() {
-        // given
-        var round = openRound(List.of(PLAYER_A));
-        round.pullEvents();
-
-        // when
-        var allSubmitted = round.submit(card(PLAYER_A, CardType.SUPPRESS));
-
-        // then
-        assertThat(allSubmitted).isTrue();
-    }
-
-    @Test
-    @DisplayName("submit — round is CLOSED — throws ActionRoundClosedException")
+    @DisplayName("submit — round is CLOSED — throws RoundPlanConflictException")
     void submitOnClosedRoundThrows() {
         // given
         var round = openRound(List.of(PLAYER_A));
@@ -294,38 +275,39 @@ class ActionRoundTest {
         var action = card(PLAYER_A, CardType.PUSH);
 
         // when / then
-        assertThatExceptionOfType(ActionRoundClosedException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
-    @DisplayName("submit — round is CLOSING — throws ActionRoundClosedException")
+    @DisplayName("submit — round is CLOSING — throws RoundPlanConflictException")
     void submitOnClosingRoundThrows() {
         // given
         var round = ActionRound.reconstitute(
                 UUID.randomUUID(),
-                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS),
-                new ActionRound.PersistedState(RoundStatus.CLOSING, "TIMER_EXPIRED", List.of(PLAYER_A), List.of()));
+                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS, RoundPlans.DEADLINE),
+                new ActionRound.PersistedState(
+                        RoundStatus.CLOSING, "TIMER_EXPIRED", List.of(PLAYER_A), List.of(), List.of(), List.of()));
         var action = card(PLAYER_A, CardType.PUSH);
 
         // when / then
-        assertThatExceptionOfType(ActionRoundClosedException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
-    @DisplayName("submit — player already submitted — throws DuplicateSubmissionException")
+    @DisplayName("submit — player already submitted — throws RoundPlanConflictException")
     void submitDuplicateSubmissionThrows() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
-        round.submit(card(PLAYER_A, CardType.PUSH));
+        RoundPlans.accept(round, card(PLAYER_A, CardType.PUSH));
         var action = card(PLAYER_A, CardType.SUPPRESS);
 
         // when / then
-        assertThatExceptionOfType(DuplicateSubmissionException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
-    @DisplayName("submit — player not pending in this round — throws DuplicateSubmissionException")
+    @DisplayName("submit — player not pending in this round — throws RoundPlanConflictException")
     void submitUnknownPlayerThrows() {
         // given
         var round = openRound(List.of(PLAYER_A));
@@ -333,7 +315,7 @@ class ActionRoundTest {
         var action = card(PLAYER_B, CardType.PUSH);
 
         // when / then
-        assertThatExceptionOfType(DuplicateSubmissionException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.accept(round, action));
     }
 
     @Test
@@ -346,29 +328,27 @@ class ActionRoundTest {
         var action = card(PLAYER_A, CardType.TRACE);
 
         // when / then
-        assertThatExceptionOfType(CardNotEligibleForRoundException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(CardNotEligibleForRoundException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
     }
 
     @Test
-    @DisplayName("submit — SpecialActionSubmission — happy path — registers SpecialActionPlayed, returns false "
-            + "when others pending")
+    @DisplayName("Locking a special leaves the other player pending")
     void submitSpecialHappyPath() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
 
         // when
-        var allSubmitted = round.submit(
+        RoundPlans.accept(
+                round,
                 special(PLAYER_A, Faction.PROPHETS, SpecialAction.SEAL, UUID.randomUUID(), UUID.randomUUID(), null));
 
         // then
-        assertThat(allSubmitted).isFalse();
-        var events = round.pullEvents();
-        assertThat(events).singleElement().isInstanceOf(SpecialActionPlayed.class);
-        assertThat(((SpecialActionPlayed) events.getFirst()).playerId()).isEqualTo(PLAYER_A);
+        assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_B);
     }
 
     @Test
@@ -381,7 +361,7 @@ class ActionRoundTest {
 
         // when / then
         assertThatExceptionOfType(DeclarationSpecialActionRequiredException.class)
-                .isThrownBy(() -> round.submit(action));
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -397,7 +377,7 @@ class ActionRoundTest {
 
         // when / then
         assertThatExceptionOfType(DeclarationSpecialActionRequiredException.class)
-                .isThrownBy(() -> round.submit(action));
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -412,7 +392,8 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.PROPHETS, SpecialAction.FORESIGHT, null, null, null);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -425,7 +406,8 @@ class ActionRoundTest {
         round.pullEvents();
         var action = special(PLAYER_A, Faction.REVISIONISTS, SpecialAction.REWRITE, null, null, null);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
     }
@@ -437,7 +419,8 @@ class ActionRoundTest {
         round.pullEvents();
         var action = special(PLAYER_A, Faction.PROPHETS, SpecialAction.SEAL, null, null, null);
 
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
     }
@@ -450,13 +433,14 @@ class ActionRoundTest {
         var eventId = UUID.randomUUID();
         var outcomeId = UUID.randomUUID();
 
-        round.submit(special(PLAYER_A, Faction.REVISIONISTS, SpecialAction.MIMIC, eventId, outcomeId, null));
+        RoundPlans.accept(
+                round, special(PLAYER_A, Faction.REVISIONISTS, SpecialAction.MIMIC, eventId, outcomeId, null));
 
-        var events = round.pullEvents();
-        assertThat(events).singleElement().isInstanceOfSatisfying(SpecialActionPlayed.class, played -> {
-            assertThat(played.specialAction()).isEqualTo(SpecialAction.MIMIC);
-            assertThat(played.targetEventId()).isEqualTo(eventId);
-            assertThat(played.targetOutcomeId()).isEqualTo(outcomeId);
+        var played = round.acceptedPlans().getFirst().special();
+        assertThat(played).satisfies(choice -> {
+            assertThat(choice.specialAction()).isEqualTo(SpecialAction.MIMIC);
+            assertThat(choice.targetEventId()).isEqualTo(eventId);
+            assertThat(choice.targetOutcomeId()).isEqualTo(outcomeId);
         });
     }
 
@@ -470,7 +454,8 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.ERASERS, SpecialAction.ANNIHILATE, targetEventId, null, null);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -486,14 +471,17 @@ class ActionRoundTest {
         var outcomeId = UUID.randomUUID();
 
         // when
-        round.submit(special(PLAYER_A, Faction.PROPHETS, SpecialAction.FORESIGHT, eventId, outcomeId, null));
+        RoundPlans.accept(
+                round, special(PLAYER_A, Faction.PROPHETS, SpecialAction.FORESIGHT, eventId, outcomeId, null));
         round.pullEvents();
         round.close("ALL_SUBMITTED");
 
         // then
         var events = round.pullEvents();
-        assertThat(events).hasSize(2);
-        assertThat(events.get(0)).isInstanceOfSatisfying(ForesightDeclared.class, declared -> {
+        assertThat(events)
+                .hasExactlyElementsOfTypes(
+                        RoundResolutionRequested.class, ForesightDeclared.class, ActionRoundClosed.class);
+        assertThat(events.get(1)).isInstanceOfSatisfying(ForesightDeclared.class, declared -> {
             assertThat(declared.gameId()).isEqualTo(GAME_ID);
             assertThat(declared.eraNumber()).isEqualTo(ERA);
             assertThat(declared.roundNumber()).isEqualTo(ROUND);
@@ -511,13 +499,21 @@ class ActionRoundTest {
         round.pullEvents();
 
         // when
-        round.submit(special(
-                PLAYER_A, Faction.ERASERS, SpecialAction.ANNIHILATE, UUID.randomUUID(), UUID.randomUUID(), null));
+        RoundPlans.accept(
+                round,
+                special(
+                        PLAYER_A,
+                        Faction.ERASERS,
+                        SpecialAction.ANNIHILATE,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        null));
         round.pullEvents();
         round.close("ALL_SUBMITTED");
 
         // then
-        assertThat(round.pullEvents()).singleElement().isInstanceOf(ActionRoundClosed.class);
+        assertThat(round.pullEvents())
+                .hasExactlyElementsOfTypes(RoundResolutionRequested.class, ActionRoundClosed.class);
     }
 
     @Test
@@ -525,15 +521,22 @@ class ActionRoundTest {
     void closeNullifiedForesightDoesNotRegisterScoringFact() {
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
-        round.submit(special(
-                PLAYER_A, Faction.PROPHETS, SpecialAction.FORESIGHT, UUID.randomUUID(), UUID.randomUUID(), null));
-        round.submit(nullify(PLAYER_B, PLAYER_A));
+        RoundPlans.accept(
+                round,
+                special(
+                        PLAYER_A,
+                        Faction.PROPHETS,
+                        SpecialAction.FORESIGHT,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        null));
+        RoundPlans.accept(round, nullify(PLAYER_B, PLAYER_A));
         round.pullEvents();
 
         round.close("ALL_SUBMITTED");
 
         var events = round.pullEvents();
-        assertThat(events).hasExactlyElementsOfTypes(ActionRoundClosed.class);
+        assertThat(events).hasExactlyElementsOfTypes(RoundResolutionRequested.class, ActionRoundClosed.class);
     }
 
     @Test
@@ -545,14 +548,15 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.PROPHETS, SpecialAction.FULFILLMENT, null, null, null);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
     }
 
     @Test
-    @DisplayName("submit — FULFILLMENT with a targetEventId — registers SpecialActionPlayed only")
+    @DisplayName("submit — FULFILLMENT with a targetEventId — locks the special")
     void submitSpecialFulfillmentWithTargetRegistersSpecialActionOnly() {
         // given
         var round = openRound(List.of(PLAYER_A));
@@ -560,13 +564,13 @@ class ActionRoundTest {
         var eventId = UUID.randomUUID();
 
         // when
-        round.submit(special(PLAYER_A, Faction.PROPHETS, SpecialAction.FULFILLMENT, eventId, null, null));
+        RoundPlans.accept(round, special(PLAYER_A, Faction.PROPHETS, SpecialAction.FULFILLMENT, eventId, null, null));
 
         // then
-        var events = round.pullEvents();
-        assertThat(events).singleElement().isInstanceOfSatisfying(SpecialActionPlayed.class, played -> {
-            assertThat(played.specialAction()).isEqualTo(SpecialAction.FULFILLMENT);
-            assertThat(played.targetEventId()).isEqualTo(eventId);
+        var played = round.acceptedPlans().getFirst().special();
+        assertThat(played).satisfies(choice -> {
+            assertThat(choice.specialAction()).isEqualTo(SpecialAction.FULFILLMENT);
+            assertThat(choice.targetEventId()).isEqualTo(eventId);
         });
     }
 
@@ -579,7 +583,8 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.ERASERS, SpecialAction.CORRUPT, null, null, null);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A, PLAYER_B);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -594,7 +599,8 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.ERASERS, SpecialAction.CORRUPT, UUID.randomUUID(), null, PLAYER_B);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A, PLAYER_B);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -609,7 +615,8 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.ERASERS, SpecialAction.CORRUPT, null, UUID.randomUUID(), PLAYER_B);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A, PLAYER_B);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
@@ -624,27 +631,28 @@ class ActionRoundTest {
         var action = special(PLAYER_A, Faction.ERASERS, SpecialAction.CORRUPT, null, null, PLAYER_A);
 
         // when / then
-        assertThatExceptionOfType(InvalidActionTargetException.class).isThrownBy(() -> round.submit(action));
+        assertThatExceptionOfType(InvalidActionTargetException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, action));
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_A, PLAYER_B);
         assertThat(round.submittedActions()).isEmpty();
         assertThat(round.pullEvents()).isEmpty();
     }
 
     @Test
-    @DisplayName("submit — CORRUPT targeting a valid opponent — registers SpecialActionPlayed only")
+    @DisplayName("submit — CORRUPT targeting a valid opponent — locks the special")
     void submitSpecialCorruptWithValidTargetRegistersSpecialActionOnly() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
 
         // when
-        round.submit(special(PLAYER_A, Faction.ERASERS, SpecialAction.CORRUPT, null, null, PLAYER_B));
+        RoundPlans.accept(round, special(PLAYER_A, Faction.ERASERS, SpecialAction.CORRUPT, null, null, PLAYER_B));
 
         // then
-        var events = round.pullEvents();
-        assertThat(events).singleElement().isInstanceOfSatisfying(SpecialActionPlayed.class, played -> {
-            assertThat(played.specialAction()).isEqualTo(SpecialAction.CORRUPT);
-            assertThat(played.targetPlayerId()).isEqualTo(PLAYER_B);
+        var played = round.acceptedPlans().getFirst().special();
+        assertThat(played).satisfies(choice -> {
+            assertThat(choice.specialAction()).isEqualTo(SpecialAction.CORRUPT);
+            assertThat(choice.targetPlayerId()).isEqualTo(PLAYER_B);
         });
     }
 
@@ -655,7 +663,7 @@ class ActionRoundTest {
         // given
         var round = openRound(List.of(PLAYER_A));
         round.pullEvents();
-        round.submit(card(PLAYER_A, CardType.PUSH));
+        RoundPlans.accept(round, card(PLAYER_A, CardType.PUSH));
         round.pullEvents();
 
         // when
@@ -667,9 +675,9 @@ class ActionRoundTest {
         assertThat(round.status()).isEqualTo(RoundStatus.CLOSED);
         assertThat(round.closedReason()).isEqualTo("ALL_SUBMITTED");
         var events = round.pullEvents();
-        assertThat(events).singleElement().isInstanceOf(ActionRoundClosed.class);
-        assertThat(((ActionRoundClosed) events.getFirst()).closedReason()).isEqualTo("ALL_SUBMITTED");
-        assertThat(((ActionRoundClosed) events.getFirst()).totalActions()).isEqualTo(1);
+        assertThat(events).hasExactlyElementsOfTypes(RoundResolutionRequested.class, ActionRoundClosed.class);
+        assertThat(((ActionRoundClosed) events.getLast()).closedReason()).isEqualTo("ALL_SUBMITTED");
+        assertThat(((ActionRoundClosed) events.getLast()).totalActions()).isEqualTo(1);
     }
 
     @Test
@@ -678,7 +686,7 @@ class ActionRoundTest {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
-        round.submit(card(PLAYER_A, CardType.PUSH));
+        RoundPlans.accept(round, card(PLAYER_A, CardType.PUSH));
         round.pullEvents();
 
         // when
@@ -687,11 +695,12 @@ class ActionRoundTest {
         // then
         assertThat(((CloseOutcome.Closed) outcome).skippedPlayerIds()).containsExactly(PLAYER_B);
         var events = round.pullEvents();
-        assertThat(events).hasSize(2);
+        assertThat(events).hasSize(3);
         assertThat(events.get(0)).isInstanceOf(PlayerSkipped.class);
         assertThat(((PlayerSkipped) events.get(0)).playerId()).isEqualTo(PLAYER_B);
         assertThat(((PlayerSkipped) events.get(0)).reason()).isEqualTo("TIMER_EXPIRED");
-        assertThat(events.get(1)).isInstanceOf(ActionRoundClosed.class);
+        assertThat(events.get(1)).isInstanceOf(RoundResolutionRequested.class);
+        assertThat(events.get(2)).isInstanceOf(ActionRoundClosed.class);
     }
 
     @Test
@@ -730,21 +739,20 @@ class ActionRoundTest {
     }
 
     @Test
-    @DisplayName("pass — consumes the slot, registers the private ActionRoundPassed, records no action")
+    @DisplayName("An empty plan records readiness without an action")
     void passConsumesSlotWithoutRecordingAnAction() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
 
         // when
-        var allSubmitted = round.pass(PLAYER_A);
+        RoundPlans.pass(round, PLAYER_A);
 
         // then
-        assertThat(allSubmitted).isFalse();
         assertThat(round.pendingPlayerIds()).containsExactly(PLAYER_B);
         assertThat(round.passedPlayerIds()).containsExactly(PLAYER_A);
         assertThat(round.submittedActions()).isEmpty();
-        assertThat(round.pullEvents()).containsExactly(new ActionRoundPassed(GAME_ID, ERA, ROUND, PLAYER_A));
+        assertThat(round.pullEvents()).contains(new RoundPlanAccepted(GAME_ID, ERA, ROUND, PLAYER_A));
     }
 
     @Test
@@ -752,10 +760,10 @@ class ActionRoundTest {
     void passByLastPendingPlayerReportsAllSubmitted() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
-        round.submit(card(PLAYER_A, CardType.PUSH));
+        RoundPlans.accept(round, card(PLAYER_A, CardType.PUSH));
 
         // when / then
-        assertThat(round.pass(PLAYER_B)).isTrue();
+        RoundPlans.pass(round, PLAYER_B);
         assertThat(round.pendingPlayerIds()).isEmpty();
     }
 
@@ -764,15 +772,16 @@ class ActionRoundTest {
     void passRejectsDuplicates() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
-        round.submit(card(PLAYER_A, CardType.PUSH));
-        round.pass(PLAYER_B);
+        RoundPlans.accept(round, card(PLAYER_A, CardType.PUSH));
+        RoundPlans.pass(round, PLAYER_B);
 
         var laterCard = card(PLAYER_B, CardType.PUSH);
 
         // when / then
-        assertThatExceptionOfType(DuplicateSubmissionException.class).isThrownBy(() -> round.pass(PLAYER_A));
-        assertThatExceptionOfType(DuplicateSubmissionException.class).isThrownBy(() -> round.pass(PLAYER_B));
-        assertThatExceptionOfType(DuplicateSubmissionException.class).isThrownBy(() -> round.submit(laterCard));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.pass(round, PLAYER_A));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.pass(round, PLAYER_B));
+        assertThatExceptionOfType(RoundPlanConflictException.class)
+                .isThrownBy(() -> RoundPlans.accept(round, laterCard));
     }
 
     @Test
@@ -783,7 +792,7 @@ class ActionRoundTest {
         round.close("TIMER_EXPIRED");
 
         // when / then
-        assertThatExceptionOfType(ActionRoundClosedException.class).isThrownBy(() -> round.pass(PLAYER_A));
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.pass(round, PLAYER_A));
     }
 
     @Test
@@ -794,8 +803,8 @@ class ActionRoundTest {
         var timedOut = new UUID(0, 1);
         var submitter = new UUID(0, 3);
         var round = openRound(List.of(passer, timedOut, submitter));
-        round.pass(passer);
-        round.submit(card(submitter, CardType.PUSH));
+        RoundPlans.pass(round, passer);
+        RoundPlans.accept(round, card(submitter, CardType.PUSH));
         round.pullEvents();
 
         // when
@@ -821,8 +830,8 @@ class ActionRoundTest {
     void closeAfterEveryPlayerPassedSkipsAll() {
         // given
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
-        round.pass(PLAYER_A);
-        round.pass(PLAYER_B);
+        RoundPlans.pass(round, PLAYER_A);
+        RoundPlans.pass(round, PLAYER_B);
         round.pullEvents();
 
         // when
@@ -840,15 +849,19 @@ class ActionRoundTest {
     @DisplayName("reconstitute — restores passed players so a pass survives a reload")
     void reconstituteRestoresPassedPlayers() {
         // given
-        var state =
-                new ActionRound.PersistedState(RoundStatus.OPEN, null, List.of(PLAYER_B), List.of(), List.of(PLAYER_A));
+        var pass = new RoundPlan(UUID.randomUUID(), PLAYER_A, null, null);
+        var state = new ActionRound.PersistedState(
+                RoundStatus.OPEN, null, List.of(PLAYER_B), List.of(), List.of(PLAYER_A), List.of(pass));
 
         // when
         var round = ActionRound.reconstitute(
-                UUID.randomUUID(), new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS), state);
+                UUID.randomUUID(),
+                new ActionRoundConfig(GAME_ID, ERA, ROUND, TIMER_SECONDS, RoundPlans.DEADLINE),
+                state);
 
         // then
         assertThat(round.passedPlayerIds()).containsExactly(PLAYER_A);
-        assertThatExceptionOfType(DuplicateSubmissionException.class).isThrownBy(() -> round.pass(PLAYER_A));
+        assertThat(round.isAcceptedReplay(pass, RoundPlans.DEADLINE)).isTrue();
+        assertThatExceptionOfType(RoundPlanConflictException.class).isThrownBy(() -> RoundPlans.pass(round, PLAYER_A));
     }
 }

@@ -48,7 +48,7 @@ public record SessionRulesProperties(
         @DefaultValue("2") @Min(1) @Max(3) int factionBetLatestRound,
         Set<CardType> handDealForcedTypes,
         @NotNull ProbabilityBounds probability,
-        @DefaultValue("SINGLE_SLOT") @NotNull ActionMode actionMode,
+        @DefaultValue("TWO_SLOT") @NotNull ActionMode actionMode,
         @DefaultValue @Valid ObjectiveMarks objectiveMarks)
         implements SessionGameRulesPort {
 
@@ -98,21 +98,14 @@ public record SessionRulesProperties(
         validatePositiveValues(declarationTimerSeconds, "declaration-timer-seconds");
         validateWeights(cardCategoryWeights, "card-category-weights");
         validateWeights(cardGradeWeights, "card-grade-weights");
-        if (actionMode == ActionMode.TWO_SLOT) {
-            ConditionedHandOffer.validate(
-                    new CardDrawWeights(cardCategoryWeights, cardGradeWeights),
-                    handDealForcedTypes,
-                    cardsPerDeal,
-                    objectiveMarks.minimumOfferedInwardCards());
+        if (actionMode != ActionMode.TWO_SLOT) {
+            throw new IllegalArgumentException("game.rules.action-mode must be TWO_SLOT");
         }
-    }
-
-    void validateObjectiveHandOffer() {
         ConditionedHandOffer.validate(
                 new CardDrawWeights(cardCategoryWeights, cardGradeWeights),
                 handDealForcedTypes,
                 cardsPerDeal,
-                minimumOfferedInwardCards());
+                objectiveMarks.minimumOfferedInwardCards());
     }
 
     @Override

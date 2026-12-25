@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -30,7 +29,7 @@ class TwoSlotActionRoundTest {
     private static ActionRound round(List<SubmittedAction> declarations) {
         return new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(GAME, 1, 1, 60, ActionMode.TWO_SLOT, DEADLINE),
+                new ActionRoundConfig(GAME, 1, 1, 60, DEADLINE),
                 new ActionRoundParticipants(List.of(A, B, C), declarations));
     }
 

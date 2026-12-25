@@ -17,6 +17,7 @@ import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundParticipants;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
@@ -45,7 +46,6 @@ import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraBudgetExhaustedException;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraUsage;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -177,9 +177,7 @@ class ActionPersistenceIT {
         var cardId = UUID.randomUUID();
         var deadline = Instant.parse("2099-01-01T00:01:00Z");
         var round = new ActionRound(
-                UUID.randomUUID(),
-                new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
-                List.of(player, target));
+                UUID.randomUUID(), new ActionRoundConfig(gameId, 1, 1, 60, deadline), List.of(player, target));
         var choice = new RoundPlan.Card(
                 cardId,
                 null,
@@ -200,7 +198,6 @@ class ActionPersistenceIT {
         var loaded = actionRoundRepository
                 .findByGameIdAndEraNumberAndRoundNumberWithLock(gameId, 1, 1)
                 .orElseThrow();
-        assertThat(loaded.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
         assertThat(loaded.deadline()).isEqualTo(deadline);
         assertThat(loaded.acceptedPlans()).containsExactly(plan);
         assertThat(loaded.isAcceptedReplay(plan, deadline.plusSeconds(5))).isTrue();
@@ -219,19 +216,24 @@ class ActionPersistenceIT {
         var specialTargetEventId = UUID.randomUUID();
         var specialTargetOutcomeId = UUID.randomUUID();
 
-        var round = new ActionRound(roundId, new ActionRoundConfig(gameId, 2, 3, 45), List.of(player1, player2));
+        var round = new ActionRound(
+                roundId, new ActionRoundConfig(gameId, 2, 3, 45, RoundPlans.DEADLINE), List.of(player1, player2));
         round.pullEvents();
-        round.submit(new SubmittedAction.CardAction(
-                player1, cardInstanceId, CardType.SWING, targetEventId, sourceOutcomeId, targetOutcomeId));
-        round.submit(new SubmittedAction.SpecialActionSubmission(
-                player2,
-                Faction.WEAVERS,
-                SpecialAction.THREAD,
-                null,
-                null,
-                specialTargetEventId,
-                specialTargetOutcomeId,
-                null));
+        RoundPlans.accept(
+                round,
+                new SubmittedAction.CardAction(
+                        player1, cardInstanceId, CardType.SWING, targetEventId, sourceOutcomeId, targetOutcomeId));
+        RoundPlans.accept(
+                round,
+                new SubmittedAction.SpecialActionSubmission(
+                        player2,
+                        Faction.WEAVERS,
+                        SpecialAction.THREAD,
+                        null,
+                        null,
+                        specialTargetEventId,
+                        specialTargetOutcomeId,
+                        null));
         round.close("ALL_SUBMITTED");
         actionRoundRepository.save(round);
 
@@ -279,20 +281,24 @@ class ActionPersistenceIT {
         var targets = List.of(firstTarget, secondTarget);
 
         var round = new ActionRound(
-                roundId, new ActionRoundConfig(gameId, 1, 1, 45), List.of(submitter, firstTarget, secondTarget));
+                roundId,
+                new ActionRoundConfig(gameId, 1, 1, 45, RoundPlans.DEADLINE),
+                List.of(submitter, firstTarget, secondTarget));
         round.pullEvents();
-        round.submit(new SubmittedAction.CardAction(
-                submitter,
-                UUID.randomUUID(),
-                CardType.NULLIFY,
-                CardGrade.II,
-                null,
-                null,
-                null,
-                null,
-                null,
-                targets,
-                null));
+        RoundPlans.accept(
+                round,
+                new SubmittedAction.CardAction(
+                        submitter,
+                        UUID.randomUUID(),
+                        CardType.NULLIFY,
+                        CardGrade.II,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        targets,
+                        null));
         actionRoundRepository.save(round);
 
         var loaded = actionRoundRepository.findById(roundId);
@@ -563,17 +569,19 @@ class ActionPersistenceIT {
         var targetOutcomeId = UUID.randomUUID();
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(gameId, 1, 1, 60),
+                new ActionRoundConfig(gameId, 1, 1, 60, RoundPlans.DEADLINE),
                 ActionRoundParticipants.pending(List.of(player1, player2)));
-        round.submit(new SubmittedAction.SpecialActionSubmission(
-                player1,
-                Faction.REVISIONISTS,
-                SpecialAction.REWRITE,
-                null,
-                null,
-                targetEventId,
-                targetOutcomeId,
-                null));
+        RoundPlans.accept(
+                round,
+                new SubmittedAction.SpecialActionSubmission(
+                        player1,
+                        Faction.REVISIONISTS,
+                        SpecialAction.REWRITE,
+                        null,
+                        null,
+                        targetEventId,
+                        targetOutcomeId,
+                        null));
         actionRoundRepository.save(round);
 
         var loaded = actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(gameId, 1, 1);

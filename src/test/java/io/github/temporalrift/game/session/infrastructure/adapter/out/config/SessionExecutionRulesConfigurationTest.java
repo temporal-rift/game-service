@@ -12,9 +12,8 @@ import jakarta.validation.Validator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.InvalidExecutionRulesException;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRules;
 import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesFixture;
@@ -96,10 +95,9 @@ class SessionExecutionRulesConfigurationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"SINGLE_SLOT, 10", "SINGLE_SLOT, 2147483647", "TWO_SLOT, 10", "TWO_SLOT, 2147483647"})
-    void executionAdmissionRejectsOversizedOffers(ActionMode mode, int dealSize) {
+    @ValueSource(ints = {10, Integer.MAX_VALUE})
+    void executionAdmissionRejectsOversizedOffers(int dealSize) {
         var rules = new HashMap<>(ExecutionRulesFixture.rules());
-        rules.put("game.rules.action-mode", mode.name());
         rules.put("game.rules.cards-per-deal", 9);
         var sessionValidator = configuration.sessionExecutionRulesValidator(validator);
         sessionValidator.validate(new EffectiveRules(rules).bindable());

@@ -19,7 +19,7 @@ public interface ActionEventPublisher {
     void publish(DomainEventEnvelope<ActionEventPayload> envelope);
 
     /**
-     * Publishes the shared action-round completion event used by the session module.
+     * Publishes the round close externally. Session progression waits for Timeline settlement.
      */
     void publishRoundClosed(DomainEventEnvelope<ActionRoundClosed> envelope);
 

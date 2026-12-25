@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.event.ApplicationEventMulticaster;
@@ -22,6 +23,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.game.GameServiceIntegrationTest;
+import io.github.temporalrift.game.action.application.ActionRoundEventPublication;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
+import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
+import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
+import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.lobby.ConnectionStatus;
 import io.github.temporalrift.game.session.domain.lobby.Lobby;
@@ -30,10 +36,12 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
+import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
+import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @GameServiceIntegrationTest
 class EraSagaBandsIT {
@@ -58,6 +66,56 @@ class EraSagaBandsIT {
 
     @Autowired
     ApplicationEventMulticaster multicaster;
+
+    @Autowired
+    SessionGameRulesPort rules;
+
+    @Autowired
+    ActionRoundRepository rounds;
+
+    @Autowired
+    ActionEventPublisher actionEvents;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    ActionRoundRequests requests;
+
+    @Autowired
+    Clock clock;
+
+    @Test
+    void defaultGameAdvancesExactlyOnceOnSettlementAfterRoundOneCloses() {
+        var gameId = createSaga(EraSagaStatus.WAITING_ROUND_1);
+        var players = repository.findByGameId(gameId).orElseThrow().playerIds();
+        transactions.executeWithoutResult(_ -> events.publishEvent(requests.open(gameId, 2, 1, players)));
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> rounds.findByGameIdAndEraNumberAndRoundNumber(gameId, 2, 1)
+                        .isPresent());
+        transactions.executeWithoutResult(_ -> {
+            var round = rounds.findByGameIdAndEraNumberAndRoundNumberWithLock(gameId, 2, 1)
+                    .orElseThrow();
+            RoundPlans.pass(round, players.getFirst());
+            rounds.save(round);
+            ActionRoundEventPublication.publish(round, actionEvents, clock);
+        });
+        await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(rounds.findByGameIdAndEraNumberAndRoundNumber(gameId, 2, 1)
+                                .orElseThrow()
+                                .status())
+                        .isEqualTo(RoundStatus.CLOSED));
+        assertThat(repository.findByGameId(gameId).orElseThrow().status()).isEqualTo(EraSagaStatus.WAITING_ROUND_1);
+        assertThat(rounds.findByGameIdAndEraNumberAndRoundNumber(gameId, 2, 2)).isEmpty();
+
+        var settlement = new RoundResolutionSettledApplicationEvent(gameId, 2, 1);
+        advancer.handleRoundSettled(settlement);
+        advancer.handleRoundSettled(settlement);
+
+        await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(roundCount(gameId, 2)).isOne());
+        assertThat(repository.findByGameId(gameId).orElseThrow().status()).isEqualTo(EraSagaStatus.WAITING_ROUND_2);
+    }
 
     @Test
     void earlyReadiness_survivesReloadAndOpensRoundThreeAfterClosure() {
@@ -92,11 +150,11 @@ class EraSagaBandsIT {
     @Test
     void concurrentAndRepeatedFacts_requestRoundThreeExactlyOnce() throws Exception {
         var gameId = createSaga();
-        var requests = new AtomicInteger();
+        var requestCount = new AtomicInteger();
         ApplicationListener<PayloadApplicationEvent<?>> observer = event -> {
             if (event.getPayload() instanceof StartActionRoundRequested request
                     && request.gameId().equals(gameId)) {
-                requests.incrementAndGet();
+                requestCount.incrementAndGet();
             }
         };
         multicaster.addApplicationListener(observer);
@@ -108,7 +166,7 @@ class EraSagaBandsIT {
             advancer.handleRoundClosed(gameId, closure(gameId));
             advancer.handleBandsPublished(gameId, 2);
 
-            assertThat(requests).hasValue(1);
+            assertThat(requestCount).hasValue(1);
             awaitRound(gameId);
         } finally {
             multicaster.removeApplicationListener(observer);
@@ -116,13 +174,18 @@ class EraSagaBandsIT {
     }
 
     private UUID createSaga() {
+        return createSaga(EraSagaStatus.WAITING_ROUND_2);
+    }
+
+    private UUID createSaga(EraSagaStatus status) {
         var gameId = UUID.randomUUID();
         var lobbyId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var joinedAt = Instant.parse("2026-01-01T00:00:00Z");
         transactions.executeWithoutResult(_ -> {
             // Opening a round resolves the participants who have not abandoned from the game's lobby.
-            games.save(new Game(gameId, lobbyId, List.of(UUID.randomUUID())));
+            games.save(
+                    new Game(gameId, lobbyId, List.of(UUID.randomUUID()), StandingsFormat.TOTAL, rules.actionMode()));
             lobbies.save(new Lobby(
                     lobbyId,
                     gameId,
@@ -133,7 +196,7 @@ class EraSagaBandsIT {
                             1,
                             5,
                             Clock.fixed(joinedAt, ZoneOffset.UTC))));
-            repository.save(new EraSagaState(gameId, 2, EraSagaStatus.WAITING_ROUND_2, List.of(playerId)));
+            repository.save(new EraSagaState(gameId, 2, status, List.of(playerId)));
         });
         return gameId;
     }
@@ -150,10 +213,15 @@ class EraSagaBandsIT {
     }
 
     private int roundCount(UUID gameId) {
+        return roundCount(gameId, 3);
+    }
+
+    private int roundCount(UUID gameId, int round) {
         return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM action_round WHERE game_id = ? AND era_number = 2 AND round_number = 3",
+                "SELECT COUNT(*) FROM action_round WHERE game_id = ? AND era_number = 2 AND round_number = ?",
                 Integer.class,
-                gameId);
+                gameId,
+                round);
     }
 
     private int timerCount(UUID gameId) {

@@ -19,9 +19,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -41,10 +41,8 @@ class ActionRoundRepositoryAdapterTest {
         var player = UUID.randomUUID();
         var gameId = UUID.randomUUID();
         var deadline = Instant.parse("2026-01-01T00:01:00Z");
-        var round = new ActionRound(
-                UUID.randomUUID(),
-                new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
-                List.of(player));
+        var round =
+                new ActionRound(UUID.randomUUID(), new ActionRoundConfig(gameId, 1, 1, 60, deadline), List.of(player));
         var plan = new RoundPlan(UUID.randomUUID(), player, null, null);
         round.acceptPlan(plan, null, null, deadline.minusSeconds(1));
         round.close("ALL_SUBMITTED");
@@ -53,7 +51,6 @@ class ActionRoundRepositoryAdapterTest {
         then(jpaRepository).should().save(captor.capture());
         given(jpaRepository.findById(round.id())).willReturn(Optional.of(captor.getValue()));
         var loaded = adapter.findById(round.id()).orElseThrow();
-        assertThat(loaded.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
         assertThat(loaded.deadline()).isEqualTo(deadline);
         assertThat(loaded.isAcceptedReplay(plan, deadline.plusSeconds(5))).isTrue();
     }
@@ -62,14 +59,25 @@ class ActionRoundRepositoryAdapterTest {
     void save_mapsDomainToEntity() {
         var playerId = UUID.randomUUID();
         var round = new ActionRound(
-                UUID.randomUUID(), new ActionRoundConfig(UUID.randomUUID(), 1, 2, 45), List.of(playerId));
+                UUID.randomUUID(),
+                new ActionRoundConfig(UUID.randomUUID(), 1, 2, 45, RoundPlans.DEADLINE),
+                List.of(playerId));
         round.pullEvents();
         var cardId = UUID.randomUUID();
         var targetEventId = UUID.randomUUID();
         var sourceOutcomeId = UUID.randomUUID();
         var targetOutcomeId = UUID.randomUUID();
-        round.submit(new SubmittedAction.CardAction(
-                playerId, cardId, CardType.SWING, CardGrade.II, targetEventId, sourceOutcomeId, targetOutcomeId, null));
+        RoundPlans.accept(
+                round,
+                new SubmittedAction.CardAction(
+                        playerId,
+                        cardId,
+                        CardType.SWING,
+                        CardGrade.II,
+                        targetEventId,
+                        sourceOutcomeId,
+                        targetOutcomeId,
+                        null));
         round.close("TIMER_EXPIRED");
 
         adapter.save(round);
@@ -107,6 +115,7 @@ class ActionRoundRepositoryAdapterTest {
         entity.setRoundNumber(3);
         entity.setStatus(RoundStatus.CLOSED.name());
         entity.setTimerSeconds(30);
+        entity.setDeadline(RoundPlans.DEADLINE);
         entity.setClosedReason("ALL_SUBMITTED");
         entity.setPendingPlayerIds(new UUID[0]);
         entity.setPassedPlayerIds(new UUID[0]);
@@ -145,6 +154,7 @@ class ActionRoundRepositoryAdapterTest {
         entity.setRoundNumber(3);
         entity.setStatus(RoundStatus.CLOSED.name());
         entity.setTimerSeconds(30);
+        entity.setDeadline(RoundPlans.DEADLINE);
         entity.setClosedReason("ALL_SUBMITTED");
         entity.setPendingPlayerIds(new UUID[0]);
         entity.setPassedPlayerIds(new UUID[0]);
@@ -180,8 +190,10 @@ class ActionRoundRepositoryAdapterTest {
         var passerId = UUID.randomUUID();
         var pendingId = UUID.randomUUID();
         var round = new ActionRound(
-                UUID.randomUUID(), new ActionRoundConfig(UUID.randomUUID(), 1, 2, 45), List.of(passerId, pendingId));
-        round.pass(passerId);
+                UUID.randomUUID(),
+                new ActionRoundConfig(UUID.randomUUID(), 1, 2, 45, RoundPlans.DEADLINE),
+                List.of(passerId, pendingId));
+        RoundPlans.pass(round, passerId);
 
         adapter.save(round);
 
@@ -202,6 +214,7 @@ class ActionRoundRepositoryAdapterTest {
         entity.setRoundNumber(2);
         entity.setStatus(RoundStatus.OPEN.name());
         entity.setTimerSeconds(30);
+        entity.setDeadline(RoundPlans.DEADLINE);
         entity.setPendingPlayerIds(new UUID[0]);
         entity.setPassedPlayerIds(new UUID[] {passerId});
         entity.setSubmittedActions(List.of());

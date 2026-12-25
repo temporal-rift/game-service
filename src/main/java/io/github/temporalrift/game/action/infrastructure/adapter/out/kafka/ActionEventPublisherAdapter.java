@@ -11,12 +11,10 @@ import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelCon
 import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.RoundResolutionRequestedPayload;
 import io.github.temporalrift.asyncapi.roundresolutionevents.GeneratedChannelContract.RoundSlotTarget;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
 import io.github.temporalrift.game.action.domain.event.ActionRoundStarted;
 import io.github.temporalrift.game.action.domain.event.ActionRoundTimerExpired;
 import io.github.temporalrift.game.action.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.action.domain.event.ActorRoundPlanLocked;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered;
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
 import io.github.temporalrift.game.action.domain.event.ExposeBehaviorChanged;
@@ -33,7 +31,6 @@ import io.github.temporalrift.game.action.domain.event.RoundParticipantReady;
 import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
@@ -84,9 +81,6 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
                 outboundEvents.publish("ActivistDeclarationRecorded", mapper.toWire(payload), event);
             case ActionRoundStarted payload ->
                 outboundEvents.publish("ActionRoundStarted", mapper.toWire(payload), event);
-            case CardPlayed payload -> outboundEvents.publish("CardPlayed", mapper.toWire(payload), event);
-            case ActionRoundPassed payload ->
-                outboundEvents.publish("ActionRoundPassed", mapper.toWire(payload), event);
             case ExposeSignatureRevealed payload ->
                 outboundEvents.publish("ExposeSignatureRevealed", mapper.toWire(payload), event);
             case ExposeBehaviorChanged payload ->
@@ -103,8 +97,6 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
             case PlayerJammed payload -> outboundEvents.publish("PlayerJammed", mapper.toWire(payload), event);
             case SpecialActionAvailabilityReported payload ->
                 outboundEvents.publish("SpecialActionAvailabilityReported", mapper.toWire(payload), event);
-            case SpecialActionPlayed payload ->
-                outboundEvents.publish("SpecialActionPlayed", mapper.toWire(payload), event);
             case ActionRoundTimerExpired payload ->
                 outboundEvents.publish("ActionRoundTimerExpired", mapper.toWire(payload), event);
             case PlayerSkipped payload -> outboundEvents.publish("PlayerSkipped", mapper.toWire(payload), event);

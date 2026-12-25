@@ -35,7 +35,6 @@ import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
@@ -83,10 +82,7 @@ class SubmitRoundPlanConcurrencyIT {
             editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
             var opening = new ObjectiveState.Opening(UUID.randomUUID(), List.of());
             states.saveState(gameId, new ObjectiveState(1, List.of(), List.of(opening), new HashMap<>(), Set.of()));
-            rounds.save(new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(gameId, 1, 1, 60, ActionMode.TWO_SLOT, deadline),
-                    List.of(playerId)));
+            rounds.save(new ActionRound(roundId, new ActionRoundConfig(gameId, 1, 1, 60, deadline), List.of(playerId)));
             players.save(new PlayerState(UUID.randomUUID(), gameId, playerId));
         });
         var firstHasLock = new CountDownLatch(1);

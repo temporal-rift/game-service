@@ -21,7 +21,6 @@ class DecoyCardActionTest {
 
     private static final UUID PLAYER_ID = UUID.randomUUID();
     private static final UUID CARD_ID = UUID.randomUUID();
-    private static final UUID GAME_ID = UUID.randomUUID();
     private static final UUID EVENT_ID = UUID.randomUUID();
     private static final UUID OUTCOME_ID = UUID.randomUUID();
     private static final UUID OTHER_PLAYER = UUID.randomUUID();
@@ -65,26 +64,6 @@ class DecoyCardActionTest {
         assertThatExceptionOfType(InvalidActionTargetException.class)
                 .isThrownBy(() -> push.validate(1, 1))
                 .withMessageContaining("PUSH cannot carry a disguiseCategory");
-    }
-
-    @Test
-    void cardPlayedCarriesTheDisguiseAndNoTarget() {
-        var played = decoy(CardCategory.PARADOX).toPlayedEvent(GAME_ID, 1, 2);
-
-        assertThat(played.cardType()).isEqualTo(CardType.DECOY);
-        assertThat(played.disguiseCategory()).isEqualTo(CardCategory.PARADOX);
-        assertThat(played.targetEventId()).isNull();
-        assertThat(played.targetEventIds()).isNull();
-        assertThat(played.targetOutcomeId()).isNull();
-        assertThat(played.targetPlayerId()).isNull();
-        assertThat(played.targetPlayerIds()).isNull();
-    }
-
-    @Test
-    void otherCardsPlayWithoutDisguise() {
-        var push = new SubmittedAction.CardAction(PLAYER_ID, CARD_ID, CardType.PUSH, EVENT_ID, null, OUTCOME_ID);
-
-        assertThat(push.toPlayedEvent(GAME_ID, 1, 1).disguiseCategory()).isNull();
     }
 
     @Test

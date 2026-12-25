@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundParticipants;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
@@ -205,19 +206,24 @@ public final class ActionPortContracts {
             var specialTargetEventId = UUID.randomUUID();
             var specialTargetOutcomeId = UUID.randomUUID();
 
-            var round = new ActionRound(roundId, new ActionRoundConfig(gameId, 2, 3, 45), List.of(player1, player2));
+            var round = new ActionRound(
+                    roundId, new ActionRoundConfig(gameId, 2, 3, 45, RoundPlans.DEADLINE), List.of(player1, player2));
             round.pullEvents();
-            round.submit(new SubmittedAction.CardAction(
-                    player1, cardInstanceId, CardType.SWING, targetEventId, sourceOutcomeId, targetOutcomeId));
-            round.submit(new SubmittedAction.SpecialActionSubmission(
-                    player2,
-                    Faction.WEAVERS,
-                    SpecialAction.THREAD,
-                    null,
-                    null,
-                    specialTargetEventId,
-                    specialTargetOutcomeId,
-                    null));
+            RoundPlans.accept(
+                    round,
+                    new SubmittedAction.CardAction(
+                            player1, cardInstanceId, CardType.SWING, targetEventId, sourceOutcomeId, targetOutcomeId));
+            RoundPlans.accept(
+                    round,
+                    new SubmittedAction.SpecialActionSubmission(
+                            player2,
+                            Faction.WEAVERS,
+                            SpecialAction.THREAD,
+                            null,
+                            null,
+                            specialTargetEventId,
+                            specialTargetOutcomeId,
+                            null));
             round.close("ALL_SUBMITTED");
             port(ActionRoundRepository.class).save(round);
 
@@ -265,20 +271,24 @@ public final class ActionPortContracts {
             var targets = List.of(firstTarget, secondTarget);
 
             var round = new ActionRound(
-                    roundId, new ActionRoundConfig(gameId, 1, 1, 45), List.of(submitter, firstTarget, secondTarget));
+                    roundId,
+                    new ActionRoundConfig(gameId, 1, 1, 45, RoundPlans.DEADLINE),
+                    List.of(submitter, firstTarget, secondTarget));
             round.pullEvents();
-            round.submit(new SubmittedAction.CardAction(
-                    submitter,
-                    UUID.randomUUID(),
-                    CardType.NULLIFY,
-                    CardGrade.II,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    targets,
-                    null));
+            RoundPlans.accept(
+                    round,
+                    new SubmittedAction.CardAction(
+                            submitter,
+                            UUID.randomUUID(),
+                            CardType.NULLIFY,
+                            CardGrade.II,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            targets,
+                            null));
             port(ActionRoundRepository.class).save(round);
 
             var loaded = port(ActionRoundRepository.class).findById(roundId);
@@ -304,17 +314,19 @@ public final class ActionPortContracts {
             var targetOutcomeId = UUID.randomUUID();
             var round = new ActionRound(
                     UUID.randomUUID(),
-                    new ActionRoundConfig(gameId, 1, 1, 60),
+                    new ActionRoundConfig(gameId, 1, 1, 60, RoundPlans.DEADLINE),
                     ActionRoundParticipants.pending(List.of(player1, player2)));
-            round.submit(new SubmittedAction.SpecialActionSubmission(
-                    player1,
-                    Faction.REVISIONISTS,
-                    SpecialAction.REWRITE,
-                    null,
-                    null,
-                    targetEventId,
-                    targetOutcomeId,
-                    null));
+            RoundPlans.accept(
+                    round,
+                    new SubmittedAction.SpecialActionSubmission(
+                            player1,
+                            Faction.REVISIONISTS,
+                            SpecialAction.REWRITE,
+                            null,
+                            null,
+                            targetEventId,
+                            targetOutcomeId,
+                            null));
             port(ActionRoundRepository.class).save(round);
 
             var loaded = port(ActionRoundRepository.class).findByGameIdAndEraNumberAndRoundNumber(gameId, 1, 1);

@@ -49,7 +49,6 @@ import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardDrawWeights;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.EntropyCoordinate;
@@ -118,28 +117,9 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
     @Transactional(propagation = REQUIRES_NEW)
     public StartResult start(
             UUID gameId, int eraNumber, int roundNumber, List<UUID> playerIds, List<UUID> activePlayerIds) {
-        return openRound(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, ActionMode.SINGLE_SLOT);
-    }
-
-    @Override
-    @Transactional(propagation = REQUIRES_NEW)
-    public StartResult start(
-            UUID gameId,
-            int eraNumber,
-            int roundNumber,
-            List<UUID> playerIds,
-            List<UUID> activePlayerIds,
-            ActionMode actionMode) {
-        return openRound(gameId, eraNumber, roundNumber, playerIds, activePlayerIds, actionMode);
-    }
-
-    private StartResult openRound(
-            UUID gameId,
-            int eraNumber,
-            int roundNumber,
-            List<UUID> playerIds,
-            List<UUID> activePlayerIds,
-            ActionMode actionMode) {
+        if (activePlayerIds.isEmpty()) {
+            throw new IllegalArgumentException("A round requires an active player");
+        }
         var previous = stateManager.lockOpening(gameId, eraNumber, roundNumber);
         if (previous.isPresent()) {
             var existing = previous.orElseThrow();
@@ -153,10 +133,9 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         var timerSeconds = gameRules.actionRoundTimerSeconds(playerIds.size());
         var timerExpiresAt = clock.instant().plusSeconds(timerSeconds);
 
-        var roundPlayerIds = actionMode == ActionMode.TWO_SLOT ? activePlayerIds : playerIds;
         List<SubmittedAction> declaredActions = roundNumber == 1
                 ? activistEraStateRepository.findDeclaredByGameIdAndEraNumber(gameId, eraNumber).stream()
-                        .filter(state -> roundPlayerIds.contains(state.activistPlayerId()))
+                        .filter(state -> activePlayerIds.contains(state.activistPlayerId()))
                         .<SubmittedAction>map(state -> SubmittedAction.SpecialActionSubmission.activistDeclaration(
                                 state.activistPlayerId(),
                                 state.declarationMode(),
@@ -164,24 +143,14 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                                 state.targetOutcomeId()))
                         .toList()
                 : List.<SubmittedAction>of();
-        var pendingPlayerIds = roundPlayerIds.stream()
-                .filter(playerId -> actionMode == ActionMode.TWO_SLOT
-                        || declaredActions.stream()
-                                .noneMatch(action -> action.playerId().equals(playerId)))
-                .toList();
-        stateManager.initWaiting(sagaId, gameId, eraNumber, roundNumber, pendingPlayerIds, timerExpiresAt);
+        stateManager.initWaiting(sagaId, gameId, eraNumber, roundNumber, activePlayerIds, timerExpiresAt);
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(gameId, eraNumber, roundNumber, timerSeconds, actionMode, timerExpiresAt),
-                new ActionRoundParticipants(roundPlayerIds, declaredActions));
+                new ActionRoundConfig(gameId, eraNumber, roundNumber, timerSeconds, timerExpiresAt),
+                new ActionRoundParticipants(activePlayerIds, declaredActions));
         actionRoundRepository.save(round);
         ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
-        // Before any close below: a round whose players all declared closes inside this call, and the
-        // report must already be in this transaction by then.
         availabilityReporter.report(gameId, eraNumber, roundNumber, activePlayerIds);
-        if (pendingPlayerIds.isEmpty()) {
-            tryClose(sagaId, gameId, eraNumber, roundNumber, CLOSE_REASON_ALL_SUBMITTED);
-        }
         return new StartResult(sagaId, timerExpiresAt);
     }
 
@@ -225,10 +194,7 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 .orElseThrow(() -> new IllegalStateException(
                         "ActionRound not found for game " + gameId + " era " + eraNumber + " round " + roundNumber));
 
-        var effectiveCloseReason = round.actionMode() == ActionMode.TWO_SLOT
-                        && round.pendingPlayerIds().isEmpty()
-                ? CLOSE_REASON_ALL_SUBMITTED
-                : closeReason;
+        var effectiveCloseReason = round.pendingPlayerIds().isEmpty() ? CLOSE_REASON_ALL_SUBMITTED : closeReason;
         var outcome = round.close(effectiveCloseReason);
 
         switch (outcome) {
@@ -541,10 +507,8 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 });
     }
 
-    // In-process only, published directly (not through ActionRoundEventPublication): built from the
-    // final round's own submittedActions, which is complete and final by the time close() returns, so
-    // it cannot race the independently-dispatched per-submission ForesightDeclared listener the way
-    // onActionRoundClosed alone would.
+    // Build the complete scoring facts from the closed round so they do not depend on the
+    // delivery order of individual ForesightDeclared events.
     private void publishFinalRoundActionFacts(UUID gameId, int eraNumber, ActionRound round) {
         var eraRounds = new ArrayList<ActionRound>();
         for (var roundNumber = 1; roundNumber < FINAL_ROUND_NUMBER; roundNumber++) {

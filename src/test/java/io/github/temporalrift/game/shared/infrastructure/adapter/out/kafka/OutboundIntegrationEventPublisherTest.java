@@ -25,9 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
 
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardGrade;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardType;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.Faction;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoreUpdate;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
@@ -77,29 +75,14 @@ class OutboundIntegrationEventPublisherTest {
     }
 
     @Test
-    void publish_actionPayloadViolatingSizeConstraint_rejectedBeforeOutbox() {
+    void publish_actionPayloadMissingParticipant_rejectedBeforeOutbox() {
         var gameId = UUID.randomUUID();
-        var payload = new CardPlayedPayload(
-                gameId,
-                1,
-                1,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                CardType.SCAN,
-                CardGrade.II,
-                null,
-                List.of(),
-                null,
-                null,
-                null,
-                null,
-                null);
-
+        var payload = new RoundParticipantReadyPayload(gameId, 1, 1, null);
         var envelope = envelope(gameId);
-        assertThatThrownBy(() -> outboundEvents.publish("CardPlayed", payload, envelope))
+        assertThatThrownBy(() -> outboundEvents.publish("RoundParticipantReady", payload, envelope))
                 .isInstanceOf(ConstraintViolationException.class)
-                .hasMessageContaining("CardPlayed")
-                .hasMessageContaining("targetEventIds");
+                .hasMessageContaining("RoundParticipantReady")
+                .hasMessageContaining("playerId");
 
         then(applicationEventPublisher).should(never()).publishEvent(any(OutboundIntegrationEvent.class));
     }

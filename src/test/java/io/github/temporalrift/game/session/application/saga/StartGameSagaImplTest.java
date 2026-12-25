@@ -109,7 +109,7 @@ class StartGameSagaImplTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(gameRules.actionMode()).thenReturn(ActionMode.SINGLE_SLOT);
+        lenient().when(gameRules.actionMode()).thenReturn(ActionMode.TWO_SLOT);
         saga = new StartGameSagaImpl(
                 lobbyRepository,
                 gameRepository,
@@ -315,7 +315,6 @@ class StartGameSagaImplTest {
     @Test
     @DisplayName("happy path — GameStarted carries the named roster in seat order")
     void start_happyPath_gameStartedCarriesTheNamedRosterInSeatOrder() {
-        given(gameRules.actionMode()).willReturn(ActionMode.TWO_SLOT);
         // given
         stubStartableLobby();
         given(lobby.id()).willReturn(LOBBY_ID);
