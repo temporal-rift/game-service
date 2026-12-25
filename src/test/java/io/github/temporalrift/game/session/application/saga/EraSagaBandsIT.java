@@ -39,7 +39,6 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
@@ -118,7 +117,7 @@ class EraSagaBandsIT {
     }
 
     @Test
-    void earlyReadiness_survivesReloadAndOpensRoundThreeAfterClosure() {
+    void earlyReadiness_survivesReloadAndOpensRoundThreeAfterSettlement() {
         var gameId = createSaga();
         advancer.handleBandsPublished(gameId, 2);
 
@@ -128,14 +127,14 @@ class EraSagaBandsIT {
         assertThat(roundCount(gameId)).isZero();
         assertThat(timerCount(gameId)).isZero();
 
-        advancer.handleRoundClosed(gameId, closure(gameId));
+        advancer.handleRoundSettled(settlement(gameId));
         awaitRound(gameId);
     }
 
     @Test
     void lateReadiness_keepsRoundAndTimerClosedUntilPublished() {
         var gameId = createSaga();
-        advancer.handleRoundClosed(gameId, closure(gameId));
+        advancer.handleRoundSettled(settlement(gameId));
 
         assertThat(repository.findByGameId(gameId).orElseThrow().status()).isEqualTo(EraSagaStatus.WAITING_BANDS);
         assertThat(roundCount(gameId)).isZero();
@@ -159,11 +158,11 @@ class EraSagaBandsIT {
         };
         multicaster.addApplicationListener(observer);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var closed = executor.submit(() -> advancer.handleRoundClosed(gameId, closure(gameId)));
+            var settled = executor.submit(() -> advancer.handleRoundSettled(settlement(gameId)));
             var bands = executor.submit(() -> advancer.handleBandsPublished(gameId, 2));
-            closed.get(10, TimeUnit.SECONDS);
+            settled.get(10, TimeUnit.SECONDS);
             bands.get(10, TimeUnit.SECONDS);
-            advancer.handleRoundClosed(gameId, closure(gameId));
+            advancer.handleRoundSettled(settlement(gameId));
             advancer.handleBandsPublished(gameId, 2);
 
             assertThat(requestCount).hasValue(1);
@@ -201,8 +200,8 @@ class EraSagaBandsIT {
         return gameId;
     }
 
-    private ActionRoundClosed closure(UUID gameId) {
-        return new ActionRoundClosed(gameId, 2, 2, "ALL_SUBMITTED", 1);
+    private RoundResolutionSettledApplicationEvent settlement(UUID gameId) {
+        return new RoundResolutionSettledApplicationEvent(gameId, 2, 2);
     }
 
     private void awaitRound(UUID gameId) {

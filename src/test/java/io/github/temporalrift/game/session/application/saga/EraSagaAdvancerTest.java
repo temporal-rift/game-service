@@ -66,7 +66,6 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
@@ -175,6 +174,10 @@ class EraSagaAdvancerTest {
                         inv.getArgument(2),
                         inv.getArgument(3),
                         inv.getArgument(3)));
+        lenient()
+                .when(gameRepository.findById(GAME_ID))
+                .thenReturn(Optional.of(
+                        new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT)));
         lenient().when(lobbyRepository.findByIdWithLock(LOBBY_ID)).thenReturn(Optional.of(lobby()));
     }
 
@@ -296,12 +299,12 @@ class EraSagaAdvancerTest {
     @Test
     void lateBands_openRoundThreeOnce() {
         givenMutableState(new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_2, PLAYER_IDS));
-        var closure = new ActionRoundClosed(GAME_ID, 1, 2, "ALL_SUBMITTED", 2);
-        advancer.handleRoundClosed(GAME_ID, closure);
+        var settlement = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 2);
+        advancer.handleRoundSettled(settlement);
         then(applicationEventPublisher).shouldHaveNoInteractions();
         advancer.handleBandsPublished(GAME_ID, 1);
         advancer.handleBandsPublished(GAME_ID, 1);
-        advancer.handleRoundClosed(GAME_ID, closure);
+        advancer.handleRoundSettled(settlement);
         then(applicationEventPublisher)
                 .should()
                 .publishEvent(new StartActionRoundRequested(GAME_ID, 1, 3, PLAYER_IDS, PLAYER_IDS));
@@ -313,7 +316,7 @@ class EraSagaAdvancerTest {
         givenMutableState(new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_2, PLAYER_IDS));
         advancer.handleBandsPublished(GAME_ID, 1);
         then(applicationEventPublisher).shouldHaveNoInteractions();
-        advancer.handleRoundClosed(GAME_ID, new ActionRoundClosed(GAME_ID, 1, 2, "ALL_SUBMITTED", 2));
+        advancer.handleRoundSettled(new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 2));
         then(applicationEventPublisher)
                 .should()
                 .publishEvent(new StartActionRoundRequested(GAME_ID, 1, 3, PLAYER_IDS, PLAYER_IDS));
@@ -324,7 +327,7 @@ class EraSagaAdvancerTest {
     void staleEraFacts_doNotAdvanceCurrentEra() {
         givenMutableState(new EraSagaState(GAME_ID, 2, EraSagaStatus.WAITING_ROUND_2, PLAYER_IDS));
         advancer.handleBandsPublished(GAME_ID, 1);
-        advancer.handleRoundClosed(GAME_ID, new ActionRoundClosed(GAME_ID, 1, 2, "ALL_SUBMITTED", 2));
+        advancer.handleRoundSettled(new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 2));
         then(eraSagaRepository).should(never()).save(any());
         then(applicationEventPublisher).shouldHaveNoInteractions();
     }
@@ -349,23 +352,23 @@ class EraSagaAdvancerTest {
         then(applicationEventPublisher).shouldHaveNoInteractions();
     }
 
-    // ─── handleRoundClosed ───────────────────────────────────────────────────
+    // ─── handleRoundSettled ───────────────────────────────────────────────────
 
     private static DomainEventEnvelope envelopeWithPayload(Class<?> payloadType) {
         return argThat(envelope -> payloadType.isInstance(envelope.payload()));
     }
 
     @Test
-    @DisplayName("round 1 closed in WAITING_ROUND_1 — advances to WAITING_ROUND_2, no ResolutionStarted")
-    void handleRoundClosed_round1_advancesToWaitingRound2() {
+    @DisplayName("round 1 settled in WAITING_ROUND_1 — advances to WAITING_ROUND_2, no ResolutionStarted")
+    void handleRoundSettled_round1_advancesToWaitingRound2() {
         // given
         var state = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_1, PLAYER_IDS);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
-        var arc = new ActionRoundClosed(GAME_ID, 1, 1, "ALL_SUBMITTED", 4);
+        var arc = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 1);
         var captor = ArgumentCaptor.forClass(Object.class);
 
         // when
-        advancer.handleRoundClosed(GAME_ID, arc);
+        advancer.handleRoundSettled(arc);
 
         // then
         then(eraSagaRepository).should().save(argThat(s -> s.status() == EraSagaStatus.WAITING_ROUND_2));
@@ -380,13 +383,13 @@ class EraSagaAdvancerTest {
     }
 
     @Test
-    @DisplayName("round 2 closed in WAITING_ROUND_2 — waits for authoritative bands")
-    void handleRoundClosed_round2_waitsForBands() {
+    @DisplayName("round 2 settled in WAITING_ROUND_2 — waits for authoritative bands")
+    void handleRoundSettled_round2_waitsForBands() {
         // given
         var state = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_2, PLAYER_IDS);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
-        var arc = new ActionRoundClosed(GAME_ID, 1, 2, "ALL_SUBMITTED", 4);
-        advancer.handleRoundClosed(GAME_ID, arc);
+        var arc = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 2);
+        advancer.handleRoundSettled(arc);
 
         then(eraSagaRepository).should().save(argThat(s -> s.status() == EraSagaStatus.WAITING_BANDS));
         then(applicationEventPublisher).shouldHaveNoInteractions();
@@ -394,15 +397,15 @@ class EraSagaAdvancerTest {
     }
 
     @Test
-    @DisplayName("round 3 closed in WAITING_ROUND_3 — advances to WAITING_SCORES and publishes ResolutionStarted")
-    void handleRoundClosed_round3_advancesToWaitingScoresAndPublishesResolutionStarted() {
+    @DisplayName("round 3 settled in WAITING_ROUND_3 — advances to WAITING_SCORES and publishes ResolutionStarted")
+    void handleRoundSettled_round3_advancesToWaitingScoresAndPublishesResolutionStarted() {
         // given
         var state = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_3, PLAYER_IDS);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
-        var arc = new ActionRoundClosed(GAME_ID, 1, 3, "ALL_SUBMITTED", 4);
+        var arc = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 3);
 
         // when
-        advancer.handleRoundClosed(GAME_ID, arc);
+        advancer.handleRoundSettled(arc);
 
         // then
         then(eraSagaRepository).should().save(argThat(s -> s.status() == EraSagaStatus.WAITING_SCORES));
@@ -413,14 +416,14 @@ class EraSagaAdvancerTest {
 
     @Test
     @DisplayName("round 1 closed but saga in wrong state — no state change, no event")
-    void handleRoundClosed_wrongState_ignored() {
+    void handleRoundSettled_wrongState_ignored() {
         // given — saga is already WAITING_ROUND_2 but round 1 event arrives (duplicate/stale)
         var state = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_2, PLAYER_IDS);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
-        var arc = new ActionRoundClosed(GAME_ID, 1, 1, "ALL_SUBMITTED", 4);
+        var arc = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 1);
 
         // when
-        advancer.handleRoundClosed(GAME_ID, arc);
+        advancer.handleRoundSettled(arc);
 
         // then
         then(eraSagaRepository).should(never()).save(any());
@@ -428,14 +431,14 @@ class EraSagaAdvancerTest {
     }
 
     @Test
-    @DisplayName("no saga state found — handleRoundClosed does nothing")
-    void handleRoundClosed_noState_doesNothing() {
+    @DisplayName("no saga state found — handleRoundSettled does nothing")
+    void handleRoundSettled_noState_doesNothing() {
         // given
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.empty());
-        var arc = new ActionRoundClosed(GAME_ID, 1, 1, "ALL_SUBMITTED", 4);
+        var arc = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 1);
 
         // when
-        advancer.handleRoundClosed(GAME_ID, arc);
+        advancer.handleRoundSettled(arc);
 
         // then
         then(eraSagaRepository).should(never()).save(any());
@@ -1439,7 +1442,8 @@ class EraSagaAdvancerTest {
     @Test
     @DisplayName("saga not in WAITING_SCORES — handleScoresUpdated does nothing but still records the fact")
     void handleScoresUpdated_wrongStatus_ignoredButRecorded() {
-        // given — ActionRoundClosed (round 3) hasn't yet set WAITING_SCORES when ScoresUpdated arrives
+        // given — RoundResolutionSettledApplicationEvent (round 3) hasn't yet set WAITING_SCORES when ScoresUpdated
+        // arrives
         var state = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_3, PLAYER_IDS);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
         var su = noWinnerScores();
