@@ -18,7 +18,6 @@ import io.github.temporalrift.game.action.application.port.in.DeclineDeclaration
 import io.github.temporalrift.game.action.application.port.in.RecordActivistDeclarationUseCase;
 import io.github.temporalrift.game.action.application.port.in.SelectHandUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
-import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoresUseCase;
 import io.github.temporalrift.game.scoring.application.port.in.GetScoringHistoryUseCase;
@@ -36,9 +35,6 @@ class SecurityIT {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @MockitoBean
-    private SubmitRoundActionUseCase submitRoundActionUseCase;
 
     @MockitoBean
     private SubmitRoundPlanUseCase submitRoundPlanUseCase;

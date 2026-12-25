@@ -9,28 +9,34 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
-import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionRequest;
+import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitRoundPlanRequest;
 
-/** Validates target-list duplicates before generated binding turns the contract's arrays into sets. */
+/** Reject unknown plan fields and duplicate targets before permissive binding can change the player's intent. */
 @ControllerAdvice(basePackageClasses = ActionController.class)
 class DuplicateTargetListRequestBodyAdvice implements RequestBodyAdvice {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     @Override
     public boolean supports(
             MethodParameter methodParameter, Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
-        return SubmitActionRequest.class.isAssignableFrom(methodParameter.getParameterType());
+        return SubmitRoundPlanRequest.class.isAssignableFrom(methodParameter.getParameterType());
     }
 
     @Override
@@ -41,9 +47,17 @@ class DuplicateTargetListRequestBodyAdvice implements RequestBodyAdvice {
             Class<? extends HttpMessageConverter<?>> converterType)
             throws IOException {
         var body = inputMessage.getBody().readAllBytes();
-        var request = OBJECT_MAPPER.readTree(body);
-        rejectDuplicateTargetEventIds(request);
-        rejectDuplicateTargetPlayerIds(request);
+        try {
+            var request = OBJECT_MAPPER.readTree(body);
+            if (request != null) {
+                var card = request.path("card");
+                rejectDuplicateTargetEventIds(card);
+                rejectDuplicateTargetPlayerIds(card);
+                OBJECT_MAPPER.treeToValue(request, SubmitRoundPlanRequest.class);
+            }
+        } catch (JsonProcessingException ex) {
+            throw new HttpMessageNotReadableException("Invalid round plan", ex, inputMessage);
+        }
         return new CachedHttpInputMessage(inputMessage, body);
     }
 
@@ -68,9 +82,6 @@ class DuplicateTargetListRequestBodyAdvice implements RequestBodyAdvice {
     }
 
     private static void rejectDuplicateTargetEventIds(JsonNode request) {
-        if (request == null) {
-            return;
-        }
         var targetEventIds = request.path("targetEventIds");
         if (!targetEventIds.isArray()) {
             return;
@@ -92,16 +103,14 @@ class DuplicateTargetListRequestBodyAdvice implements RequestBodyAdvice {
     }
 
     private static void rejectDuplicateTargetPlayerIds(JsonNode request) {
-        if (request == null) {
-            return;
-        }
-        var targetPlayerIds = request.path("targetPlayerIds");
+        var targetPlayerIds = request.path("nullifyTargets");
         if (!targetPlayerIds.isArray()) {
             return;
         }
 
         var seen = new HashSet<UUID>();
-        for (var targetPlayerId : targetPlayerIds) {
+        for (var target : targetPlayerIds) {
+            var targetPlayerId = target.path("playerId");
             if (!targetPlayerId.isTextual()) {
                 continue;
             }

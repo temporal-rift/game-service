@@ -19,9 +19,4 @@ final class InvalidParadoxResolutionRequestException extends RuntimeException {
         return new InvalidParadoxResolutionRequestException(
                 "A paradox-resolution pass must omit cardInstanceId, targetEventId, and targetOutcomeId");
     }
-
-    static InvalidParadoxResolutionRequestException specialNotEligible() {
-        return new InvalidParadoxResolutionRequestException(
-                "A special action cannot be submitted during paradox resolution");
-    }
 }

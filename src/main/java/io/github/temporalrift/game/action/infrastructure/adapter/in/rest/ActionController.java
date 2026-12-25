@@ -9,15 +9,12 @@ import io.github.temporalrift.game.action.application.port.in.DeclineDeclaration
 import io.github.temporalrift.game.action.application.port.in.RecordActivistDeclarationUseCase;
 import io.github.temporalrift.game.action.application.port.in.SelectHandUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
-import io.github.temporalrift.game.action.application.port.in.SubmitRoundActionUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.ActionApi;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ActionSubmissionStatus;
-import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ActionType;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ActivistDeclarationRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ActivistDeclarationResponse;
-import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.CardActionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.DeclarationDeclineResponse;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.HandSelectionRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.HandSelectionResponse;
@@ -26,9 +23,6 @@ import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.mode
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.ParadoxResolutionCardResponse;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.RoundPlanCard;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.RoundPlanSpecial;
-import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SpecialActionRequest;
-import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionRequest;
-import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitActionResponse;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitRoundPlanRequest;
 import io.github.temporalrift.game.action.infrastructure.adapter.in.rest.v1.model.SubmitRoundPlanResponse;
 import io.github.temporalrift.game.shared.infrastructure.config.CurrentPlayer;
@@ -42,7 +36,6 @@ class ActionController implements ActionApi {
 
     private final SelectHandUseCase selectHandUseCase;
 
-    private final SubmitRoundActionUseCase submitRoundActionUseCase;
     private final SubmitRoundPlanUseCase submitRoundPlanUseCase;
 
     private final SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase;
@@ -51,13 +44,11 @@ class ActionController implements ActionApi {
             DeclineDeclarationUseCase declineDeclarationUseCase,
             RecordActivistDeclarationUseCase recordActivistDeclarationUseCase,
             SelectHandUseCase selectHandUseCase,
-            SubmitRoundActionUseCase submitRoundActionUseCase,
             SubmitRoundPlanUseCase submitRoundPlanUseCase,
             SubmitParadoxResolutionUseCase submitParadoxResolutionUseCase) {
         this.declineDeclarationUseCase = declineDeclarationUseCase;
         this.recordActivistDeclarationUseCase = recordActivistDeclarationUseCase;
         this.selectHandUseCase = selectHandUseCase;
-        this.submitRoundActionUseCase = submitRoundActionUseCase;
         this.submitRoundPlanUseCase = submitRoundPlanUseCase;
         this.submitParadoxResolutionUseCase = submitParadoxResolutionUseCase;
     }
@@ -88,12 +79,9 @@ class ActionController implements ActionApi {
     public ResponseEntity<ParadoxResolutionCardResponse> submitParadoxResolutionCard(
             UUID gameId, Integer eraNumber, ParadoxResolutionCardRequest request) {
         var playerId = CurrentPlayer.id();
-        // The contract keeps actionType optional so card clients that omit it stay compatible.
-        var actionType = request.getActionType() == null ? ActionType.CARD : request.getActionType();
-        SubmitParadoxResolutionUseCase.Command command = switch (actionType) {
+        SubmitParadoxResolutionUseCase.Command command = switch (request.getActionType()) {
             case CARD -> paradoxResolutionCard(gameId, eraNumber, playerId, request);
             case PASS -> paradoxResolutionPass(gameId, eraNumber, playerId, request);
-            case SPECIAL -> throw InvalidParadoxResolutionRequestException.specialNotEligible();
         };
         var result = submitParadoxResolutionUseCase.handle(command);
         return ResponseEntity.accepted()
@@ -198,59 +186,5 @@ class ActionController implements ActionApi {
                 card.getTargetPlayerId(),
                 nullifyTargets,
                 ActionRestMapper.toDomain(card.getDisguiseCategory()));
-    }
-
-    @Override
-    public ResponseEntity<SubmitActionResponse> submitAction(
-            UUID gameId, Integer eraNumber, Integer roundNumber, SubmitActionRequest submitActionRequest) {
-        var playerId = CurrentPlayer.id();
-        SubmitRoundActionUseCase.Command command = switch (submitActionRequest.getActionType()) {
-            case CARD -> card(gameId, eraNumber, roundNumber, playerId, (CardActionRequest) submitActionRequest);
-            case SPECIAL ->
-                special(gameId, eraNumber, roundNumber, playerId, (SpecialActionRequest) submitActionRequest);
-            case PASS -> new SubmitRoundActionUseCase.Pass(gameId, eraNumber, roundNumber, playerId);
-        };
-        var result = submitRoundActionUseCase.handle(command);
-
-        return ResponseEntity.accepted()
-                .body(new SubmitActionResponse(
-                        result.gameId(),
-                        result.eraNumber(),
-                        result.roundNumber(),
-                        result.playerId(),
-                        ActionSubmissionStatus.SUBMITTED,
-                        result.roundClosed()));
-    }
-
-    private static SubmitRoundActionUseCase.PlayCard card(
-            UUID gameId, int eraNumber, int roundNumber, UUID playerId, CardActionRequest request) {
-        return new SubmitRoundActionUseCase.PlayCard(
-                gameId,
-                eraNumber,
-                roundNumber,
-                playerId,
-                request.getCardInstanceId(),
-                request.getTargetEventId(),
-                request.getTargetEventIds(),
-                request.getSourceOutcomeId(),
-                request.getTargetOutcomeId(),
-                request.getTargetPlayerId(),
-                request.getTargetPlayerIds(),
-                ActionRestMapper.toDomain(request.getDisguiseCategory()));
-    }
-
-    private static SubmitRoundActionUseCase.PlaySpecial special(
-            UUID gameId, int eraNumber, int roundNumber, UUID playerId, SpecialActionRequest request) {
-        return new SubmitRoundActionUseCase.PlaySpecial(
-                gameId,
-                eraNumber,
-                roundNumber,
-                playerId,
-                ActionRestMapper.toDomain(request.getSpecialAction()),
-                request.getSourceEventId(),
-                request.getSourceOutcomeId(),
-                request.getTargetEventId(),
-                request.getTargetOutcomeId(),
-                request.getTargetPlayerId());
     }
 }
