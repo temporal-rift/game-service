@@ -35,6 +35,18 @@ class GameRepositoryAdapterTest {
     GameRepositoryAdapter adapter;
 
     @Test
+    void activeTwoSlotGamesStillRequireAnEdition() {
+        var active = GameStatus.IN_PROGRESS.name();
+        given(jpaRepository.existsByStatusAndObjectiveMarkRulesIsNull(active)).willReturn(true);
+        assertThat(adapter.hasIncompatibleActiveGame()).isTrue();
+    }
+
+    @Test
+    void compatibleGamesCanResume() {
+        assertThat(adapter.hasIncompatibleActiveGame()).isFalse();
+    }
+
+    @Test
     void save_mapsEveryGameFieldOntoTheJpaEntity() {
         var id = UUID.randomUUID();
         var lobbyId = UUID.randomUUID();

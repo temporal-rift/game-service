@@ -35,8 +35,10 @@ class GameRepositoryAdapter implements GameRepository {
     }
 
     @Override
-    public boolean hasInProgressGameInMode(ActionMode mode) {
-        return jpaRepository.existsByStatusAndActionMode(GameStatus.IN_PROGRESS.name(), mode.name());
+    public boolean hasIncompatibleActiveGame() {
+        var active = GameStatus.IN_PROGRESS.name();
+        return jpaRepository.existsByStatusAndActionMode(active, ActionMode.SINGLE_SLOT.name())
+                || jpaRepository.existsByStatusAndObjectiveMarkRulesIsNull(active);
     }
 
     @Override

@@ -107,16 +107,27 @@ interface SessionEventWireMapper {
     GameStartedPayload toWire(GameStarted event);
 
     default GeneratedChannelContract.ObjectiveMarkRules toWire(ObjectiveMarkRules rules) {
-        return rules == null
-                ? null
-                : new GeneratedChannelContract.ObjectiveMarkRules(rules.maxEras(), rules.maxMarksPerEra());
+        if (rules == null) {
+            throw new IllegalArgumentException("Game start requires objective mark rules");
+        }
+        return new GeneratedChannelContract.ObjectiveMarkRules(rules.maxEras(), rules.maxMarksPerEra());
     }
 
     PlayerAbandonedPayload toWire(PlayerAbandoned event);
 
     PlayerDisconnectedPayload toWire(PlayerDisconnected event);
 
-    WinConditionMetPayload toWire(WinConditionMet event);
+    default WinConditionMetPayload toWire(WinConditionMet event) {
+        if (!"LAST_PLAYER_STANDING".equals(event.winType()) || event.objectiveMarks() == null) {
+            throw new IllegalArgumentException("Only a surviving player with banked marks can win by abandonment");
+        }
+        return new WinConditionMetPayload(
+                event.gameId(),
+                event.winnerId(),
+                GeneratedChannelContract.Faction.valueOf(event.faction()),
+                event.objectiveMarks(),
+                GeneratedChannelContract.WinType.LAST_PLAYER_STANDING);
+    }
 
     GameEndedAbnormallyPayload toWire(GameEndedAbnormally event);
 
@@ -126,7 +137,13 @@ interface SessionEventWireMapper {
 
     GameEndedPayload toWire(GameEnded event);
 
-    GameEndedPlayerScoreResult toWire(GameEnded.PlayerScoreResult result);
+    default GameEndedPlayerScoreResult toWire(GameEnded.PlayerScoreResult result) {
+        if (result.objectiveMarks() == null) {
+            throw new IllegalArgumentException("Final results require banked marks");
+        }
+        return new GameEndedPlayerScoreResult(
+                result.playerId(), GeneratedChannelContract.Faction.valueOf(result.faction()), result.objectiveMarks());
+    }
 
     TimelineCollapsedPayload toWire(TimelineCollapsed event);
 

@@ -4,7 +4,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.temporalrift.game.session.domain.game.Game;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 public interface GameRepository {
 
@@ -12,7 +11,7 @@ public interface GameRepository {
 
     Optional<Game> findById(UUID id);
 
-    boolean hasInProgressGameInMode(ActionMode mode);
+    boolean hasIncompatibleActiveGame();
 
     /**
      * Pessimistically locked variant for decisions that must be serialized per game — e.g. the

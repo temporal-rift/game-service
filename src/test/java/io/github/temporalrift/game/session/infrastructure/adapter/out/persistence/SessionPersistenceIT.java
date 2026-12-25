@@ -158,7 +158,7 @@ class SessionPersistenceIT {
 
         var game = new Game(id, lobbyId, eventIds);
         gameRepository.save(game);
-
+        assertThat(gameRepository.hasIncompatibleActiveGame()).isTrue();
         var loaded = gameRepository.findById(id);
 
         assertThat(loaded).isPresent();

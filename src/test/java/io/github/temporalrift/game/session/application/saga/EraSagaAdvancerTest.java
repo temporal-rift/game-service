@@ -77,7 +77,9 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class EraSagaAdvancerTest {
@@ -137,6 +139,9 @@ class EraSagaAdvancerTest {
 
     boolean normalVictory = true;
 
+    @Mock
+    ObjectiveLedgerRepository ledgers;
+
     @BeforeEach
     void setUp() {
         advancer = new EraSagaAdvancer(
@@ -147,7 +152,7 @@ class EraSagaAdvancerTest {
                 eventPublisher,
                 applicationEventPublisher,
                 collapsePublisher,
-                new AbandonmentEndingPublisher(eventPublisher, applicationEventPublisher, clock),
+                new AbandonmentEndingPublisher(eventPublisher, applicationEventPublisher, clock, ledgers),
                 new PlayerAbandonmentProcessor(
                         reconnectStates, lobbyRepository, reconnectTimers, eventPublisher, clock),
                 gameRules,
@@ -224,12 +229,12 @@ class EraSagaAdvancerTest {
                 UUID.randomUUID(), GAME_ID, PLAYER_2, PlayerReconnectSagaStatus.GRACE_PERIOD, clock.instant());
         given(reconnectStates.findGracePeriodsDueBy(GAME_ID, clock.instant())).willReturn(List.of(expiry));
         given(reconnectStates.tryAbandon(expiry.sagaId())).willReturn(true);
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(banked()))));
         advancer.handleMarksBanked(banked());
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
         then(applicationEventPublisher)
                 .should()
-                .publishEvent(new WinConditionMet(
-                        GAME_ID, PLAYER_1, Faction.PROPHETS.name(), 0, "LAST_PLAYER_STANDING", null));
+                .publishEvent(WinConditionMet.survivor(GAME_ID, PLAYER_1, Faction.PROPHETS.name(), 0));
     }
 
     @Test
@@ -1683,7 +1688,7 @@ class EraSagaAdvancerTest {
     }
 
     @Test
-    @DisplayName("one contender left at the scoring boundary - last player standing wins with the scored total")
+    @DisplayName("one contender left at the scoring boundary - last player standing wins with banked marks")
     void handleScoresUpdated_oneContenderLeft_endsByLastPlayerStanding() {
         // given - PLAYER_1 and PLAYER_3 abandoned while this era's scoring was in flight
         var game = givenWaitingScores(2);
@@ -1696,14 +1701,16 @@ class EraSagaAdvancerTest {
                 List.of(
                         new ScoresUpdated.ScoreUpdate(PLAYER_1, Faction.PROPHETS, 3, "bonus", 18),
                         new ScoresUpdated.ScoreUpdate(PLAYER_2, Faction.WEAVERS, 2, "bonus", 9)));
-
+        given(ledgers.findLedger(GAME_ID))
+                .willReturn(Optional.of(new ObjectiveLedger(
+                        List.of(new ObjectiveMarksBanked(GAME_ID, 2, List.of(new Mark(PLAYER_2, 1, 2)))))));
         // when
         advancer.handleScoresUpdated(GAME_ID, su);
 
         // then
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
         then(eraSagaRepository).should().save(argThat(s -> s.status() == EraSagaStatus.COMPLETED));
-        var expected = new WinConditionMet(GAME_ID, PLAYER_2, Faction.WEAVERS.name(), 9, "LAST_PLAYER_STANDING", null);
+        var expected = WinConditionMet.survivor(GAME_ID, PLAYER_2, Faction.WEAVERS.name(), 2);
         then(eventPublisher).should().publish(argThat(envelope -> expected.equals(envelope.payload())));
         then(applicationEventPublisher).should().publishEvent(expected);
         then(eventPublisher).should(never()).publish(envelopeWithPayload(EraStarted.class));

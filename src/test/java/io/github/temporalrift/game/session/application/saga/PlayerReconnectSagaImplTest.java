@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.session.application.saga;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -37,7 +38,6 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyConfig;
 import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
-import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
@@ -46,9 +46,12 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.GameEnded;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
+import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PlayerReconnectSagaImplTest {
@@ -76,7 +79,7 @@ class PlayerReconnectSagaImplTest {
     ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
-    FinalScoreQueryPort finalScoreQueryPort;
+    ObjectiveLedgerRepository ledgers;
 
     @Mock
     SessionEventPublisher eventPublisher;
@@ -99,10 +102,9 @@ class PlayerReconnectSagaImplTest {
                 gameRepository,
                 eraSagaRepository,
                 eventPublisher,
-                new AbandonmentEndingPublisher(eventPublisher, applicationEventPublisher, TEST_CLOCK),
+                new AbandonmentEndingPublisher(eventPublisher, applicationEventPublisher, TEST_CLOCK, ledgers),
                 new PlayerAbandonmentProcessor(
                         stateManager, lobbyRepository, timerRegistry, eventPublisher, TEST_CLOCK),
-                finalScoreQueryPort,
                 stateManager,
                 gameRules,
                 timerRegistry,
@@ -258,6 +260,20 @@ class PlayerReconnectSagaImplTest {
     }
 
     @Test
+    void missingLedgerCannotPublishASurvivorWithInventedMarks() {
+        givenExpiredGracePeriod();
+        stubGameWithLock(GameStatus.IN_PROGRESS);
+        stubThreePlayerLobbyWithLock(OTHER_2);
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.empty());
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> saga.handleTimerExpiry(SAGA_ID))
+                .withMessage("Missing objective ledger for survivor");
+
+        then(eventPublisher).should(never()).publish(envelopeWithPayload(WinConditionMet.class));
+    }
+
+    @Test
     @DisplayName("handleTimerExpiry — one contender left wins by LAST_PLAYER_STANDING and the era saga completes")
     void handleTimerExpiry_oneContenderLeft_endsByLastPlayerStanding() {
         // given — OTHER_2 already abandoned; OTHER_1 is the last player standing
@@ -266,11 +282,9 @@ class PlayerReconnectSagaImplTest {
         stubThreePlayerLobbyWithLock(OTHER_2);
         var eraSaga = new EraSagaState(GAME_ID, 2, EraSagaStatus.WAITING_ROUND_2, List.of(PLAYER_ID, OTHER_1, OTHER_2));
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(eraSaga));
-        given(finalScoreQueryPort.getScores(GAME_ID))
-                .willReturn(List.of(
-                        new GameEnded.PlayerScoreResult(PLAYER_ID, Faction.PROPHETS.name(), 19),
-                        new GameEnded.PlayerScoreResult(OTHER_1, Faction.WEAVERS.name(), 7),
-                        new GameEnded.PlayerScoreResult(OTHER_2, Faction.ERASERS.name(), 12)));
+        given(ledgers.findLedger(GAME_ID))
+                .willReturn(Optional.of(new ObjectiveLedger(
+                        List.of(new ObjectiveMarksBanked(GAME_ID, 2, List.of(new Mark(OTHER_1, 1, 2)))))));
 
         // when
         saga.handleTimerExpiry(SAGA_ID);
@@ -279,7 +293,7 @@ class PlayerReconnectSagaImplTest {
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
         then(gameRepository).should().save(game);
         then(eraSagaRepository).should().save(eraSaga.withStatus(EraSagaStatus.COMPLETED));
-        var expected = new WinConditionMet(GAME_ID, OTHER_1, Faction.WEAVERS.name(), 7, "LAST_PLAYER_STANDING", null);
+        var expected = WinConditionMet.survivor(GAME_ID, OTHER_1, Faction.WEAVERS.name(), 2);
         then(eventPublisher).should().publish(argThat(envelope -> expected.equals(envelope.payload())));
         then(applicationEventPublisher).should().publishEvent(expected);
     }
@@ -306,7 +320,7 @@ class PlayerReconnectSagaImplTest {
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
         then(gameRepository).should(never()).save(any());
         then(eraSagaRepository).should(never()).save(any());
-        then(finalScoreQueryPort).shouldHaveNoInteractions();
+        then(ledgers).shouldHaveNoInteractions();
         then(applicationEventPublisher).shouldHaveNoInteractions();
     }
 
@@ -317,13 +331,13 @@ class PlayerReconnectSagaImplTest {
         givenExpiredGracePeriod();
         stubGameWithLock(GameStatus.IN_PROGRESS);
         stubThreePlayerLobbyWithLock(OTHER_1);
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
 
         // when
         saga.handleTimerExpiry(SAGA_ID);
 
         // then
-        var expected = new WinConditionMet(GAME_ID, OTHER_2, Faction.ERASERS.name(), 0, "LAST_PLAYER_STANDING", null);
+        var expected = WinConditionMet.survivor(GAME_ID, OTHER_2, Faction.ERASERS.name(), 0);
         then(applicationEventPublisher).should().publishEvent(expected);
     }
 
