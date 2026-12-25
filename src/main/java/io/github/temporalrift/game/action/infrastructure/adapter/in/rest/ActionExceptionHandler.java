@@ -9,11 +9,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import io.github.temporalrift.game.action.domain.CardNotInHandException;
-import io.github.temporalrift.game.action.domain.actionround.ActionRoundClosedException;
 import io.github.temporalrift.game.action.domain.actionround.CardNotEligibleForActionRoundException;
 import io.github.temporalrift.game.action.domain.actionround.CardNotEligibleForRoundException;
 import io.github.temporalrift.game.action.domain.actionround.DeclarationSpecialActionRequiredException;
-import io.github.temporalrift.game.action.domain.actionround.DuplicateSubmissionException;
 import io.github.temporalrift.game.action.domain.actionround.FactionRequiredException;
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
 import io.github.temporalrift.game.action.domain.actionround.InvalidSpecialActionException;
@@ -93,16 +91,6 @@ class ActionExceptionHandler {
     @ExceptionHandler(RoundPlanConflictException.class)
     ProblemDetail handlePlanConflict(RoundPlanConflictException ex) {
         return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), "409-11");
-    }
-
-    @ExceptionHandler(ActionRoundClosedException.class)
-    ProblemDetail handleRoundClosed(ActionRoundClosedException ex) {
-        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), "409-01");
-    }
-
-    @ExceptionHandler(DuplicateSubmissionException.class)
-    ProblemDetail handleDuplicateSubmission(DuplicateSubmissionException ex) {
-        return ProblemDetails.of(HttpStatus.CONFLICT, ex.getMessage(), "409-02");
     }
 
     @ExceptionHandler(ParadoxResolutionPhaseNotOpenException.class)

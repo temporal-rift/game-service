@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
 import io.github.temporalrift.game.action.domain.declarationphase.DeclarationPhase;
 import io.github.temporalrift.game.action.domain.handselection.HandSelection;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.ParadoxResolutionPhase;
@@ -267,7 +268,9 @@ public final class ActionConcurrencyPortContracts {
             var repository = port(ActionRoundRepository.class);
             var gameId = UUID.randomUUID();
             var round = new ActionRound(
-                    UUID.randomUUID(), new ActionRoundConfig(gameId, 2, 3, 45), List.of(UUID.randomUUID()));
+                    UUID.randomUUID(),
+                    new ActionRoundConfig(gameId, 2, 3, 45, RoundPlans.DEADLINE),
+                    List.of(UUID.randomUUID()));
             inNewTransaction(() -> repository.save(round));
 
             assertSecondLockerWaitsForFirst(
@@ -280,10 +283,14 @@ public final class ActionConcurrencyPortContracts {
             var repository = port(ActionRoundRepository.class);
             var gameId = UUID.randomUUID();
             inNewTransaction(() -> repository.save(new ActionRound(
-                    UUID.randomUUID(), new ActionRoundConfig(gameId, 2, 3, 45), List.of(UUID.randomUUID()))));
+                    UUID.randomUUID(),
+                    new ActionRoundConfig(gameId, 2, 3, 45, RoundPlans.DEADLINE),
+                    List.of(UUID.randomUUID()))));
 
             assertThatThrownBy(() -> inNewTransaction(() -> repository.save(new ActionRound(
-                            UUID.randomUUID(), new ActionRoundConfig(gameId, 2, 3, 45), List.of(UUID.randomUUID())))))
+                            UUID.randomUUID(),
+                            new ActionRoundConfig(gameId, 2, 3, 45, RoundPlans.DEADLINE),
+                            List.of(UUID.randomUUID())))))
                     .isInstanceOf(RuntimeException.class);
         }
     }

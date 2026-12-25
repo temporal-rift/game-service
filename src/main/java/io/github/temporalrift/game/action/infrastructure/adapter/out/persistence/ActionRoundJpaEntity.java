@@ -41,23 +41,12 @@ class ActionRoundJpaEntity extends GameEraScopedJpaEntity {
     @JdbcTypeCode(SqlTypes.ARRAY)
     private UUID[] passedPlayerIds;
 
-    @Column(name = "action_mode", nullable = false)
-    private String actionMode = "SINGLE_SLOT";
-
-    @Column(name = "deadline")
+    @Column(name = "deadline", nullable = false)
     private Instant deadline;
 
     @Column(name = "accepted_plans", columnDefinition = "jsonb", nullable = false)
     @JdbcTypeCode(SqlTypes.JSON)
     private List<RoundPlan> acceptedPlans = List.of();
-
-    String getActionMode() {
-        return actionMode;
-    }
-
-    void setActionMode(String value) {
-        actionMode = value;
-    }
 
     Instant getDeadline() {
         return deadline;

@@ -19,7 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
-import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
 import io.github.temporalrift.game.action.domain.actionround.SubmittedAction;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -165,11 +166,13 @@ class StalledEventTargetLockTest {
                 .doesNotThrowAnyException();
     }
 
-    private void givenClosedRound(int number, List<SubmittedAction> actions) {
-        var round = ActionRound.reconstitute(
+    private void givenClosedRound(int number, List<SubmittedAction.CardAction> actions) {
+        var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(GAME_ID, ERA, number, 60),
-                new ActionRound.PersistedState(RoundStatus.CLOSED, "ALL_SUBMITTED", List.of(), actions));
+                new ActionRoundConfig(GAME_ID, ERA, number, 60, RoundPlans.DEADLINE),
+                actions.stream().map(SubmittedAction::playerId).toList());
+        actions.forEach(card -> RoundPlans.acceptCard(round, card, RoundPlan.Slot.CARD));
+        round.close("ALL_SUBMITTED");
         given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA, number))
                 .willReturn(Optional.of(round));
     }

@@ -11,10 +11,8 @@ public sealed interface ActionEventPayload
                 RoundParticipantReady,
                 RoundActionModeSelected,
                 ActivistDeclarationRecorded,
-                ActionRoundPassed,
                 ActionRoundStarted,
                 ActionRoundTimerExpired,
-                CardPlayed,
                 DeclarationOptionsOffered,
                 DeclarationWindowOpened,
                 ExposeBehaviorChanged,
@@ -27,5 +25,4 @@ public sealed interface ActionEventPayload
                 PlayerJammed,
                 PlayerSkipped,
                 RoundSummaryPublished,
-                SpecialActionAvailabilityReported,
-                SpecialActionPlayed {}
+                SpecialActionAvailabilityReported {}

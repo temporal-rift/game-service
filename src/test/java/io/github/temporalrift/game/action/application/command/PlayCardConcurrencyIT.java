@@ -34,7 +34,6 @@ import io.github.temporalrift.game.action.domain.port.out.ActionRoundRepository;
 import io.github.temporalrift.game.action.domain.port.out.FutureEventDefinitionPort;
 import io.github.temporalrift.game.action.domain.port.out.ParadoxResolutionPhaseRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
@@ -154,12 +153,7 @@ class PlayCardConcurrencyIT {
             actionRoundRepository.save(new ActionRound(
                     roundId,
                     new ActionRoundConfig(
-                            gameId,
-                            ERA,
-                            ROUND,
-                            TIMER_SECONDS,
-                            ActionMode.TWO_SLOT,
-                            Instant.now().plusSeconds(TIMER_SECONDS)),
+                            gameId, ERA, ROUND, TIMER_SECONDS, Instant.now().plusSeconds(TIMER_SECONDS)),
                     List.of(playerA, playerB)));
             playerStateRepository.save(playerStateWithCard(gameId, playerA, cardA));
             playerStateRepository.save(playerStateWithCard(gameId, playerB, cardB));
@@ -211,12 +205,7 @@ class PlayCardConcurrencyIT {
         transactionTemplate.executeWithoutResult(_ -> actionRoundRepository.save(new ActionRound(
                 roundId,
                 new ActionRoundConfig(
-                        gameId,
-                        ERA,
-                        ROUND,
-                        TIMER_SECONDS,
-                        ActionMode.TWO_SLOT,
-                        Instant.now().plusSeconds(TIMER_SECONDS)),
+                        gameId, ERA, ROUND, TIMER_SECONDS, Instant.now().plusSeconds(TIMER_SECONDS)),
                 List.of(UUID.randomUUID()))));
 
         var lockAcquiredByFirst = new CountDownLatch(1);

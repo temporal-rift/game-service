@@ -14,8 +14,6 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract;
 import io.github.temporalrift.game.action.domain.actionround.ActionFamily;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionUnavailableReason;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
-import io.github.temporalrift.game.action.domain.event.ActionRoundPassed;
-import io.github.temporalrift.game.action.domain.event.CardPlayed;
 import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered;
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
 import io.github.temporalrift.game.action.domain.event.ExposeBehaviorChanged;
@@ -27,11 +25,9 @@ import io.github.temporalrift.game.action.domain.event.ParadoxResolutionPassed;
 import io.github.temporalrift.game.action.domain.event.PlayerJammed;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
 import io.github.temporalrift.game.action.domain.event.SpecialActionAvailabilityReported;
-import io.github.temporalrift.game.action.domain.event.SpecialActionPlayed;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
-import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 class ActionEventWireMapperTest {
@@ -52,18 +48,6 @@ class ActionEventWireMapperTest {
         assertThat(wire.roundNumber()).isEqualTo(3);
         assertThat(wire.activistPlayerId()).isEqualTo(activistPlayerId);
         assertThat(wire.targetPlayerId()).isEqualTo(targetPlayerId);
-    }
-
-    @Test
-    void actionRoundPassed_mapsToTheCardlessContractPayload() {
-        var domain = new ActionRoundPassed(UUID.randomUUID(), 2, 3, UUID.randomUUID());
-
-        var wire = mapper.toWire(domain);
-
-        assertThat(wire.gameId()).isEqualTo(domain.gameId());
-        assertThat(wire.eraNumber()).isEqualTo(domain.eraNumber());
-        assertThat(wire.roundNumber()).isEqualTo(domain.roundNumber());
-        assertThat(wire.playerId()).isEqualTo(domain.playerId());
     }
 
     @Test
@@ -157,81 +141,6 @@ class ActionEventWireMapperTest {
         assertThat(wire.cardType().name()).isEqualTo("DETONATE");
         assertThat(wire.targetEventId()).isEqualTo(domain.targetEventId());
         assertThat(wire.targetOutcomeId()).isEqualTo(domain.targetOutcomeId());
-    }
-
-    @Test
-    void cardPlayedMapsPrivateScanTargetSelection() {
-        var targets = List.of(UUID.randomUUID(), UUID.randomUUID());
-        var domain = new CardPlayed(
-                UUID.randomUUID(),
-                2,
-                1,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                CardType.SCAN,
-                CardGrade.II,
-                null,
-                targets,
-                null,
-                null,
-                null,
-                null,
-                null);
-
-        var wire = mapper.toWire(domain);
-
-        assertThat(wire.targetEventId()).isNull();
-        assertThat(wire.targetEventIds()).containsExactlyElementsOf(targets);
-        assertThat(wire.targetPlayerId()).isNull();
-    }
-
-    @Test
-    void cardPlayedMapsNullifyTargetList() {
-        var targets = List.of(UUID.randomUUID(), UUID.randomUUID());
-        var domain = new CardPlayed(
-                UUID.randomUUID(),
-                1,
-                1,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                CardType.NULLIFY,
-                CardGrade.II,
-                null,
-                null,
-                null,
-                null,
-                null,
-                targets,
-                null);
-
-        var wire = mapper.toWire(domain);
-
-        assertThat(wire.targetPlayerId()).isNull();
-        assertThat(wire.targetPlayerIds()).containsExactlyElementsOf(targets);
-    }
-
-    @Test
-    void cardPlayedMapsDecoyDisguise() {
-        var domain = new CardPlayed(
-                UUID.randomUUID(),
-                1,
-                1,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                CardType.DECOY,
-                CardGrade.I,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                CardCategory.DISRUPTION);
-
-        var wire = mapper.toWire(domain);
-
-        assertThat(wire.disguiseCategory()).isEqualTo(GeneratedChannelContract.CardCategory.DISRUPTION);
-        assertThat(wire.targetEventId()).isNull();
     }
 
     @Test
@@ -345,34 +254,5 @@ class ActionEventWireMapperTest {
         assertThat(wire.targetEventId()).isEqualTo(domain.targetEventId());
         assertThat(wire.influencerPlayerIds()).containsExactlyElementsOf(domain.influencerPlayerIds());
         assertThat(wire.mimicInfluencerPlayerIds()).containsExactly(mimicInfluencer);
-    }
-
-    @Test
-    void specialActionPlayed_mapsThreadsCurrentEraSource() {
-        var domain = new SpecialActionPlayed(
-                UUID.randomUUID(),
-                2,
-                1,
-                UUID.randomUUID(),
-                Faction.WEAVERS,
-                SpecialAction.THREAD,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                null);
-
-        var wire = mapper.toWire(domain);
-
-        assertThat(wire.gameId()).isEqualTo(domain.gameId());
-        assertThat(wire.eraNumber()).isEqualTo(domain.eraNumber());
-        assertThat(wire.roundNumber()).isEqualTo(domain.roundNumber());
-        assertThat(wire.playerId()).isEqualTo(domain.playerId());
-        assertThat(wire.faction().name()).isEqualTo("WEAVERS");
-        assertThat(wire.specialAction().name()).isEqualTo("THREAD");
-        assertThat(wire.sourceEventId()).isEqualTo(domain.sourceEventId());
-        assertThat(wire.sourceOutcomeId()).isEqualTo(domain.sourceOutcomeId());
-        assertThat(wire.targetEventId()).isEqualTo(domain.targetEventId());
-        assertThat(wire.targetOutcomeId()).isEqualTo(domain.targetOutcomeId());
     }
 }

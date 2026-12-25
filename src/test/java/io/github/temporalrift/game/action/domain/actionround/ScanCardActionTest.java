@@ -114,7 +114,7 @@ class ScanCardActionTest {
     }
 
     @Test
-    void selectionIsDefensivelyCopiedAndPublishedWithoutScalarEventTarget() {
+    void selectionIsDefensivelyCopied() {
         var submittedTargets = new ArrayList<>(List.of(EVENT_1, EVENT_2));
         var action = scan(CardGrade.II, submittedTargets);
         submittedTargets.clear();
@@ -123,10 +123,6 @@ class ScanCardActionTest {
         assertThat(immutableTargetEventIds).containsExactly(EVENT_1, EVENT_2);
         assertThatExceptionOfType(UnsupportedOperationException.class)
                 .isThrownBy(() -> immutableTargetEventIds.add(EVENT_3));
-
-        var played = action.toPlayedEvent(UUID.randomUUID(), 1, 1);
-        assertThat(played.targetEventId()).isNull();
-        assertThat(played.targetEventIds()).containsExactly(EVENT_1, EVENT_2);
     }
 
     @Test

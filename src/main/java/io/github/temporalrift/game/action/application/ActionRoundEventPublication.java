@@ -11,24 +11,17 @@ import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
 import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 /** Publishes all events pulled from an action round through both delivery paths. */
 public final class ActionRoundEventPublication {
 
     private ActionRoundEventPublication() {}
 
-    /**
-     * Publishes each aggregate event to the external envelope publisher and the in-process event
-     * publisher.
-     */
+    /** Routes frozen input and closure externally. Only settlement can advance the session. */
     public static void publish(ActionRound round, ActionEventPublisher actionEventPublisher, Clock clock) {
-        // Action aggregate events need both publication paths: the outbox envelope for
-        // cross-service delivery and the typed payload for the in-process action-round saga.
         for (var payload : round.pullEvents()) {
             publishExternal(round, payload, actionEventPublisher, clock);
-            if (!(payload instanceof RoundResolutionRequested)
-                    && (!(payload instanceof ActionRoundClosed) || round.actionMode() == ActionMode.SINGLE_SLOT)) {
+            if (!(payload instanceof RoundResolutionRequested || payload instanceof ActionRoundClosed)) {
                 actionEventPublisher.publishInternally(payload);
             }
         }

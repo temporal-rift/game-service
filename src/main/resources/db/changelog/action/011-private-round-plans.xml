@@ -4,8 +4,7 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
     <changeSet id="action-011-private-round-plans" author="game-service">
         <addColumn tableName="action_round">
-            <column name="action_mode" type="VARCHAR(32)" defaultValue="SINGLE_SLOT"><constraints nullable="false"/></column>
-            <column name="deadline" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="deadline" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
             <column name="accepted_plans" type="JSONB" defaultValueComputed="'[]'::jsonb"><constraints nullable="false"/></column>
         </addColumn>
     </changeSet>

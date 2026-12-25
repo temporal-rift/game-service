@@ -37,7 +37,6 @@ import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.SealGameUsageRepository;
 import io.github.temporalrift.game.action.domain.port.out.SpecialActionEraUsageRepository;
 import io.github.temporalrift.game.shared.application.GameEraLimits;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -76,8 +75,7 @@ class SubmitRoundPlanCommandHandlerTest {
         player.assignFaction(Faction.PROPHETS);
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(
-                        game, 1, 1, 60, ActionMode.TWO_SLOT, clock.instant().plusSeconds(60)),
+                new ActionRoundConfig(game, 1, 1, 60, clock.instant().plusSeconds(60)),
                 List.of(actor));
         when(rounds.findByGameIdAndEraNumberAndRoundNumberWithLock(game, 1, 1)).thenReturn(Optional.of(round));
         when(players.findByGameIdAndPlayerId(game, actor)).thenReturn(Optional.of(player));
@@ -135,8 +133,7 @@ class SubmitRoundPlanCommandHandlerTest {
         var handler = new SubmitRoundPlanCommandHandler(rounds, players, cards, specials, events, states, clock);
         var round = new ActionRound(
                 UUID.randomUUID(),
-                new ActionRoundConfig(
-                        gameId, 1, 2, 60, ActionMode.TWO_SLOT, clock.instant().plusSeconds(60)),
+                new ActionRoundConfig(gameId, 1, 2, 60, clock.instant().plusSeconds(60)),
                 List.of(playerId));
         var player = new PlayerState(UUID.randomUUID(), gameId, playerId);
         player.assignFaction(Faction.WEAVERS);
