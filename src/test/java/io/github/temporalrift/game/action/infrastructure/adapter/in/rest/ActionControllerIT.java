@@ -16,9 +16,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,21 +40,21 @@ import io.github.temporalrift.game.action.application.port.in.SelectHandUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitParadoxResolutionUseCase;
 import io.github.temporalrift.game.action.application.port.in.SubmitRoundPlanUseCase;
 import io.github.temporalrift.game.action.domain.CardNotInHandException;
-import io.github.temporalrift.game.action.domain.actionround.ActionRoundClosedException;
 import io.github.temporalrift.game.action.domain.actionround.CardNotEligibleForRoundException;
-import io.github.temporalrift.game.action.domain.actionround.DuplicateSubmissionException;
 import io.github.temporalrift.game.action.domain.actionround.FactionRequiredException;
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
 import io.github.temporalrift.game.action.domain.actionround.JammedPlayerException;
-import io.github.temporalrift.game.action.domain.actionround.RoundNotFoundException;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlanConflictException;
+import io.github.temporalrift.game.action.domain.actionround.RoundPlanValidationException;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionNotEligibleForEraException;
 import io.github.temporalrift.game.action.domain.actionround.SpecialActionNotEligibleForRoundException;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
-import io.github.temporalrift.game.action.domain.activisterastate.ExposeAlreadyRecordedException;
 import io.github.temporalrift.game.action.domain.handselection.InvalidHandSelectionException;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.CardNotEligibleForParadoxResolutionException;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.DuplicateParadoxResolutionSubmissionException;
 import io.github.temporalrift.game.action.domain.paradoxresolutionphase.ParadoxResolutionPhaseNotOpenException;
+import io.github.temporalrift.game.action.domain.specialactionerausage.SealGameBudgetExhaustedException;
 import io.github.temporalrift.game.action.domain.specialactionerausage.SpecialActionEraBudgetExhaustedException;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
@@ -366,239 +370,54 @@ class ActionControllerIT {
     }
 
     @Test
-    @DisplayName("Given RoundNotFoundException, then returns 404")
-    void roundNotFound() throws Exception {
-        // given
+    void closedOrAlreadyLockedPlanReturnsConflict() throws Exception {
         given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new RoundNotFoundException(GAME_ID, ERA, ROUND));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("404-01"));
-    }
-
-    @Test
-    @DisplayName("Given ActionRoundClosedException, then returns 409")
-    void actionRoundClosed() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new ActionRoundClosedException());
-
-        // when / then
+                .willThrow(new RoundPlanConflictException("This round no longer accepts your plan"));
         mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
                         .with(auth())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cardJson()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("409-01"));
+                .andExpect(jsonPath("$.code").value("409-11"));
     }
 
-    @Test
-    @DisplayName("Given DuplicateSubmissionException, then returns 409")
-    void duplicateSubmission() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new DuplicateSubmissionException(PLAYER_ID));
+    static Stream<Arguments> planFailures() {
+        var card = RoundPlan.Slot.CARD;
+        var special = RoundPlan.Slot.SPECIAL;
+        return Stream.of(
+                Arguments.of(card, new CardNotInHandException(CARD_INSTANCE_ID), "422-14"),
+                Arguments.of(card, new CardNotEligibleForRoundException(CardType.TRACE, ERA, ROUND), "422-12"),
+                Arguments.of(card, new CardNotEligibleForRoundException(CardType.STALL, 5, 1), "422-12"),
+                Arguments.of(card, InvalidActionTargetException.requiresDistinctOutcomes(CardType.SWING), "422-03"),
+                Arguments.of(card, InvalidActionTargetException.traceRequiresPrecedingRoundEvent(), "422-03"),
+                Arguments.of(
+                        special,
+                        new SpecialActionNotEligibleForRoundException(SpecialAction.OBSCURE, ERA, 3),
+                        "422-12"),
+                Arguments.of(special, new SpecialActionNotEligibleForEraException(SpecialAction.CASCADE, 5), "422-12"),
+                Arguments.of(special, new JammedPlayerException(PLAYER_ID), "422-02"),
+                Arguments.of(special, new FactionRequiredException(PLAYER_ID), "422-05"),
+                Arguments.of(
+                        special,
+                        new SpecialActionEraBudgetExhaustedException(PLAYER_ID, SpecialAction.ANNIHILATE, ERA),
+                        "409-10"),
+                Arguments.of(special, new SealGameBudgetExhaustedException(PLAYER_ID, 2), "409-10"));
+    }
 
-        // when / then
+    @ParameterizedTest
+    @MethodSource("planFailures")
+    void planFailureIdentifiesOnlyTheAffectedSlot(RoundPlan.Slot slot, RuntimeException cause, String code)
+            throws Exception {
+        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
+                .willThrow(new RoundPlanValidationException(slot, cause));
         mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
                         .with(auth())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("409-02"));
-    }
-
-    @Test
-    @DisplayName("Given CardNotInHandException, then returns 422")
-    void cardNotInHand() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new CardNotInHandException(CARD_INSTANCE_ID));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-01"));
-    }
-
-    @Test
-    @DisplayName("Given CardNotEligibleForRoundException, then returns 422 with its own code, distinct from 422-10")
-    void cardNotEligibleForRound() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new CardNotEligibleForRoundException(CardType.TRACE, ERA, ROUND));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-12"));
-    }
-
-    @Test
-    @DisplayName("Given final-era STALL rejection, then returns 422-12")
-    void finalEraStallReturnsRoundIneligibilityCode() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new CardNotEligibleForRoundException(CardType.STALL, 5, 1));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-12"));
-    }
-
-    @Test
-    @DisplayName("Given round-3 OBSCURE rejection, then returns 422-12")
-    void roundThreeObscureReturnsRoundIneligibilityCode() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new SpecialActionNotEligibleForRoundException(SpecialAction.OBSCURE, ERA, 3));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-12"));
-    }
-
-    @Test
-    @DisplayName("Given final-era CASCADE rejection, then returns 422-12")
-    void finalEraCascadeReturnsRoundIneligibilityCode() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new SpecialActionNotEligibleForEraException(SpecialAction.CASCADE, 5));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-12"));
-    }
-
-    @Test
-    @DisplayName("Given JammedPlayerException, then returns 422")
-    void jammedPlayer() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new JammedPlayerException(PLAYER_ID));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-02"));
-    }
-
-    @Test
-    @DisplayName("Given FactionRequiredException, then returns 422")
-    void factionRequired() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new FactionRequiredException(PLAYER_ID));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-04"));
-    }
-
-    @Test
-    @DisplayName("Given InvalidActionTargetException, then returns 422")
-    void invalidActionTarget() throws Exception {
-        // given
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(InvalidActionTargetException.requiresDistinctOutcomes(CardType.SWING));
-
-        // when / then
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("422-03"));
-    }
-
-    @Test
-    void freshTraceTargetExplainsPrecedingRoundRule() throws Exception {
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(InvalidActionTargetException.traceRequiresPrecedingRoundEvent());
-
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cardJson()))
-                .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.code").value("422-03"))
-                .andExpect(jsonPath("$.detail")
-                        .value("TRACE target event must have been active in the preceding action round"));
-    }
-
-    @Test
-    @DisplayName("Given a prior Expose, then submits a 409 conflict")
-    void exposeAlreadyRecorded() throws Exception {
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new ExposeAlreadyRecordedException());
-
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("409-05"));
-    }
-
-    @Test
-    @DisplayName("Given a budgeted special already used this era, then submits a 409 conflict distinguishable from "
-            + "Expose's")
-    void specialActionEraBudgetExhausted() throws Exception {
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(new SpecialActionEraBudgetExhaustedException(PLAYER_ID, SpecialAction.ANNIHILATE, ERA));
-
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("409-10"));
-    }
-
-    @Test
-    @DisplayName("Given Seal game budget exhausted, then submits a 409 conflict without disclosing private state")
-    void sealGameBudgetExhausted() throws Exception {
-        given(submitRoundPlanUseCase.handle(eq(GAME_ID), eq(ERA), eq(ROUND), any()))
-                .willThrow(
-                        new io.github.temporalrift.game.action.domain.specialactionerausage
-                                .SealGameBudgetExhaustedException(PLAYER_ID, 2));
-
-        mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/rounds/{roundNumber}/plan", GAME_ID, ERA, ROUND)
-                        .with(auth())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(specialJson()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("409-10"));
+                        .content(slot == RoundPlan.Slot.CARD ? cardJson() : specialJson()))
+                .andExpect(code.equals("409-10") ? status().isConflict() : status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.slot").value(slot.name()))
+                .andExpect(jsonPath("$.detail").value("The selected slot is unavailable for this plan"));
     }
 
     @Test
