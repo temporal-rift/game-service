@@ -1,6 +1,7 @@
 package io.github.temporalrift.game.action.application.saga;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
@@ -241,6 +242,16 @@ class ActionRoundSagaImplTest {
                             eq(ROUND_NUMBER),
                             eq(active),
                             eq(NOW.plusSeconds(TIMER_SECONDS)));
+        }
+
+        @Test
+        void emptyRosterCannotPublishAnEmptyResolution() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> saga.start(GAME_ID, ERA_NUMBER, ROUND_NUMBER, PLAYER_IDS, List.of()))
+                    .withMessage("A round requires an active player");
+            then(actionRoundRepository).shouldHaveNoInteractions();
+            then(actionEventPublisher).shouldHaveNoInteractions();
+            then(stateManager).shouldHaveNoInteractions();
         }
 
         @Test

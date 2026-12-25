@@ -16,7 +16,6 @@ import jakarta.validation.Validation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -93,7 +92,7 @@ class SessionRulesPropertiesTest {
                 2,
                 Set.of(),
                 PROBABILITY,
-                ActionMode.SINGLE_SLOT,
+                ActionMode.TWO_SLOT,
                 new SessionRulesProperties.ObjectiveMarks(2));
     }
 
@@ -151,7 +150,7 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT,
+                        ActionMode.TWO_SLOT,
                         new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("cards-per-deal must be greater than or equal to cards-per-hand");
     }
@@ -189,7 +188,7 @@ class SessionRulesPropertiesTest {
                                 CardType.SCAN,
                                 CardType.COLLIDE),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT,
+                        ActionMode.TWO_SLOT,
                         new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("hand-deal-forced-types must not exceed cards-per-deal");
     }
@@ -210,7 +209,7 @@ class SessionRulesPropertiesTest {
                                 Map.of(3, 60),
                                 60,
                                 null,
-                                Map.of(CardCategory.PARADOX, 1),
+                                Map.of(CardCategory.PROBABILITY_SHIFTER, 1),
                                 Map.of(CardGrade.I, 1),
                                 new SessionRulesProperties.Stabilization(3, 2, false),
                                 Set.of(SpecialAction.ANNIHILATE),
@@ -219,7 +218,7 @@ class SessionRulesPropertiesTest {
                                 2,
                                 Set.of(),
                                 PROBABILITY,
-                                ActionMode.SINGLE_SLOT,
+                                ActionMode.TWO_SLOT,
                                 new SessionRulesProperties.ObjectiveMarks(2))
                         .declarationTimerSeconds(7))
                 .isEqualTo(120);
@@ -357,10 +356,9 @@ class SessionRulesPropertiesTest {
                 .withProperty("game.rules.probability.ceiling", "90");
     }
 
-    @ParameterizedTest
-    @EnumSource(ActionMode.class)
-    void deploymentDealSizeMustFitTheHandDealtContract(ActionMode mode) {
-        var source = minimalRules().withProperty("game.rules.action-mode", mode.name());
+    @Test
+    void deploymentDealSizeMustFitTheHandDealtContract() {
+        var source = minimalRules();
         source.setProperty("game.rules.cards-per-deal", "9");
         assertThat(bindValidated(source).cardsPerDeal()).isEqualTo(9);
 
@@ -379,22 +377,27 @@ class SessionRulesPropertiesTest {
                 .isInstanceOf(BindException.class)
                 .hasRootCauseMessage("game.rules.objective-marks.minimum-offered-inward-cards: "
                         + "cannot be satisfied by the configured deal and enabled cards");
-        source.setProperty("game.rules.action-mode", "SINGLE_SLOT");
-        assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
     }
 
     @Test
-    void legacyDeploymentProfileMustStillSupportActiveObjectiveGames() {
-        var source = minimalRules().withProperty("game.rules.card-category-weights.PROBABILITY_SHIFTER", "0");
-        var rules = bindValidated(source);
+    void defaultGamesRequirePlansAndRejectAnUnsupportedOverride() {
+        var source = minimalRules();
+        assertThat(bindValidated(source).actionMode()).isEqualTo(ActionMode.TWO_SLOT);
+        source.setProperty("game.rules.action-mode", "SINGLE_SLOT");
+        assertThatThrownBy(() -> bindValidated(source))
+                .isInstanceOf(BindException.class)
+                .hasRootCauseMessage("game.rules.action-mode must be TWO_SLOT");
+    }
+
+    @Test
+    void startupRefusesToResumeIncompatibleGames() {
         var games = mock(GameRepository.class);
-        var validation = new DeploymentHandOfferValidation(rules, games);
-
+        var validation = new ActiveGameValidation(games);
         validation.afterSingletonsInstantiated();
-
-        given(games.hasInProgressGameInMode(ActionMode.TWO_SLOT)).willReturn(true);
+        given(games.hasInProgressGameInMode(ActionMode.SINGLE_SLOT)).willReturn(true);
         assertThatThrownBy(validation::afterSingletonsInstantiated)
-                .hasMessageContaining("game.rules.objective-marks.minimum-offered-inward-cards");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Cannot resume single-slot games");
     }
 
     private static SessionRulesProperties bindValidated(MockPropertySource source) {
@@ -472,7 +475,7 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.SINGLE_SLOT,
+                        ActionMode.TWO_SLOT,
                         new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("declaration-timer-seconds must contain only positive values");
     }

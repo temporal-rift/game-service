@@ -21,7 +21,6 @@ class DecoyCardActionTest {
 
     private static final UUID PLAYER_ID = UUID.randomUUID();
     private static final UUID CARD_ID = UUID.randomUUID();
-    private static final UUID GAME_ID = UUID.randomUUID();
     private static final UUID EVENT_ID = UUID.randomUUID();
     private static final UUID OUTCOME_ID = UUID.randomUUID();
     private static final UUID OTHER_PLAYER = UUID.randomUUID();

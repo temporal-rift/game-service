@@ -117,6 +117,9 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
     @Transactional(propagation = REQUIRES_NEW)
     public StartResult start(
             UUID gameId, int eraNumber, int roundNumber, List<UUID> playerIds, List<UUID> activePlayerIds) {
+        if (activePlayerIds.isEmpty()) {
+            throw new IllegalArgumentException("A round requires an active player");
+        }
         var previous = stateManager.lockOpening(gameId, eraNumber, roundNumber);
         if (previous.isPresent()) {
             var existing = previous.orElseThrow();
@@ -148,9 +151,6 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         actionRoundRepository.save(round);
         ActionRoundEventPublication.publish(round, actionEventPublisher, clock);
         availabilityReporter.report(gameId, eraNumber, roundNumber, activePlayerIds);
-        if (activePlayerIds.isEmpty()) {
-            tryClose(sagaId, gameId, eraNumber, roundNumber, CLOSE_REASON_ALL_SUBMITTED);
-        }
         return new StartResult(sagaId, timerExpiresAt);
     }
 
