@@ -150,11 +150,11 @@ class EraSagaBandsIT {
     @Test
     void concurrentAndRepeatedFacts_requestRoundThreeExactlyOnce() throws Exception {
         var gameId = createSaga();
-        var requests = new AtomicInteger();
+        var requestCount = new AtomicInteger();
         ApplicationListener<PayloadApplicationEvent<?>> observer = event -> {
             if (event.getPayload() instanceof StartActionRoundRequested request
                     && request.gameId().equals(gameId)) {
-                requests.incrementAndGet();
+                requestCount.incrementAndGet();
             }
         };
         multicaster.addApplicationListener(observer);
@@ -166,7 +166,7 @@ class EraSagaBandsIT {
             advancer.handleRoundClosed(gameId, closure(gameId));
             advancer.handleBandsPublished(gameId, 2);
 
-            assertThat(requests).hasValue(1);
+            assertThat(requestCount).hasValue(1);
             awaitRound(gameId);
         } finally {
             multicaster.removeApplicationListener(observer);
