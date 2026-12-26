@@ -1,9 +1,9 @@
 package io.github.temporalrift.game.shared.domain.event;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 /**
@@ -16,12 +16,11 @@ public record GameStarted(
         List<Player> players,
         int totalFactions,
         int deckSize,
-        ActionMode actionMode,
         ObjectiveMarkRules objectiveMarkRules) {
 
     public GameStarted {
         players = List.copyOf(players);
-        actionMode = actionMode == null ? ActionMode.SINGLE_SLOT : actionMode;
+        Objects.requireNonNull(objectiveMarkRules, "objectiveMarkRules must not be null");
     }
 
     public record Player(UUID playerId, String playerName) {}

@@ -18,7 +18,7 @@ class ActiveGameValidation implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         if (games.hasIncompatibleActiveGame()) {
-            throw new IllegalStateException("Cannot resume games without two slots and objective mark rules");
+            throw new IllegalStateException("Cannot resume games without objective mark rules");
         }
     }
 }

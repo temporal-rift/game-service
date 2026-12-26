@@ -10,7 +10,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 public class Game {
@@ -25,8 +24,6 @@ public class Game {
     private final Map<UUID, DrawnFutureEvent> drawnEvents;
     /** Every event ID that has ever cascaded, for the life of the game — the collapse counter's distinct-event unit. */
     private final Set<UUID> cascadedEventIds;
-    /** How the game ranks seats, fixed when it starts so a later configuration change never reaches it. */
-    private final ActionMode actionMode;
 
     private final ObjectiveMarkRules objectiveMarkRules;
 
@@ -39,12 +36,7 @@ public class Game {
     private GameStatus status;
 
     public Game(UUID id, UUID lobbyId, List<UUID> eventDeck) {
-        this(id, lobbyId, eventDeck, ActionMode.SINGLE_SLOT);
-    }
-
-    public Game(UUID id, UUID lobbyId, List<UUID> eventDeck, ActionMode actionMode) {
-        this.actionMode = Objects.requireNonNull(actionMode, "actionMode must not be null");
-        this.objectiveMarkRules = actionMode == ActionMode.TWO_SLOT ? ObjectiveMarkRules.FIVE_ERAS : null;
+        this.objectiveMarkRules = ObjectiveMarkRules.FIVE_ERAS;
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.lobbyId = Objects.requireNonNull(lobbyId, "lobbyId must not be null");
         this.eventDeck = new ArrayList<>(Objects.requireNonNull(eventDeck, "eventDeck must not be null"));
@@ -67,32 +59,7 @@ public class Game {
         this.collapsePending = progress.collapsePending();
         this.resolutionAppliedEra = progress.resolutionAppliedEra();
         this.status = progress.status();
-        this.actionMode = progress.actionMode();
         this.objectiveMarkRules = progress.objectiveMarkRules();
-    }
-
-    /**
-     * Test/legacy convenience: reconstitutes a game with {@code cascadedParadoxCounter} synthetic, distinct
-     * cascaded-event IDs rather than real ones — callers that only assert on the counter's value, not on which
-     * events cascaded, do not need real IDs. Callers that do (e.g. distinct-event counting) should build a
-     * {@link GameProgress} with explicit IDs instead. The current era counts as already resolved.
-     */
-    public static Game reconstitute(
-            UUID id,
-            UUID lobbyId,
-            List<UUID> eventDeck,
-            int eraCounter,
-            int cascadedParadoxCounter,
-            GameStatus status) {
-        Set<UUID> cascadedEventIds = new HashSet<>();
-        for (int i = 0; i < cascadedParadoxCounter; i++) {
-            cascadedEventIds.add(UUID.randomUUID());
-        }
-        return reconstitute(
-                id,
-                lobbyId,
-                eventDeck,
-                new GameProgress(eraCounter, cascadedEventIds, false, List.of(), Map.of(), status, eraCounter));
     }
 
     public static Game reconstitute(UUID id, UUID lobbyId, List<UUID> eventDeck, GameProgress progress) {
@@ -256,16 +223,8 @@ public class Game {
         return status;
     }
 
-    public ActionMode actionMode() {
-        return actionMode;
-    }
-
     public ObjectiveMarkRules objectiveMarkRules() {
         return objectiveMarkRules;
-    }
-
-    public int maxEras(int legacyMaxEras) {
-        return objectiveMarkRules == null ? legacyMaxEras : objectiveMarkRules.maxEras();
     }
 
     public List<UUID> eventDeck() {

@@ -26,7 +26,6 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 
@@ -133,17 +132,27 @@ class SessionPersistenceIT {
     @Test
     void reloadPreservesTheRuleEditionAndTheOrderedDrawMapping() {
         var cardId = UUID.randomUUID();
-        var game = new Game(UUID.randomUUID(), UUID.randomUUID(), List.of(cardId), ActionMode.TWO_SLOT);
+        var game = new Game(UUID.randomUUID(), UUID.randomUUID(), List.of(cardId));
         var eventId = UUID.randomUUID();
         var drawn = new DrawnFutureEvent(cardId, List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
         game.startEra(0, 1);
         game.recordDrawnEvents(Map.of(eventId, drawn));
         gameRepository.save(game);
         var recovered = gameRepository.findById(game.id()).orElseThrow();
-        assertThat(recovered.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
-        assertThat(recovered.maxEras(9)).isEqualTo(5);
+        assertThat(recovered.objectiveMarkRules().maxEras()).isEqualTo(5);
         assertThat(recovered.objectiveMarkRules().maxMarksPerEra()).isOne();
         assertThat(recovered.drawnEvent(eventId)).isEqualTo(drawn);
+    }
+
+    @Test
+    void activeGameWithoutAnEditionCannotResume(@Autowired GameJpaRepository games) {
+        var row = new GameJpaEntity();
+        row.setId(UUID.randomUUID());
+        row.setLobbyId(UUID.randomUUID());
+        row.setStatus(GameStatus.IN_PROGRESS.name());
+        games.saveAndFlush(row);
+
+        assertThat(gameRepository.hasIncompatibleActiveGame()).isTrue();
     }
 
     @Test
@@ -156,7 +165,7 @@ class SessionPersistenceIT {
 
         var game = new Game(id, lobbyId, eventIds);
         gameRepository.save(game);
-        assertThat(gameRepository.hasIncompatibleActiveGame()).isTrue();
+        assertThat(gameRepository.hasIncompatibleActiveGame()).isFalse();
         var loaded = gameRepository.findById(id);
 
         assertThat(loaded).isPresent();

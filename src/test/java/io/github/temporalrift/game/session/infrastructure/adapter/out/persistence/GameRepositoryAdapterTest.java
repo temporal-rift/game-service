@@ -21,8 +21,9 @@ import io.github.temporalrift.game.session.domain.game.DrawnFutureEvent;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
+import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 @ExtendWith(MockitoExtension.class)
 class GameRepositoryAdapterTest {
@@ -34,7 +35,21 @@ class GameRepositoryAdapterTest {
     GameRepositoryAdapter adapter;
 
     @Test
-    void activeTwoSlotGamesStillRequireAnEdition() {
+    void completedGameSummaryNeedsNoEdition() {
+        var row = new GameJpaEntity();
+        row.setId(UUID.randomUUID());
+        row.setLobbyId(UUID.randomUUID());
+        row.setStatus(GameStatus.ENDED_BY_WIN.name());
+        row.setEraCounter(2);
+        row.setCascadedEventIds(Set.of(UUID.randomUUID()));
+        given(jpaRepository.findById(row.getId())).willReturn(Optional.of(row));
+
+        assertThat(adapter.findSummary(row.getId()))
+                .contains(new GameRepository.Summary(row.getId(), row.getLobbyId(), GameStatus.ENDED_BY_WIN, 2, 1));
+    }
+
+    @Test
+    void activeGamesRequireAnEdition() {
         var active = GameStatus.IN_PROGRESS.name();
         given(jpaRepository.existsByStatusAndObjectiveMarkRulesIsNull(active)).willReturn(true);
         assertThat(adapter.hasIncompatibleActiveGame()).isTrue();
@@ -67,7 +82,7 @@ class GameRepositoryAdapterTest {
         assertThat(saved.getId()).isEqualTo(id);
         assertThat(saved.getLobbyId()).isEqualTo(lobbyId);
         assertThat(saved.getStatus()).isEqualTo(GameStatus.IN_PROGRESS.name());
-        assertThat(saved.getActionMode()).isEqualTo(ActionMode.SINGLE_SLOT.name());
+        assertThat(saved.getObjectiveMarkRules()).isEqualTo(ObjectiveMarkRules.FIVE_ERAS);
         assertThat(saved.getEraCounter()).isZero();
         assertThat(saved.getCascadedEventIds()).containsExactly(cascadedEventId);
         assertThat(saved.isCollapsePending()).isFalse();
@@ -94,7 +109,7 @@ class GameRepositoryAdapterTest {
         entity.setId(id);
         entity.setLobbyId(lobbyId);
         entity.setStatus(GameStatus.IN_PROGRESS.name());
-        entity.setActionMode(ActionMode.TWO_SLOT.name());
+        entity.setObjectiveMarkRules(ObjectiveMarkRules.FIVE_ERAS);
         entity.setEraCounter(2);
         entity.setCascadedEventIds(Set.of(cascadedEventId));
         entity.setCollapsePending(true);
@@ -109,9 +124,7 @@ class GameRepositoryAdapterTest {
         assertThat(result.id()).isEqualTo(id);
         assertThat(result.lobbyId()).isEqualTo(lobbyId);
         assertThat(result.status()).isEqualTo(GameStatus.IN_PROGRESS);
-        assertThat(result.actionMode()).isEqualTo(ActionMode.TWO_SLOT);
-        assertThat(result.objectiveMarkRules()).isNull();
-        assertThat(result.maxEras(7)).isEqualTo(7);
+        assertThat(result.objectiveMarkRules()).isEqualTo(ObjectiveMarkRules.FIVE_ERAS);
         assertThat(result.eraCounter()).isEqualTo(2);
         assertThat(result.cascadedEventIds()).containsExactly(cascadedEventId);
         assertThat(result.collapsePending()).isTrue();
@@ -128,7 +141,7 @@ class GameRepositoryAdapterTest {
         entity.setId(id);
         entity.setLobbyId(UUID.randomUUID());
         entity.setStatus(GameStatus.IN_PROGRESS.name());
-        entity.setActionMode(ActionMode.SINGLE_SLOT.name());
+        entity.setObjectiveMarkRules(ObjectiveMarkRules.FIVE_ERAS);
         given(jpaRepository.findLockedById(id)).willReturn(Optional.of(entity));
 
         var result = adapter.findByIdWithLock(id);

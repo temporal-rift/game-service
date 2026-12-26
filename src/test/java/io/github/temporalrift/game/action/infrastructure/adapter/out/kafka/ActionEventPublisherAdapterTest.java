@@ -61,6 +61,7 @@ import io.github.temporalrift.game.action.domain.event.ParadoxResolutionCardsOff
 import io.github.temporalrift.game.action.domain.event.ParadoxResolutionPassed;
 import io.github.temporalrift.game.action.domain.event.PlayerJammed;
 import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
+import io.github.temporalrift.game.action.domain.event.RoundActionModeSelected;
 import io.github.temporalrift.game.action.domain.event.RoundParticipantReady;
 import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.event.RoundSummaryPublished;
@@ -83,6 +84,19 @@ class ActionEventPublisherAdapterTest {
 
     @Mock
     OutboundIntegrationEventPublisher outboundEvents;
+
+    @Test
+    void gameStartAnnouncesTwoSlotPlansToTimeline() {
+        var adapter = new ActionEventPublisherAdapter(applicationEventPublisher, mapper, outboundEvents);
+        var gameId = UUID.randomUUID();
+        var event = envelope(gameId, new RoundActionModeSelected(gameId));
+
+        adapter.publish(event);
+
+        var expected = new GeneratedChannelContract.RoundActionModeSelectedPayload(
+                gameId, GeneratedChannelContract.ActionMode.TWO_SLOT);
+        then(outboundEvents).should().publish(eq("RoundActionModeSelected"), eq(expected), same(event));
+    }
 
     @Test
     void lockedPlanPublishesPrivateReceiptAndPublicReadinessAndFrozenInputUsesRestrictedChannel() {

@@ -42,9 +42,6 @@ class GameJpaEntity {
     @Column(name = "resolution_applied_era", nullable = false)
     private int resolutionAppliedEra;
 
-    @Column(name = "action_mode", nullable = false)
-    private String actionMode;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "objective_mark_rules")
     private ObjectiveMarkRules objectiveMarkRules;
@@ -93,14 +90,6 @@ class GameJpaEntity {
 
     void setStatus(String status) {
         this.status = status;
-    }
-
-    String getActionMode() {
-        return actionMode;
-    }
-
-    void setActionMode(String actionMode) {
-        this.actionMode = actionMode;
     }
 
     ObjectiveMarkRules getObjectiveMarkRules() {

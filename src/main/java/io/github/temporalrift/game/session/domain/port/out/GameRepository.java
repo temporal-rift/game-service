@@ -4,12 +4,18 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.temporalrift.game.session.domain.game.Game;
+import io.github.temporalrift.game.session.domain.game.GameStatus;
 
 public interface GameRepository {
 
     Game save(Game game);
 
     Optional<Game> findById(UUID id);
+
+    /** Read a participant summary without restoring the state needed to resume play. */
+    Optional<Summary> findSummary(UUID id);
+
+    record Summary(UUID id, UUID lobbyId, GameStatus status, int eraCounter, int cascadedParadoxCounter) {}
 
     boolean hasIncompatibleActiveGame();
 

@@ -22,7 +22,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -45,7 +44,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(42));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 50, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 50);
 
         // then
         assertThat(cards).isNotEmpty().allSatisfy(card -> {
@@ -63,7 +62,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(7));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 50, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 50);
 
         // then
         assertThat(cards).isNotEmpty().allSatisfy(card -> {
@@ -86,7 +85,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(11));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 50, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 50);
 
         // then
         assertThat(cards).isNotEmpty().allSatisfy(card -> {
@@ -109,7 +108,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(99));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 1_000, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 1_000);
 
         // then
         assertThat(cards)
@@ -128,7 +127,7 @@ class WeightedCardDealerTest {
         given(gameRules.cardGradeWeights()).willReturn(Map.of(CardGrade.I, 60, CardGrade.II, 30, CardGrade.III, 10));
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(1234));
 
-        var cards = dealer.deal(PLAYER_ID, 1, 10_000, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 10_000);
         var grades =
                 cards.stream().collect(Collectors.groupingBy(HandDealt.CardInstance::grade, Collectors.counting()));
 
@@ -150,7 +149,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(42));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 7, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 7);
 
         // then
         assertThat(cards).hasSize(7);
@@ -171,7 +170,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(42));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 7, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 7);
 
         // then
         assertThat(cards.stream().limit(2).map(HandDealt.CardInstance::cardType))
@@ -188,7 +187,7 @@ class WeightedCardDealerTest {
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(42));
 
         // when
-        var cards = dealer.deal(PLAYER_ID, 1, 7, ActionMode.SINGLE_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 7);
 
         // then
         assertThat(cards)
@@ -204,7 +203,7 @@ class WeightedCardDealerTest {
         given(gameRules.minimumOfferedInwardCards()).willReturn(2);
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(42));
 
-        var cards = dealer.deal(PLAYER_ID, 1, 7, ActionMode.TWO_SLOT);
+        var cards = dealer.deal(PLAYER_ID, 1, 7);
 
         assertThat(cards).hasSize(7).allSatisfy(card -> assertThat(card.grade()).isEqualTo(CardGrade.I));
         assertThat(cards).extracting(HandDealt.CardInstance::cardInstanceId).doesNotHaveDuplicates();
@@ -224,8 +223,8 @@ class WeightedCardDealerTest {
         given(random.nextInt(100)).willReturn(0, 59, 60, 89, 90, 99, 0);
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.using(random));
 
-        var firstOffer = dealer.deal(PLAYER_ID, 1, 7, ActionMode.TWO_SLOT);
-        var nextOffer = dealer.deal(PLAYER_ID, 2, 7, ActionMode.TWO_SLOT);
+        var firstOffer = dealer.deal(PLAYER_ID, 1, 7);
+        var nextOffer = dealer.deal(PLAYER_ID, 2, 7);
 
         assertThat(firstOffer)
                 .extracting(HandDealt.CardInstance::grade)
@@ -253,7 +252,7 @@ class WeightedCardDealerTest {
         given(gameRules.minimumOfferedInwardCards()).willReturn(1);
         var dealer = new WeightedCardDealer(gameRules, StubExecutionEntropy.seeded(42));
 
-        assertThat(dealer.deal(PLAYER_ID, 1, 7, ActionMode.TWO_SLOT))
+        assertThat(dealer.deal(PLAYER_ID, 1, 7))
                 .extracting(HandDealt.CardInstance::cardType)
                 .containsExactly(
                         CardType.PUSH,

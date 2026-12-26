@@ -15,7 +15,6 @@ import io.github.temporalrift.game.action.domain.event.PlayerSkipped;
 import io.github.temporalrift.game.action.domain.event.RoundPlanAccepted;
 import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
-import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -462,8 +461,7 @@ class ActionRoundTest {
     }
 
     @Test
-    @DisplayName("close — live FORESIGHT with a target — registers ForesightDeclared")
-    void closeLiveForesightWithTargetRegistersForesightDeclared() {
+    void targetedForesightOnlyFreezesThePlanAndClosesTheRound() {
         // given
         var round = openRound(List.of(PLAYER_A));
         round.pullEvents();
@@ -478,17 +476,7 @@ class ActionRoundTest {
 
         // then
         var events = round.pullEvents();
-        assertThat(events)
-                .hasExactlyElementsOfTypes(
-                        RoundResolutionRequested.class, ForesightDeclared.class, ActionRoundClosed.class);
-        assertThat(events.get(1)).isInstanceOfSatisfying(ForesightDeclared.class, declared -> {
-            assertThat(declared.gameId()).isEqualTo(GAME_ID);
-            assertThat(declared.eraNumber()).isEqualTo(ERA);
-            assertThat(declared.roundNumber()).isEqualTo(ROUND);
-            assertThat(declared.eventId()).isEqualTo(eventId);
-            assertThat(declared.outcomeId()).isEqualTo(outcomeId);
-            assertThat(declared.playerId()).isEqualTo(PLAYER_A);
-        });
+        assertThat(events).hasExactlyElementsOfTypes(RoundResolutionRequested.class, ActionRoundClosed.class);
     }
 
     @Test
@@ -517,8 +505,7 @@ class ActionRoundTest {
     }
 
     @Test
-    @DisplayName("close — NULLIFY cancels FORESIGHT's immediate scoring fact")
-    void closeNullifiedForesightDoesNotRegisterScoringFact() {
+    void nullifiedForesightDoesNotPrepareAPreview() {
         var round = openRound(List.of(PLAYER_A, PLAYER_B));
         round.pullEvents();
         RoundPlans.accept(

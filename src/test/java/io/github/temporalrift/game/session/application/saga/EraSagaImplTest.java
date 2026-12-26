@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.session.application.saga;
 
+import static io.github.temporalrift.game.session.domain.game.GameFixtures.resolvedGame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,11 +44,12 @@ import io.github.temporalrift.game.session.domain.port.out.FutureEventCatalogPor
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
+import io.github.temporalrift.game.shared.domain.event.OpeningReady;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.EventTheme;
@@ -105,10 +107,28 @@ class EraSagaImplTest {
         lenient().when(gameRules.cardsPerDeal()).thenReturn(7);
         lenient().when(gameRules.handSelectionTimerSeconds()).thenReturn(60);
         lenient()
-                .when(cardDealer.deal(any(UUID.class), anyInt(), anyInt(), any(ActionMode.class)))
+                .when(cardDealer.deal(any(UUID.class), anyInt(), anyInt()))
                 .thenAnswer(invocation -> IntStream.range(0, invocation.<Integer>getArgument(2))
                         .mapToObj(index -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH))
                         .toList());
+    }
+
+    private void open(int era) {
+        given(stateManager.pendingOpening(GAME_ID, era))
+                .willReturn(Optional.of(new EraSagaState(GAME_ID, era, EraSagaStatus.RUNNING, PLAYER_IDS)));
+        eraSaga.onOpening(new OpeningReady(GAME_ID, era));
+    }
+
+    @Test
+    void openingForAnotherEraCannotDealCards() {
+        var game = new Game(GAME_ID, LOBBY_ID, buildDeck(DECK_SIZE));
+        game.startEra(0, 1);
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+
+        open(2);
+
+        then(cardDealer).shouldHaveNoInteractions();
+        then(stateManager).should(never()).advanceTo(any(), any());
     }
 
     private static List<UUID> buildDeck(int size) {
@@ -151,7 +171,8 @@ class EraSagaImplTest {
 
         // when
         eraSaga.start(GAME_ID, ERA_NUMBER, PLAYER_IDS, List.of());
-
+        then(eventPublisher).should(never()).publish(envelopeWithPayload(HandDealt.class));
+        open(ERA_NUMBER);
         // then
         var ordered = inOrder(stateManager, eventPublisher);
         then(stateManager).should(ordered).initRunning(GAME_ID, ERA_NUMBER, PLAYER_IDS);
@@ -186,9 +207,10 @@ class EraSagaImplTest {
 
         // then
         assertThat(eventA.eventId()).isNotEqualTo(eventB.eventId());
-        assertThat(eventA.catalogEventId()).isNull();
+        assertThat(eventA.catalogEventId()).isEqualTo(cardId);
         assertThat(eventA.outcomes())
-                .allSatisfy(outcome -> assertThat(outcome.catalogOutcomeIndex()).isNull());
+                .extracting(EventsDrawn.Outcome::catalogOutcomeIndex)
+                .containsExactly(0, 1, 2);
         assertThat(eventA.eventId()).isNotEqualTo(cardId);
         assertThat(eventB.eventId()).isNotEqualTo(cardId);
         var outcomeIdsA =
@@ -245,7 +267,7 @@ class EraSagaImplTest {
     @Test
     void objectiveDrawKeepsDeckOrderAndOriginalOutcomeCoordinatesOnCarryWithoutAMatch() {
         var deck = buildDeck(4);
-        var game = new Game(GAME_ID, LOBBY_ID, deck, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, deck);
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
         given(gameRules.eventsPerEra(PLAYER_IDS.size())).willReturn(2);
         given(futureEventCatalog.findByEventIds(any()))
@@ -303,7 +325,7 @@ class EraSagaImplTest {
 
         // when
         eraSaga.start(GAME_ID, ERA_NUMBER, PLAYER_IDS, List.of());
-
+        open(ERA_NUMBER);
         // then
         then(eventPublisher).should(atLeastOnce()).publish(captor.capture());
 
@@ -336,7 +358,7 @@ class EraSagaImplTest {
 
         // when
         eraSaga.start(GAME_ID, ERA_NUMBER, PLAYER_IDS, List.of());
-
+        open(ERA_NUMBER);
         // then
         then(eventPublisher).should(atLeastOnce()).publish(captor.capture());
         var dealtCardTypes = captor.getAllValues().stream()
@@ -360,7 +382,7 @@ class EraSagaImplTest {
         var stalledCardId = UUID.randomUUID();
         var cascadedOutcomeIds = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         var stalledOutcomeIds = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, buildDeck(DECK_SIZE), 1, 1, GameStatus.IN_PROGRESS);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, buildDeck(DECK_SIZE), 1, 1, GameStatus.IN_PROGRESS);
         game.recordDrawnEvents(Map.of(
                 cascadedId, new DrawnFutureEvent(cascadedCardId, cascadedOutcomeIds),
                 stalledId, new DrawnFutureEvent(stalledCardId, stalledOutcomeIds)));
@@ -436,7 +458,7 @@ class EraSagaImplTest {
     @DisplayName("game already over when the era starts - era saga completes, nothing is drawn or published")
     void start_gameAlreadyOver_completesWithoutDrawing() {
         // given
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, buildDeck(DECK_SIZE), 0, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, buildDeck(DECK_SIZE), 0, 0, GameStatus.ENDED_BY_WIN);
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
 
         // when
@@ -477,8 +499,7 @@ class EraSagaImplTest {
         // when
         eraSaga.start(GAME_ID, ERA_NUMBER, PLAYER_IDS, List.of());
 
-        // then — EventsDrawn + one pending HandDealt per player
-        then(applicationEventPublisher).should(times(3)).publishEvent(captor.capture());
+        then(applicationEventPublisher).should().publishEvent(captor.capture());
         var eventsDrawn = captor.getAllValues().stream()
                 .filter(EventsDrawn.class::isInstance)
                 .map(EventsDrawn.class::cast)
@@ -504,7 +525,7 @@ class EraSagaImplTest {
 
         // when
         eraSaga.start(GAME_ID, ERA_NUMBER, PLAYER_IDS, List.of());
-
+        open(ERA_NUMBER);
         // then
         then(applicationEventPublisher).should(times(3)).publishEvent(captor.capture());
         var handsDealt = captor.getAllValues().stream()
@@ -523,11 +544,12 @@ class EraSagaImplTest {
         given(futureEventCatalog.findByEventIds(any())).willReturn(List.of(buildEventDef()));
 
         eraSaga.start(GAME_ID, 1, PLAYER_IDS, List.of());
+        open(1);
         eraSaga.start(GAME_ID, 1, PLAYER_IDS, List.of());
         eraSaga.start(GAME_ID, 2, PLAYER_IDS, List.of());
-
-        then(cardDealer).should(times(2)).deal(any(UUID.class), eq(1), eq(7), eq(ActionMode.SINGLE_SLOT));
-        then(cardDealer).should(times(2)).deal(any(UUID.class), eq(2), eq(7), eq(ActionMode.SINGLE_SLOT));
+        open(2);
+        then(cardDealer).should(times(2)).deal(any(UUID.class), eq(1), eq(7));
+        then(cardDealer).should(times(2)).deal(any(UUID.class), eq(2), eq(7));
         then(stateManager).should(times(1)).initRunning(GAME_ID, 1, PLAYER_IDS);
         assertThat(game.eraCounter()).isEqualTo(2);
     }

@@ -9,7 +9,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -119,7 +118,6 @@ class TwoSlotActionRoundTest {
         var facts = round.pullEvents();
         assertThat(facts.stream().filter(ForesightPrepared.class::isInstance))
                 .containsExactly(new ForesightPrepared(GAME, 1, C, null));
-        assertThat(facts.stream().filter(ForesightDeclared.class::isInstance)).isEmpty();
     }
 
     private static void acceptNullify(

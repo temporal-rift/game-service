@@ -6,7 +6,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
-import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -51,12 +50,6 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
 
     /** Whether a Trace of {@code eventId} lists this submission's player as having directly influenced it. */
     boolean isTracedInfluenceOn(UUID eventId);
-
-    /**
-     * A private, scoring-internal fact this submission produces, if any. Never published to Kafka —
-     * see {@code ActionRoundEventPublication}.
-     */
-    Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber);
 
     /** The family every other player sees for this submission in the public round summary. */
     ActionFamily family();
@@ -317,11 +310,6 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
         }
 
         @Override
-        public Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
-            return Optional.empty();
-        }
-
-        @Override
         public ActionFamily family() {
             return ActionFamily.CARD;
         }
@@ -459,18 +447,6 @@ public sealed interface SubmittedAction permits SubmittedAction.CardAction, Subm
             if (targetPlayerId == null) {
                 throw InvalidActionTargetException.specialActionRequiresTargetPlayer(specialAction);
             }
-        }
-
-        @Override
-        public Optional<ForesightDeclared> scoringFact(UUID gameId, int eraNumber, int roundNumber) {
-            return switch (specialAction) {
-                case FORESIGHT ->
-                    targetOutcomeId == null
-                            ? Optional.empty()
-                            : Optional.of(new ForesightDeclared(
-                                    gameId, eraNumber, roundNumber, targetEventId, targetOutcomeId, playerId));
-                default -> Optional.empty();
-            };
         }
 
         @Override

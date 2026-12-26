@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.session.application.saga;
 
+import static io.github.temporalrift.game.session.domain.game.GameFixtures.resolvedGame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,7 +44,6 @@ import io.github.temporalrift.game.shared.domain.event.FactionRevealed;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
@@ -77,7 +77,7 @@ class EndGameSagaImplTest {
 
     @Test
     void abandonmentBeforeFirstSettlementStillReportsZeroMarksForEverySeat() {
-        var game = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, List.of());
         game.endAbnormally();
         var roster = lobby();
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
@@ -106,7 +106,7 @@ class EndGameSagaImplTest {
         // given: EraSagaAdvancer's winner branch already transitioned status to ENDED_BY_WIN and saved it
         // before WinConditionMet (and therefore this saga) was ever published -- IN_PROGRESS here would not
         // reproduce the real precondition this saga runs under, and this saga never mutates Game itself.
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -126,7 +126,7 @@ class EndGameSagaImplTest {
     @DisplayName("WIN_CONDITION_MET — GameEnded endReason is WIN_CONDITION_MET")
     void start_winConditionMet_endReasonIsCorrect() {
         // given
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -154,7 +154,7 @@ class EndGameSagaImplTest {
         // given: the collapse decision already transitioned status to ENDED_BY_COLLAPSE and saved it
         // before TimelineCollapsed (and therefore this saga) was ever published -- IN_PROGRESS here would
         // not reproduce the real precondition this saga runs under for this trigger.
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 3, GameStatus.ENDED_BY_COLLAPSE);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 3, GameStatus.ENDED_BY_COLLAPSE);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -183,7 +183,7 @@ class EndGameSagaImplTest {
         // given: Game.endEra() already transitioned status to ENDED_BY_STABILIZATION and saved it before
         // TimelineStabilized (and therefore this saga) was ever published -- IN_PROGRESS here would not
         // reproduce the real precondition this saga runs under for this trigger.
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 5, 0, GameStatus.ENDED_BY_STABILIZATION);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 5, 0, GameStatus.ENDED_BY_STABILIZATION);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -210,7 +210,7 @@ class EndGameSagaImplTest {
     @DisplayName("FactionRevealed contains all players with their factions")
     void start_factionRevealedContainsAllAssignments() {
         // given
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -237,7 +237,7 @@ class EndGameSagaImplTest {
     @DisplayName("FactionRevealed is also applied synchronously in-transaction, not only published to Kafka")
     void start_appliesFactionRevealSynchronously() {
         // given
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -260,7 +260,7 @@ class EndGameSagaImplTest {
     @DisplayName("faction reveal is applied before the final-score snapshot GameEnded publishes")
     void start_appliesFactionRevealBeforeSnapshottingFinalScores() {
         // given
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 0, GameStatus.ENDED_BY_WIN);
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
@@ -295,7 +295,7 @@ class EndGameSagaImplTest {
 
     @Test
     void start_allPlayersAbandoned_retainsEveryFinalScoreAndRevealsFactions() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 0, GameStatus.ENDED_ABNORMALLY);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 2, 0, GameStatus.ENDED_ABNORMALLY);
         var scores = List.of(
                 new GameEnded.PlayerScoreResult(PLAYER_1, "PROPHETS", 2),
                 new GameEnded.PlayerScoreResult(PLAYER_2, "ERASERS", 1));

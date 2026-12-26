@@ -1,7 +1,7 @@
 package io.github.temporalrift.game.session.infrastructure.adapter.out.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,7 +14,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 class GameStartedWireContractTest {
@@ -37,8 +36,7 @@ class GameStartedWireContractTest {
 
     @Test
     void missingEditionCannotBePublished() {
-        var started = gameStarted(null);
-        assertThatIllegalArgumentException().isThrownBy(() -> mapper.toWire(started));
+        assertThatNullPointerException().isThrownBy(() -> gameStarted(null));
     }
 
     @Test
@@ -64,7 +62,6 @@ class GameStartedWireContractTest {
                 List.of(new GameStarted.Player(UUID.randomUUID(), "Ada")),
                 1,
                 30,
-                ActionMode.TWO_SLOT,
                 rules);
     }
 }

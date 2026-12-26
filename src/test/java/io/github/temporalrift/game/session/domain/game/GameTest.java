@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.session.domain.game;
 
+import static io.github.temporalrift.game.session.domain.game.GameFixtures.resolvedGame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
@@ -38,7 +39,8 @@ class GameTest {
                 Map.of(id, new DrawnFutureEvent(draw.cardId(), draw.outcomeIds().reversed()));
         assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> game.recordDrawnEvents(reordered));
         assertThat(game.drawnEvent(id)).isEqualTo(draw);
-        assertThat(game.objectiveMarkRules()).isNull();
+        assertThat(game.objectiveMarkRules().maxEras()).isEqualTo(5);
+        assertThat(game.objectiveMarkRules().maxMarksPerEra()).isOne();
     }
 
     Game newGame() {
@@ -61,7 +63,7 @@ class GameTest {
                 .toList();
 
         // when
-        var game = Game.reconstitute(id, lobbyId, new ArrayList<>(eventIds), 2, 1, GameStatus.IN_PROGRESS);
+        var game = resolvedGame(id, lobbyId, new ArrayList<>(eventIds), 2, 1, GameStatus.IN_PROGRESS);
 
         // then
         assertThat(game.id()).isEqualTo(id);
@@ -77,8 +79,8 @@ class GameTest {
     void reconstitute_nullId_throws() {
         // given / when / then
         assertThatNullPointerException()
-                .isThrownBy(() ->
-                        Game.reconstitute(null, UUID.randomUUID(), new ArrayList<>(), 0, 0, GameStatus.IN_PROGRESS));
+                .isThrownBy(
+                        () -> resolvedGame(null, UUID.randomUUID(), new ArrayList<>(), 0, 0, GameStatus.IN_PROGRESS));
     }
 
     @Test
@@ -86,8 +88,8 @@ class GameTest {
     void reconstitute_nullLobbyId_throws() {
         // given / when / then
         assertThatNullPointerException()
-                .isThrownBy(() ->
-                        Game.reconstitute(UUID.randomUUID(), null, new ArrayList<>(), 0, 0, GameStatus.IN_PROGRESS));
+                .isThrownBy(
+                        () -> resolvedGame(UUID.randomUUID(), null, new ArrayList<>(), 0, 0, GameStatus.IN_PROGRESS));
     }
 
     @Test
@@ -95,8 +97,8 @@ class GameTest {
     void reconstitute_nullEventDeck_throws() {
         // given / when / then
         assertThatNullPointerException()
-                .isThrownBy(() ->
-                        Game.reconstitute(UUID.randomUUID(), UUID.randomUUID(), null, 0, 0, GameStatus.IN_PROGRESS));
+                .isThrownBy(
+                        () -> resolvedGame(UUID.randomUUID(), UUID.randomUUID(), null, 0, 0, GameStatus.IN_PROGRESS));
     }
 
     @Test
@@ -104,8 +106,7 @@ class GameTest {
     void reconstitute_nullStatus_throws() {
         // given / when / then
         assertThatNullPointerException()
-                .isThrownBy(
-                        () -> Game.reconstitute(UUID.randomUUID(), UUID.randomUUID(), new ArrayList<>(), 0, 0, null));
+                .isThrownBy(() -> resolvedGame(UUID.randomUUID(), UUID.randomUUID(), new ArrayList<>(), 0, 0, null));
     }
 
     // --- Constructor ---
@@ -231,7 +232,7 @@ class GameTest {
 
     @Test
     void recordCascadedParadoxesInRevealOrder_reportsTheThresholdCrossingWithoutEnding() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 1, GameStatus.IN_PROGRESS);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 1, 1, GameStatus.IN_PROGRESS);
 
         var result = game.recordCascadedParadoxesInRevealOrder(
                 List.of(UUID.randomUUID(), UUID.randomUUID()), MAX_CASCADED_PARADOXES);
@@ -307,7 +308,7 @@ class GameTest {
 
     @Test
     void recordCascadedParadoxesInRevealOrder_counterAlreadyBeyondThreshold_staysInProgressUntilExplicitCollapse() {
-        var game = Game.reconstitute(
+        var game = resolvedGame(
                 GAME_ID, LOBBY_ID, new ArrayList<>(), 1, MAX_CASCADED_PARADOXES + 1, GameStatus.IN_PROGRESS);
         game.recordCascadedParadoxesInRevealOrder(List.of(UUID.randomUUID()), MAX_CASCADED_PARADOXES);
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
@@ -398,7 +399,7 @@ class GameTest {
 
     @Test
     void endEra_counterAlreadyBeyondMaxEras_stillEndsGame() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, new ArrayList<>(), MAX_ERAS + 1, 0, GameStatus.IN_PROGRESS);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, new ArrayList<>(), MAX_ERAS + 1, 0, GameStatus.IN_PROGRESS);
         game.endEra(MAX_ERAS);
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_STABILIZATION);
     }
