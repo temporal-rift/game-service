@@ -13,7 +13,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.game.action.infrastructure.adapter.out.persistence.ActionInMemoryRepositories;
 import io.github.temporalrift.game.action.infrastructure.adapter.out.persistence.ActionPersistenceAdapters;
-import io.github.temporalrift.game.scoring.application.query.PlayerScoreQueryService;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.ForesightRulesProperties;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.ScoreRulesProperties;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence.ScoringInMemoryRepositories;
@@ -46,8 +45,7 @@ import io.github.temporalrift.game.simulation.infrastructure.adapter.out.persist
     SharedInMemoryRepositories.class,
     ScoringPersistenceAdapters.class,
     SessionPersistenceAdapters.class,
-    SharedPersistenceAdapters.class,
-    PlayerScoreQueryService.class
+    SharedPersistenceAdapters.class
 })
 public class InMemoryPersistenceTestConfiguration {
 

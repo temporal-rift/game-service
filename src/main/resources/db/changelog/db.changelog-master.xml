@@ -29,7 +29,6 @@
     <include file="db/changelog/session/008-create-player-reconnect-saga-state.xml"/>
     <include file="db/changelog/session/009-create-game-pending-carry-over-entry.xml"/>
     <include file="db/changelog/session/010-create-game-drawn-event.xml"/>
-    <include file="db/changelog/session/011-create-era-saga-scores-updated-inbox.xml"/>
     <include file="db/changelog/session/012-create-session-foresight-reveal.xml"/>
     <include file="db/changelog/session/013-create-game-cascaded-event.xml"/>
 

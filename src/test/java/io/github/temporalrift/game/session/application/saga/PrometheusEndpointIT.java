@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,15 +27,12 @@ class PrometheusEndpointIT {
     private MeterRegistry meterRegistry;
 
     @Test
-    @DisplayName("Unauthenticated scrape of /actuator/prometheus responds 200 with the sweep-recovery counter")
-    void scrapeEndpoint_exposesSweepRecoveryCounterWithoutAuthentication() throws Exception {
-        meterRegistry
-                .counter(EraSagaRecoveryMetrics.SCORES_UPDATED_RECOVERY_METRIC_NAME)
-                .increment();
+    void scrapeEndpoint_exposesCountersWithoutAuthentication() throws Exception {
+        meterRegistry.counter("game.test.scrape").increment();
 
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/plain"))
-                .andExpect(content().string(containsString("game_session_era_saga_scores_updated_recovery")));
+                .andExpect(content().string(containsString("game_test_scrape")));
     }
 }

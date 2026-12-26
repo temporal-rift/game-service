@@ -15,7 +15,6 @@ import tools.jackson.databind.json.JsonMapper;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
-import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
@@ -49,8 +48,8 @@ class GameStartedWireContractTest {
                 UUID.randomUUID(),
                 "STABILIZATION",
                 List.of(
-                        new GameEnded.PlayerScoreResult(UUID.randomUUID(), "ERASERS", 9, new MatchPoints(7, 12), 2),
-                        new GameEnded.PlayerScoreResult(UUID.randomUUID(), "PROPHETS", 0, null, 0)));
+                        new GameEnded.PlayerScoreResult(UUID.randomUUID(), "ERASERS", 2),
+                        new GameEnded.PlayerScoreResult(UUID.randomUUID(), "PROPHETS", 0)));
         JsonNode results = objectMapper.valueToTree(mapper.toWire(ended)).path("finalScores");
         assertThat(results.size()).isEqualTo(2);
         assertThat(results.get(0).path("objectiveMarks").asInt()).isEqualTo(2);

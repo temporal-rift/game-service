@@ -22,7 +22,6 @@ class JpaPortContractIT
                 SessionPortContracts.EraSagaPortContract,
                 SessionPortContracts.EndGameSagaPortContract,
                 SessionPortContracts.PlayerReconnectSagaPortContract,
-                SessionPortContracts.EraSagaScoresUpdatedInboxPortContract,
                 SessionPortContracts.ForesightRevealPortContract,
                 ActionPortContracts.ParadoxResolutionPhasePortContract,
                 ActionPortContracts.DeclarationPhasePortContract,

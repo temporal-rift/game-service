@@ -35,13 +35,13 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyConfig;
 import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.FactionRevealPort;
-import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.saga.EndGameTrigger;
 import io.github.temporalrift.game.shared.domain.event.FactionRevealed;
 import io.github.temporalrift.game.shared.domain.event.GameEnded;
+import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -74,9 +74,6 @@ class EndGameSagaImplTest {
     EndGameSagaStateManager stateManager;
 
     @Mock
-    FinalScoreQueryPort finalScoreQueryPort;
-
-    @Mock
     ObjectiveLedgerRepository ledgers;
 
     @Test
@@ -93,9 +90,7 @@ class EndGameSagaImplTest {
                 .should()
                 .publish(argThat(e -> e.payload() instanceof GameEnded ended
                         && ended.finalScores().size() == roster.currentPlayers().size()
-                        && ended.finalScores().stream()
-                                .allMatch(row -> row.objectiveMarks() == 0 && row.matchPoints() == null)));
-        then(finalScoreQueryPort).shouldHaveNoInteractions();
+                        && ended.finalScores().stream().allMatch(row -> row.objectiveMarks() == 0)));
     }
 
     @Spy
@@ -116,7 +111,7 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
 
         // when
         saga.start(GAME_ID, EndGameTrigger.WIN_CONDITION_MET, PLAYER_1);
@@ -136,7 +131,7 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
 
         // when
@@ -164,7 +159,7 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
 
         // when
@@ -193,7 +188,7 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
 
         // when
@@ -220,7 +215,7 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
         var captor = ArgumentCaptor.<DomainEventEnvelope>captor();
 
         // when
@@ -247,14 +242,14 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
         var captor = ArgumentCaptor.<FactionRevealed>captor();
 
         // when
         saga.start(GAME_ID, EndGameTrigger.WIN_CONDITION_MET, PLAYER_1);
 
         // then: the same payload handed to the Kafka outbox is also applied synchronously, so
-        // the bonus award and visibility flip never depend on Modulith's async event dispatch
+        // Reveal factions before publishing the final marks.
         then(factionRevealPort).should().reveal(captor.capture());
         assertThat(captor.getValue().reveals())
                 .extracting(FactionRevealed.PlayerFactionResult::playerId, FactionRevealed.PlayerFactionResult::faction)
@@ -270,16 +265,14 @@ class EndGameSagaImplTest {
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(List.of());
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of())));
 
         // when
         saga.start(GAME_ID, EndGameTrigger.WIN_CONDITION_MET, PLAYER_1);
 
-        // then: the unidentified-faction bonus reaches every consumer only through GameEnded.finalScores,
-        // so reading the scores first would publish a snapshot permanently short by that bonus
-        var inOrder = inOrder(factionRevealPort, finalScoreQueryPort);
+        var inOrder = inOrder(factionRevealPort, ledgers);
         inOrder.verify(factionRevealPort).reveal(any());
-        inOrder.verify(finalScoreQueryPort).getScores(GAME_ID);
+        inOrder.verify(ledgers).findLedger(GAME_ID);
     }
 
     // ─── idempotency ─────────────────────────────────────────────────────────
@@ -305,13 +298,17 @@ class EndGameSagaImplTest {
     void start_allPlayersAbandoned_retainsEveryFinalScoreAndRevealsFactions() {
         var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 0, GameStatus.ENDED_ABNORMALLY);
         var scores = List.of(
-                new GameEnded.PlayerScoreResult(PLAYER_1, "PROPHETS", 25),
-                new GameEnded.PlayerScoreResult(PLAYER_2, "ERASERS", 9));
+                new GameEnded.PlayerScoreResult(PLAYER_1, "PROPHETS", 2),
+                new GameEnded.PlayerScoreResult(PLAYER_2, "ERASERS", 1));
         given(stateManager.claimIfAbsent(GAME_ID, EndGameTrigger.ALL_PLAYERS_ABANDONED, List.of()))
                 .willReturn(true);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby()));
-        given(finalScoreQueryPort.getScores(GAME_ID)).willReturn(scores);
+        var snapshot = new ObjectiveMarksBanked(
+                GAME_ID,
+                2,
+                List.of(new ObjectiveMarksBanked.Mark(PLAYER_1, 1, 2), new ObjectiveMarksBanked.Mark(PLAYER_2, 0, 1)));
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(snapshot))));
         saga.start(GAME_ID, EndGameTrigger.ALL_PLAYERS_ABANDONED);
         then(eventPublisher)
                 .should()

@@ -21,17 +21,14 @@ class InMemorySessionExecutionProbe implements ExecutionProbe {
     private final InMemoryLobbyJpaRepository lobbies;
     private final InMemoryGameJpaRepository games;
     private final InMemoryPlayerReconnectSagaStateJpaRepository reconnectSagas;
-    private final EraSagaScoresUpdatedInboxJpaRepository scoresInbox;
 
     InMemorySessionExecutionProbe(
             InMemoryLobbyJpaRepository lobbies,
             InMemoryGameJpaRepository games,
-            InMemoryPlayerReconnectSagaStateJpaRepository reconnectSagas,
-            EraSagaScoresUpdatedInboxJpaRepository scoresInbox) {
+            InMemoryPlayerReconnectSagaStateJpaRepository reconnectSagas) {
         this.lobbies = lobbies;
         this.games = games;
         this.reconnectSagas = reconnectSagas;
-        this.scoresInbox = scoresInbox;
     }
 
     @Override
@@ -50,7 +47,6 @@ class InMemorySessionExecutionProbe implements ExecutionProbe {
                 .filter(expiry -> expiry.isAfter(now))
                 .min(Comparator.naturalOrder())
                 .orElse(null);
-        return new Observation(
-                gameId, ended, due, scoresInbox.findRecordedButNotAdvanced().size(), next);
+        return new Observation(gameId, ended, due, 0, next);
     }
 }
