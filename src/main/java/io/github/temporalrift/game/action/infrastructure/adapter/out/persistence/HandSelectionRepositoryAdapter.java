@@ -39,7 +39,6 @@ class HandSelectionRepositoryAdapter implements HandSelectionRepository {
                         selection.gameId(),
                         selection.eraNumber(),
                         selection.playerId(),
-                        selection.status().name(),
                         selection.selectionExpiresAt(),
                         selection.requiredSelectionCount(),
                         objectMapper.writeValueAsString(selection.dealtCards().stream()

@@ -18,7 +18,7 @@ interface HandSelectionJpaRepository extends JpaRepository<HandSelectionJpaEntit
             INSERT INTO hand_selection
                 (id, game_id, era_number, player_id, status, selection_expires_at,
                  required_selection_count, dealt_cards)
-            VALUES (:id, :gameId, :eraNumber, :playerId, :status, :selectionExpiresAt,
+            VALUES (:id, :gameId, :eraNumber, :playerId, 'OPEN', :selectionExpiresAt,
                     :requiredSelectionCount, CAST(:dealtCards AS jsonb))
             ON CONFLICT (game_id, era_number, player_id) DO NOTHING
             """, nativeQuery = true)
@@ -27,7 +27,6 @@ interface HandSelectionJpaRepository extends JpaRepository<HandSelectionJpaEntit
             @Param("gameId") UUID gameId,
             @Param("eraNumber") int eraNumber,
             @Param("playerId") UUID playerId,
-            @Param("status") String status,
             @Param("selectionExpiresAt") Instant selectionExpiresAt,
             @Param("requiredSelectionCount") int requiredSelectionCount,
             @Param("dealtCards") String dealtCards);

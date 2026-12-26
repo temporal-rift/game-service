@@ -38,7 +38,6 @@ class InMemoryHandSelectionJpaRepository extends InMemoryJpaRepository<HandSelec
             UUID gameId,
             int eraNumber,
             UUID playerId,
-            String status,
             Instant selectionExpiresAt,
             int requiredSelectionCount,
             String dealtCards) {
@@ -47,7 +46,7 @@ class InMemoryHandSelectionJpaRepository extends InMemoryJpaRepository<HandSelec
         selection.gameId = gameId;
         selection.eraNumber = eraNumber;
         selection.playerId = playerId;
-        selection.status = status;
+        selection.status = OPEN;
         selection.selectionExpiresAt = selectionExpiresAt;
         selection.requiredSelectionCount = requiredSelectionCount;
         selection.dealtCards = parseJson(

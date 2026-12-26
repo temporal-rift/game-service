@@ -24,8 +24,7 @@ class InMemoryHandSelectionJpaRepositoryTest {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
 
-        assertThatThrownBy(
-                        () -> repository.insertIfAbsent(id, gameId, 1, playerId, "OPEN", Instant.EPOCH, 5, "not json"))
+        assertThatThrownBy(() -> repository.insertIfAbsent(id, gameId, 1, playerId, Instant.EPOCH, 5, "not json"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("dealt_cards");
     }

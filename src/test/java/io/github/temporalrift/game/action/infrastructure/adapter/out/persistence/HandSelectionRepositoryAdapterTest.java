@@ -110,7 +110,6 @@ class HandSelectionRepositoryAdapterTest {
                         selection.gameId(),
                         selection.eraNumber(),
                         selection.playerId(),
-                        HandSelectionStatus.OPEN.name(),
                         selection.selectionExpiresAt(),
                         selection.requiredSelectionCount(),
                         "[]"))
