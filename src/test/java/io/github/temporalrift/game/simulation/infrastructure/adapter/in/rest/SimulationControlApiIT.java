@@ -105,7 +105,8 @@ class SimulationControlApiIT {
     private static String contextBody(String seed, String secondFaction, String rulesDigest) {
         return """
                 {"schemaVersion":1,"caseKey":"%s","seed":"%s","entropyVersion":"SHA256_V1","manifestDigest":"%s",
-                 "rules":{"schemaVersion":1,"properties":{"game.rules.win-score-threshold":20}},"rulesDigest":"%s",
+                 "rules":{"schemaVersion":1,"properties":{"game.rules.reconnect-grace-period-seconds":20}},
+                 "rulesDigest":"%s",
                  "logicalTime":"2026-03-01T10:00:00Z",
                  "seats":[{"seatIndex":0,"playerId":"%s","faction":"ERASERS"},
                           {"seatIndex":1,"playerId":"%s","faction":"%s"},

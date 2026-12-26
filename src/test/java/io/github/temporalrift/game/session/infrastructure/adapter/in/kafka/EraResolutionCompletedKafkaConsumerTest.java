@@ -52,7 +52,6 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 
@@ -108,7 +107,7 @@ class EraResolutionCompletedKafkaConsumerTest {
 
     @Test
     void objectiveCollapsePreservesOnlyFirstCarryAndWaitsForBanking() {
-        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
         game.startEra(0, 0);
         var seats = List.of(PLAYER_1, PLAYER_2, PLAYER_3);
         var saga = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_SCORES, seats);
@@ -157,7 +156,7 @@ class EraResolutionCompletedKafkaConsumerTest {
     @Test
     void staleClosureDoesNotApplyToANewerEra() {
         givenClaimedBarrier();
-        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
         var saga = new EraSagaState(GAME_ID, 2, EraSagaStatus.WAITING_SCORES, List.of(PLAYER_1, PLAYER_2));
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(saga));

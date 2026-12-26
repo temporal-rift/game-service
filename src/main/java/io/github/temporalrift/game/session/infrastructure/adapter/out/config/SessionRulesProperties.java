@@ -13,7 +13,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
-import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.session.domain.game.ConditionedHandOffer;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
@@ -34,14 +33,12 @@ public record SessionRulesProperties(
         @NotEmpty Map<Integer, Integer> eventsPerEra,
         @Min(1) int cardsPerHand,
         @Min(1) @Max(9) int cardsPerDeal,
-        @Min(1) int winScoreThreshold,
         @Min(1) int reconnectGracePeriodSeconds,
         @NotEmpty Map<Integer, Integer> actionRoundTimerSeconds,
         @Min(1) int handSelectionTimerSeconds,
         Map<Integer, Integer> declarationTimerSeconds,
         @NotEmpty Map<CardCategory, Integer> cardCategoryWeights,
         @NotEmpty Map<CardGrade, Integer> cardGradeWeights,
-        @DefaultValue @Valid Stabilization stabilization,
         @NotEmpty Set<SpecialAction> onceEraBudgetedSpecials,
         @DefaultValue("2") @Min(1) int sealMaxUsesPerGame,
         @DefaultValue("2") @Min(1) @Max(3) int annihilateEarliestRound,
@@ -54,15 +51,6 @@ public record SessionRulesProperties(
 
     private static final int DEFAULT_ACTION_ROUND_TIMER_SECONDS = 180;
     private static final int DEFAULT_DECLARATION_TIMER_SECONDS = 120;
-
-    /**
-     * {@code factionClaims} defaults to {@code false}: stabilization goes to the highest score unless the Prophet and
-     * Weaver claims are switched back on, in which case the two thresholds apply.
-     */
-    public record Stabilization(
-            @DefaultValue("3") @Min(1) int prophetWrittenResolutions,
-            @DefaultValue("2") @Min(1) int weaverActiveChainLinks,
-            @DefaultValue("false") boolean factionClaims) {}
 
     public record ObjectiveMarks(@DefaultValue("2") @Min(0) int minimumOfferedInwardCards) {}
 
@@ -106,14 +94,6 @@ public record SessionRulesProperties(
                 handDealForcedTypes,
                 cardsPerDeal,
                 objectiveMarks.minimumOfferedInwardCards());
-    }
-
-    @Override
-    public StabilizationThresholds stabilizationThresholds() {
-        return new StabilizationThresholds(
-                stabilization.prophetWrittenResolutions(),
-                stabilization.weaverActiveChainLinks(),
-                stabilization.factionClaims());
     }
 
     @Override

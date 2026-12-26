@@ -18,7 +18,6 @@ import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 
 @GameServiceIntegrationTest
@@ -32,14 +31,7 @@ class GameServiceApplicationIT {
             @Autowired GameEraLimits limits) {
         var gameId = UUID.randomUUID();
         events.publishEvent(new GameStarted(
-                gameId,
-                UUID.randomUUID(),
-                List.of(),
-                3,
-                30,
-                GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(), false, 20),
-                ActionMode.TWO_SLOT,
-                ObjectiveMarkRules.FIVE_ERAS));
+                gameId, UUID.randomUUID(), List.of(), 3, 30, ActionMode.TWO_SLOT, ObjectiveMarkRules.FIVE_ERAS));
 
         assertThat(editions.find(gameId)).contains(ObjectiveMarkRules.FIVE_ERAS);
         assertThat(limits.maxEras(gameId)).isEqualTo(5);

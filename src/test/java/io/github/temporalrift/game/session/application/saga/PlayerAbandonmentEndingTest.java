@@ -108,11 +108,7 @@ class PlayerAbandonmentEndingTest {
     @BeforeEach
     void setUp() {
         game = new Game(
-                GAME_ID,
-                LOBBY_ID,
-                List.of(),
-                io.github.temporalrift.game.shared.domain.model.StandingsFormat.TOTAL,
-                io.github.temporalrift.game.shared.domain.model.ActionMode.TWO_SLOT);
+                GAME_ID, LOBBY_ID, List.of(), io.github.temporalrift.game.shared.domain.model.ActionMode.TWO_SLOT);
         game.startEra(0, 0);
         game.startEra(0, 0);
         game.markResolutionApplied(2);

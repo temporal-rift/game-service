@@ -92,7 +92,8 @@ class SimulationControlRestAdapterTest {
                 ExecutionContext.EntropyVersionEnum.SHA256_V1,
                 DIGEST,
                 new EffectiveRules(
-                        EffectiveRules.SchemaVersionEnum.NUMBER_1, Map.of("game.rules.win-score-threshold", 20)),
+                        EffectiveRules.SchemaVersionEnum.NUMBER_1,
+                        Map.of("game.rules.reconnect-grace-period-seconds", 20)),
                 RULES_DIGEST,
                 OffsetDateTime.ofInstant(START, ZoneOffset.UTC),
                 List.of(

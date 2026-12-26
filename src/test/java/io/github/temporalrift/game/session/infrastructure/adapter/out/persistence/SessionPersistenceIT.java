@@ -29,7 +29,6 @@ import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @PersistenceIntegrationTest
 class SessionPersistenceIT {
@@ -134,8 +133,7 @@ class SessionPersistenceIT {
     @Test
     void reloadPreservesTheRuleEditionAndTheOrderedDrawMapping() {
         var cardId = UUID.randomUUID();
-        var game = new Game(
-                UUID.randomUUID(), UUID.randomUUID(), List.of(cardId), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var game = new Game(UUID.randomUUID(), UUID.randomUUID(), List.of(cardId), ActionMode.TWO_SLOT);
         var eventId = UUID.randomUUID();
         var drawn = new DrawnFutureEvent(cardId, List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
         game.startEra(0, 1);

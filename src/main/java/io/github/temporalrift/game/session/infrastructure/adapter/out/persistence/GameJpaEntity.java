@@ -42,9 +42,6 @@ class GameJpaEntity {
     @Column(name = "resolution_applied_era", nullable = false)
     private int resolutionAppliedEra;
 
-    @Column(name = "standings_format", nullable = false)
-    private String standingsFormat;
-
     @Column(name = "action_mode", nullable = false)
     private String actionMode;
 
@@ -96,14 +93,6 @@ class GameJpaEntity {
 
     void setStatus(String status) {
         this.status = status;
-    }
-
-    String getStandingsFormat() {
-        return standingsFormat;
-    }
-
-    void setStandingsFormat(String standingsFormat) {
-        this.standingsFormat = standingsFormat;
     }
 
     String getActionMode() {

@@ -33,47 +33,13 @@ class SessionExecutionRulesConfigurationTest {
     }
 
     @Test
-    @DisplayName("with no context open, the deployment's victory rules apply")
-    void victoryRules_noContext_servesTheDeploymentValue() {
-        ExecutionRules none = Optional::empty;
-        var deployment = new SessionVictoryRulesProperties(true, true);
-
-        var served = configuration.executionSessionVictoryRules(none, deployment, validator);
-
-        assertThat(served.normalVictory()).isTrue();
-        assertThat(served.scoreTiebreak()).isTrue();
-    }
-
-    @Test
-    @DisplayName("an open context that switches normal victory off is served instead of the deployment")
-    void victoryRules_contextSwitchesNormalVictoryOff_servesTheContextValue() {
-        var active = contextWith(ExecutionRulesFixture.rulesWith("game.rules.victory.normal-victory", false));
-        var deployment = new SessionVictoryRulesProperties(true, true);
-
-        var served = configuration.executionSessionVictoryRules(active, deployment, validator);
-
-        assertThat(served.normalVictory()).isFalse();
-    }
-
-    @Test
-    @DisplayName("an open context that omits the switch keeps normal victory on")
-    void victoryRules_contextOmitsTheSwitch_keepsNormalVictoryOn() {
-        var active = contextWith(ExecutionRulesFixture.rules());
-        var deployment = new SessionVictoryRulesProperties(true, false);
-
-        var served = configuration.executionSessionVictoryRules(active, deployment, validator);
-
-        assertThat(served.normalVictory()).isTrue();
-    }
-
-    @Test
     @DisplayName("an open context's session rules are served instead of the deployment's")
     void sessionRules_contextOpen_servesTheContextValue() {
-        var active = contextWith(ExecutionRulesFixture.rulesWith("game.rules.win-score-threshold", 18));
+        var active = contextWith(ExecutionRulesFixture.rulesWith("game.rules.reconnect-grace-period-seconds", 18));
 
         var served = configuration.executionSessionRules(active, null, validator);
 
-        assertThat(served.winScoreThreshold()).isEqualTo(18);
+        assertThat(served.reconnectGracePeriodSeconds()).isEqualTo(18);
     }
 
     @Test
@@ -111,16 +77,14 @@ class SessionExecutionRulesConfigurationTest {
     }
 
     @Test
-    @DisplayName("the session and victory validators accept complete rules and name a missing session rule")
+    @DisplayName("the session validator accepts complete rules and identifies a missing rule")
     void validators_checkTheRulesTheModuleUses() {
         var sessionValidator = configuration.sessionExecutionRulesValidator(validator);
-        var victoryValidator = configuration.sessionVictoryExecutionRulesValidator(validator);
         var complete = new EffectiveRules(ExecutionRulesFixture.rules()).bindable();
         var withoutHand =
                 new EffectiveRules(ExecutionRulesFixture.rulesWithout("game.rules.cards-per-hand")).bindable();
 
         sessionValidator.validate(complete);
-        victoryValidator.validate(complete);
 
         assertThatThrownBy(() -> sessionValidator.validate(withoutHand))
                 .isInstanceOf(InvalidExecutionRulesException.class);

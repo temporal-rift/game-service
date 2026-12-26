@@ -12,7 +12,6 @@ import io.github.temporalrift.game.session.domain.game.GameProgress;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @Component
 class GameRepositoryAdapter implements GameRepository {
@@ -51,7 +50,6 @@ class GameRepositoryAdapter implements GameRepository {
         entity.setId(game.id());
         entity.setLobbyId(game.lobbyId());
         entity.setStatus(game.status().name());
-        entity.setStandingsFormat(game.standingsFormat().name());
         entity.setActionMode(game.actionMode().name());
         entity.setObjectiveMarkRules(game.objectiveMarkRules());
         entity.setEraCounter(game.eraCounter());
@@ -85,7 +83,6 @@ class GameRepositoryAdapter implements GameRepository {
                                         DrawnEventEmbeddable::eventId, DrawnEventEmbeddable::toDrawnFutureEvent)),
                         GameStatus.valueOf(entity.getStatus()),
                         entity.getResolutionAppliedEra(),
-                        StandingsFormat.valueOf(entity.getStandingsFormat()),
                         ActionMode.valueOf(entity.getActionMode()),
                         entity.getObjectiveMarkRules()));
     }

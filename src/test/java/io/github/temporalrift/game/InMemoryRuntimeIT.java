@@ -258,8 +258,8 @@ class InMemoryRuntimeIT {
         assertThat(checkpoints.handle().nextDeadline()).isEqualTo(deadline);
         application.getBean(CloseSimulationExecutionUseCase.class).handle(first.caseKey());
         var published = sink.size();
-        var second =
-                contextWith(UUID.randomUUID(), ExecutionRulesFixture.rulesWith("game.rules.win-score-threshold", 22));
+        var second = contextWith(
+                UUID.randomUUID(), ExecutionRulesFixture.rulesWith("game.rules.reconnect-grace-period-seconds", 22));
 
         var opened =
                 application.getBean(ConfigureSimulationExecutionUseCase.class).handle(second);
@@ -280,7 +280,7 @@ class InMemoryRuntimeIT {
         assertThat(checkpoint.dueTimersPending()).isZero();
         assertThat(checkpoint.gameId()).isNull();
         assertThat(sink).as("nothing of the closed game acted after the close").hasSize(published);
-        assertThat(application.getBean(SessionGameRulesPort.class).winScoreThreshold())
+        assertThat(application.getBean(SessionGameRulesPort.class).reconnectGracePeriodSeconds())
                 .isEqualTo(22);
         assertThat(inTransaction(
                         application,

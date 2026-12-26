@@ -18,10 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.VictoryRulesProperties;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.infrastructure.adapter.out.config.SessionRulesProperties;
-import io.github.temporalrift.game.session.infrastructure.adapter.out.config.SessionVictoryRulesProperties;
 import io.github.temporalrift.game.shared.domain.model.InvalidExecutionRulesException;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRules;
 import io.github.temporalrift.game.simulation.domain.execution.EffectiveRules;
@@ -38,17 +36,19 @@ class ExecutionRulesBindingTest {
         return new EffectiveRules(rules).bindable();
     }
 
-    private static ExecutionRules.Rules rulesOf(int winScore) {
-        var rules = new EffectiveRules(ExecutionRulesFixture.rulesWith("game.rules.win-score-threshold", winScore));
+    private static ExecutionRules.Rules rulesOf(int graceSeconds) {
+        var rules = new EffectiveRules(
+                ExecutionRulesFixture.rulesWith("game.rules.reconnect-grace-period-seconds", graceSeconds));
         return new ExecutionRules.Rules(rules.digest(), rules.bindable());
     }
 
     @Test
     @DisplayName("the rules of a context bind to the values they carry")
     void bind_completeRules_yieldsTheirValues() {
-        var rules = session.bind(bindable(ExecutionRulesFixture.rulesWith("game.rules.win-score-threshold", 18)));
+        var rules = session.bind(
+                bindable(ExecutionRulesFixture.rulesWith("game.rules.reconnect-grace-period-seconds", 18)));
 
-        assertThat(rules.winScoreThreshold()).isEqualTo(18);
+        assertThat(rules.reconnectGracePeriodSeconds()).isEqualTo(18);
         assertThat(rules.cardsPerHand()).isEqualTo(5);
         assertThat(rules.actionRoundTimerSeconds(4)).isEqualTo(45);
         assertThat(rules.sealMaxUsesPerGame()).isEqualTo(2);
@@ -81,12 +81,12 @@ class ExecutionRulesBindingTest {
     @Test
     @DisplayName("a value out of range is rejected by its key")
     void bind_valueOutOfRange_namesTheKey() {
-        var properties = bindable(ExecutionRulesFixture.rulesWith("game.rules.win-score-threshold", 0));
+        var properties = bindable(ExecutionRulesFixture.rulesWith("game.rules.reconnect-grace-period-seconds", 0));
 
         assertThatThrownBy(() -> session.bind(properties))
                 .isInstanceOf(InvalidExecutionRulesException.class)
                 .extracting(failure -> ((InvalidExecutionRulesException) failure).key())
-                .isEqualTo("game.rules.win-score-threshold");
+                .isEqualTo("game.rules.reconnect-grace-period-seconds");
     }
 
     @ParameterizedTest
@@ -148,40 +148,7 @@ class ExecutionRulesBindingTest {
     void bind_unusedKeys_areIgnored() {
         var properties = bindable(ExecutionRulesFixture.rulesWith("game.rules.probability.amplify-multiplier.II", 2));
 
-        assertThat(session.bind(properties).winScoreThreshold()).isEqualTo(20);
-    }
-
-    @Test
-    void bind_victoryRulesFromTheirPrefix() {
-        var properties = bindable(ExecutionRulesFixture.rules());
-
-        var victory = new ExecutionRulesBinding<>(VictoryRulesProperties.class, "game.rules.victory", validator)
-                .bind(properties);
-
-        assertThat(victory.eraserAnnihilations()).isEqualTo(4);
-    }
-
-    @Test
-    @DisplayName("a context without the normal-victory switch keeps normal victory on")
-    void bind_normalVictoryOmitted_defaultsToOn() {
-        var properties = bindable(ExecutionRulesFixture.rules());
-
-        var victory = new ExecutionRulesBinding<>(SessionVictoryRulesProperties.class, "game.rules.victory", validator)
-                .bind(properties);
-
-        assertThat(victory.normalVictory()).isTrue();
-    }
-
-    @Test
-    @DisplayName("a context carrying normal-victory false turns normal victory off")
-    void bind_normalVictoryOff_isHonoured() {
-        var properties = bindable(ExecutionRulesFixture.rulesWith("game.rules.victory.normal-victory", false));
-
-        var victory = new ExecutionRulesBinding<>(SessionVictoryRulesProperties.class, "game.rules.victory", validator)
-                .bind(properties);
-
-        assertThat(victory.normalVictory()).isFalse();
-        assertThat(victory.scoreTiebreak()).isTrue();
+        assertThat(session.bind(properties).reconnectGracePeriodSeconds()).isEqualTo(30);
     }
 
     @Test
@@ -191,16 +158,16 @@ class ExecutionRulesBindingTest {
         var active = new AtomicReference<Optional<ExecutionRules.Rules>>(Optional.empty());
         var served = ExecutionRulesBinding.servedFrom(SessionGameRulesPort.class, active::get, session, deployment);
 
-        assertThat(served.winScoreThreshold()).isEqualTo(20);
+        assertThat(served.reconnectGracePeriodSeconds()).isEqualTo(30);
 
         active.set(Optional.of(rulesOf(18)));
-        assertThat(served.winScoreThreshold()).isEqualTo(18);
+        assertThat(served.reconnectGracePeriodSeconds()).isEqualTo(18);
 
         active.set(Optional.of(rulesOf(22)));
-        assertThat(served.winScoreThreshold()).isEqualTo(22);
+        assertThat(served.reconnectGracePeriodSeconds()).isEqualTo(22);
 
         active.set(Optional.empty());
-        assertThat(served.winScoreThreshold()).isEqualTo(20);
+        assertThat(served.reconnectGracePeriodSeconds()).isEqualTo(30);
     }
 
     @Test
@@ -211,7 +178,7 @@ class ExecutionRulesBindingTest {
         var served = ExecutionRulesBinding.servedFrom(
                 SessionGameRulesPort.class, () -> Optional.of(rulesOf(18)), counting, deployment);
 
-        served.winScoreThreshold();
+        served.reconnectGracePeriodSeconds();
         served.cardsPerHand();
         served.maxEras();
 

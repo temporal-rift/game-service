@@ -46,7 +46,6 @@ import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -78,7 +77,7 @@ class EndGameSagaImplTest {
 
     @Test
     void abandonmentBeforeFirstSettlementStillReportsZeroMarksForEverySeat() {
-        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
         game.endAbnormally();
         var roster = lobby();
         given(stateManager.claimIfAbsent(any(), any(), any())).willReturn(true);

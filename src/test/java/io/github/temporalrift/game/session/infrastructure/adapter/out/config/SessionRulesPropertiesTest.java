@@ -25,7 +25,6 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.mock.env.MockPropertySource;
 import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
-import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
@@ -74,7 +73,6 @@ class SessionRulesPropertiesTest {
                 EVENTS_PER_ERA,
                 7,
                 7,
-                100,
                 30,
                 timers,
                 120,
@@ -85,7 +83,6 @@ class SessionRulesPropertiesTest {
                         CardCategory.DISRUPTION, 25,
                         CardCategory.PARADOX, 15),
                 Map.of(CardGrade.I, 60, CardGrade.II, 30, CardGrade.III, 10),
-                new SessionRulesProperties.Stabilization(3, 2, false),
                 Set.of(SpecialAction.ANNIHILATE, SpecialAction.SEAL, SpecialAction.CORRUPT, SpecialAction.MIMIC),
                 2,
                 2,
@@ -136,14 +133,12 @@ class SessionRulesPropertiesTest {
                         EVENTS_PER_ERA,
                         7,
                         5,
-                        100,
                         30,
                         Map.of(3, 60),
                         60,
                         Map.of(3, 30),
                         Map.of(CardCategory.PARADOX, 1),
                         Map.of(CardGrade.I, 1),
-                        new SessionRulesProperties.Stabilization(3, 2, false),
                         Set.of(SpecialAction.ANNIHILATE),
                         2,
                         2,
@@ -166,14 +161,12 @@ class SessionRulesPropertiesTest {
                         EVENTS_PER_ERA,
                         7,
                         7,
-                        100,
                         30,
                         Map.of(3, 60),
                         60,
                         Map.of(3, 30),
                         Map.of(CardCategory.PARADOX, 1),
                         Map.of(CardGrade.I, 1),
-                        new SessionRulesProperties.Stabilization(3, 2, false),
                         Set.of(SpecialAction.ANNIHILATE),
                         2,
                         2,
@@ -204,14 +197,12 @@ class SessionRulesPropertiesTest {
                                 EVENTS_PER_ERA,
                                 7,
                                 7,
-                                100,
                                 30,
                                 Map.of(3, 60),
                                 60,
                                 null,
                                 Map.of(CardCategory.PROBABILITY_SHIFTER, 1),
                                 Map.of(CardGrade.I, 1),
-                                new SessionRulesProperties.Stabilization(3, 2, false),
                                 Set.of(SpecialAction.ANNIHILATE),
                                 2,
                                 2,
@@ -251,7 +242,6 @@ class SessionRulesPropertiesTest {
         var bound = binder.bind("game.rules", SessionRulesProperties.class).orElseThrow(IllegalStateException::new);
 
         assertThat(bound.sealMaxUsesPerGame()).isEqualTo(2);
-        assertThat(bound.stabilizationThresholds()).isEqualTo(new StabilizationThresholds(3, 2, false));
     }
 
     @Test
@@ -302,33 +292,6 @@ class SessionRulesPropertiesTest {
         assertThat(bindValidated(source).annihilateEarliestRound()).isEqualTo(Integer.parseInt(round));
     }
 
-    @Test
-    @DisplayName("binding stabilization thresholds maps them to the domain thresholds")
-    void bindingStabilizationThresholds_mapsToDomainThresholds() {
-        var source = minimalRules()
-                .withProperty("game.rules.stabilization.prophet-written-resolutions", "4")
-                .withProperty("game.rules.stabilization.weaver-active-chain-links", "1");
-        var binder = new Binder(ConfigurationPropertySources.from(source));
-
-        var bound = binder.bind("game.rules", SessionRulesProperties.class).orElseThrow(IllegalStateException::new);
-
-        assertThat(bound.stabilizationThresholds()).isEqualTo(new StabilizationThresholds(4, 1, false));
-    }
-
-    @Test
-    @DisplayName("faction stabilization claims are off unless configured on")
-    void factionClaims_offByDefault_onWhenConfigured() {
-        var binder = new Binder(ConfigurationPropertySources.from(minimalRules()));
-        var unset = binder.bind("game.rules", SessionRulesProperties.class).orElseThrow(IllegalStateException::new);
-        var on = new Binder(ConfigurationPropertySources.from(
-                        minimalRules().withProperty("game.rules.stabilization.faction-claims", "true")))
-                .bind("game.rules", SessionRulesProperties.class)
-                .orElseThrow(IllegalStateException::new);
-
-        assertThat(unset.stabilizationThresholds().factionClaims()).isFalse();
-        assertThat(on.stabilizationThresholds().factionClaims()).isTrue();
-    }
-
     private static MockPropertySource minimalRules() {
         return new MockPropertySource()
                 .withProperty("game.rules.min-players", "3")
@@ -340,7 +303,6 @@ class SessionRulesPropertiesTest {
                 .withProperty("game.rules.events-per-era.5", "5")
                 .withProperty("game.rules.cards-per-hand", "5")
                 .withProperty("game.rules.cards-per-deal", "7")
-                .withProperty("game.rules.win-score-threshold", "20")
                 .withProperty("game.rules.reconnect-grace-period-seconds", "30")
                 .withProperty("game.rules.action-round-timer-seconds.3", "60")
                 .withProperty("game.rules.hand-selection-timer-seconds", "60")
@@ -436,14 +398,6 @@ class SessionRulesPropertiesTest {
     }
 
     @Test
-    @DisplayName("a non-positive stabilization threshold fails binding")
-    void nonPositiveStabilizationThreshold_failsBinding() {
-        var source = minimalRules().withProperty("game.rules.stabilization.weaver-active-chain-links", "0");
-
-        assertThatExceptionOfType(BindException.class).isThrownBy(() -> bindValidated(source));
-    }
-
-    @Test
     void nonPositiveActionTimer_isRejected() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> properties(Map.of(3, -1)))
@@ -461,14 +415,12 @@ class SessionRulesPropertiesTest {
                         EVENTS_PER_ERA,
                         7,
                         7,
-                        100,
                         30,
                         Map.of(3, 60),
                         60,
                         Map.of(3, 0),
                         Map.of(CardCategory.PARADOX, 1),
                         Map.of(CardGrade.I, 1),
-                        new SessionRulesProperties.Stabilization(3, 2, false),
                         Set.of(SpecialAction.ANNIHILATE),
                         2,
                         2,

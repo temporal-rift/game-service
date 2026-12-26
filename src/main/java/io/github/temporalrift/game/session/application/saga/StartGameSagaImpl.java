@@ -32,8 +32,6 @@ import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
-import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
-import io.github.temporalrift.game.session.domain.port.out.StandingsRulesPort;
 import io.github.temporalrift.game.session.domain.saga.FactionAssignment;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
@@ -58,8 +56,6 @@ class StartGameSagaImpl implements StartGameSaga {
     private final SessionGameRulesPort gameRules;
     private final ExecutionEntropy entropy;
     private final SeatingPlan seatingPlan;
-    private final SessionVictoryRulesPort victoryRules;
-    private final StandingsRulesPort standingsRules;
     private final Clock clock;
 
     // ExecutionEntropy and SeatingPlan each have two beans, but they are conditional on game.simulation.enabled being
@@ -76,11 +72,7 @@ class StartGameSagaImpl implements StartGameSaga {
             SessionGameRulesPort gameRules,
             ExecutionEntropy entropy,
             SeatingPlan seatingPlan,
-            SessionVictoryRulesPort victoryRules,
-            StandingsRulesPort standingsRules,
             Clock clock) {
-        this.victoryRules = victoryRules;
-        this.standingsRules = standingsRules;
         this.lobbyRepository = lobbyRepository;
         this.gameRepository = gameRepository;
         this.eventPublisher = eventPublisher;
@@ -185,8 +177,7 @@ class StartGameSagaImpl implements StartGameSaga {
 
         var gameDeck = buildDeck();
         // Read once: the game keeps these rules for its whole life, and GameStarted announces the same values.
-        var standingsFormat = standingsRules.format();
-        var game = new Game(gameId, lobby.id(), gameDeck, standingsFormat, gameRules.actionMode());
+        var game = new Game(gameId, lobby.id(), gameDeck, gameRules.actionMode());
         gameRepository.save(game);
 
         var playerIds = assignments.stream().map(FactionAssignment::playerId).toList();
@@ -207,11 +198,6 @@ class StartGameSagaImpl implements StartGameSaga {
                                 roster,
                                 assignments.size(),
                                 gameDeck.size(),
-                                GameStarted.VictoryRules.of(
-                                        standingsFormat,
-                                        standingsRules.placementAwards(),
-                                        victoryRules.normalVictory(),
-                                        gameRules.winScoreThreshold()),
                                 game.actionMode(),
                                 game.objectiveMarkRules()),
                         clock));
