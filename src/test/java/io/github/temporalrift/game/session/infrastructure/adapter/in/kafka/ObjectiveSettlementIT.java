@@ -187,7 +187,7 @@ class ObjectiveSettlementIT {
                     .extracting(GetScoresUseCase.PlayerScoreRow::objectiveMarks)
                     .containsExactly(3, 3, 4);
             var response = history.handle(new GetScoringHistoryUseCase.Query(gameId, b));
-            assertThat(response.history()).isEmpty();
+            assertThat(current.eraNumber()).isEqualTo(response.objectiveMarkHistory().size());
             assertThat(response.objectiveMarkHistory()).hasSize(5).last().isEqualTo(snapshot);
         } finally {
             multicaster.removeApplicationListener(listener);

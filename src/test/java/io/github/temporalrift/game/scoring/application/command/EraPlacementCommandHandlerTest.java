@@ -6,9 +6,6 @@ import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +17,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
-import io.github.temporalrift.game.scoring.domain.placement.EraStandingsUpdated;
 import io.github.temporalrift.game.scoring.domain.placement.GameStandingsRules;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
@@ -29,7 +25,6 @@ import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerReposito
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced.PlacedSeat;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
-import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
@@ -43,7 +38,6 @@ class EraPlacementCommandHandlerTest {
 
     final Map<Integer, Map<UUID, Integer>> eraScores = new HashMap<>();
     final Map<Integer, List<EraStanding>> standings = new TreeMap<>();
-    final List<DomainEventEnvelope<?>> published = new ArrayList<>();
     final List<EraPlaced> answers = new ArrayList<>();
 
     @Test
@@ -54,7 +48,6 @@ class EraPlacementCommandHandlerTest {
 
         assertThatThrownBy(() -> handler.place(request)).isInstanceOf(IllegalStateException.class);
         assertThat(standings).isEmpty();
-        assertThat(published).isEmpty();
         assertThat(answers).isEmpty();
     }
 
@@ -73,14 +66,10 @@ class EraPlacementCommandHandlerTest {
                                 tuple(B, true, MatchPoints.of(1)),
                                 tuple(C, false, MatchPoints.ZERO)));
         assertThat(standings).containsKey(1);
-        assertThat(published)
-                .singleElement()
-                .satisfies(envelope -> assertThat(envelope.payload())
-                        .isEqualTo(new EraStandingsUpdated(GAME_ID, 1, standings.get(1))));
     }
 
     @Test
-    void aRepeatedRequestAnswersFromTheStoredStandingsWithoutPublishingAgain() {
+    void aRepeatedRequestAnswersFromTheStoredStandings() {
         eraScores.put(1, Map.of(A, 6, B, 3, C, 1));
         var handler = handler(PLACEMENT);
         handler.place(request(1, Set.of()));
@@ -90,7 +79,6 @@ class EraPlacementCommandHandlerTest {
 
         assertThat(answers).hasSize(2);
         assertThat(answers.get(1)).isEqualTo(answers.get(0));
-        assertThat(published).hasSize(1);
     }
 
     @Test
@@ -168,12 +156,6 @@ class EraPlacementCommandHandlerTest {
         var players = mock(ScoringPlayerRepository.class);
         given(players.seatNumbers(GAME_ID)).willReturn(Map.of(A, 1, B, 2, C, 3));
         return new EraPlacementCommandHandler(
-                rules,
-                scores,
-                standingRepository,
-                players,
-                published::add,
-                event -> answers.add((EraPlaced) event),
-                Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC));
+                rules, scores, standingRepository, players, event -> answers.add((EraPlaced) event));
     }
 }

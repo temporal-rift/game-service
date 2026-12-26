@@ -1,6 +1,5 @@
 package io.github.temporalrift.game.scoring.application.command;
 
-import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,22 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.scoring.domain.placement.EraPlacement;
 import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
-import io.github.temporalrift.game.scoring.domain.placement.EraStandingsUpdated;
 import io.github.temporalrift.game.scoring.domain.playerscore.InvalidScoreEraException;
-import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
-import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.shared.domain.event.EraPlaced;
 import io.github.temporalrift.game.shared.domain.event.EraPlacementRequested;
-import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
 /**
  * Places a scored era when the session asks, at the era's ending decision, and answers with {@link EraPlaced}. The era
- * is placed once: a repeated request answers again from the stored standings and publishes no second
- * {@link EraStandingsUpdated}.
+ * A repeated request answers from the stored standings.
  */
 @Service
 @Transactional
@@ -39,25 +33,19 @@ public class EraPlacementCommandHandler {
     private final EraScoreRepository eraScoreRepository;
     private final EraStandingRepository eraStandingRepository;
     private final ScoringPlayerRepository scoringPlayerRepository;
-    private final ScoringEventPublisher scoringEventPublisher;
     private final ApplicationEventPublisher applicationEventPublisher;
-    private final Clock clock;
 
     public EraPlacementCommandHandler(
             GameStandingsRulesRepository standingsRules,
             EraScoreRepository eraScoreRepository,
             EraStandingRepository eraStandingRepository,
             ScoringPlayerRepository scoringPlayerRepository,
-            ScoringEventPublisher scoringEventPublisher,
-            ApplicationEventPublisher applicationEventPublisher,
-            Clock clock) {
+            ApplicationEventPublisher applicationEventPublisher) {
         this.standingsRules = Objects.requireNonNull(standingsRules);
         this.eraScoreRepository = Objects.requireNonNull(eraScoreRepository);
         this.eraStandingRepository = Objects.requireNonNull(eraStandingRepository);
         this.scoringPlayerRepository = Objects.requireNonNull(scoringPlayerRepository);
-        this.scoringEventPublisher = Objects.requireNonNull(scoringEventPublisher);
         this.applicationEventPublisher = Objects.requireNonNull(applicationEventPublisher);
-        this.clock = Objects.requireNonNull(clock);
     }
 
     public void place(EraPlacementRequested request) {
@@ -102,13 +90,6 @@ public class EraPlacementCommandHandler {
 
         var standings = EraPlacement.place(seats, rules.awards(), earlierMatchPoints);
         eraStandingRepository.saveEra(gameId, eraNumber, standings);
-        scoringEventPublisher.publish(DomainEventEnvelope.create(
-                gameId,
-                PlayerScore.AGGREGATE_TYPE,
-                gameId,
-                DomainEventEnvelope.SCHEMA_VERSION_V1,
-                new EraStandingsUpdated(gameId, eraNumber, standings),
-                clock));
         answer(gameId, eraNumber, standings);
     }
 

@@ -1,6 +1,5 @@
 package io.github.temporalrift.game.scoring.application.command;
 
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -24,11 +23,8 @@ import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepo
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
-import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.shared.application.GameEraLimits;
-import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
-import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 
 @Component
@@ -40,10 +36,8 @@ public class UpdateScoresCommandHandler {
     private final RevisionistExposureRepository revisionistExposureRepository;
     private final GameEraLimits eraLimits;
     private final ScoreRulesPort scoreRulesPort;
-    private final ScoringEventPublisher scoringEventPublisher;
     private final EraScoreRepository eraScoreRepository;
-    private final SagaHandoffPublisher sagaHandoffPublisher;
-    private final Clock clock;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public UpdateScoresCommandHandler(
             PlayerScoreRepository playerScoreRepository,
@@ -52,10 +46,8 @@ public class UpdateScoresCommandHandler {
             RevisionistExposureRepository revisionistExposureRepository,
             GameEraLimits eraLimits,
             ScoreRulesPort scoreRulesPort,
-            ScoringEventPublisher scoringEventPublisher,
             EraScoreRepository eraScoreRepository,
-            ApplicationEventPublisher applicationEventPublisher,
-            Clock clock) {
+            ApplicationEventPublisher applicationEventPublisher) {
         this.eraScoreRepository = Objects.requireNonNull(eraScoreRepository);
         this.playerScoreRepository = Objects.requireNonNull(playerScoreRepository);
         this.contextRepository = Objects.requireNonNull(contextRepository);
@@ -63,9 +55,7 @@ public class UpdateScoresCommandHandler {
         this.revisionistExposureRepository = Objects.requireNonNull(revisionistExposureRepository);
         this.eraLimits = Objects.requireNonNull(eraLimits);
         this.scoreRulesPort = Objects.requireNonNull(scoreRulesPort);
-        this.scoringEventPublisher = Objects.requireNonNull(scoringEventPublisher);
-        this.sagaHandoffPublisher = new SagaHandoffPublisher(Objects.requireNonNull(applicationEventPublisher));
-        this.clock = Objects.requireNonNull(clock);
+        this.applicationEventPublisher = Objects.requireNonNull(applicationEventPublisher);
     }
 
     public void handle(UpdateEraScoresCommand command) {
@@ -149,17 +139,7 @@ public class UpdateScoresCommandHandler {
                         .stream())
                 .toList();
 
-        var scoresUpdated = new ScoresUpdated(command.gameId(), command.eraNumber(), updates);
-
-        sagaHandoffPublisher.publish(
-                scoringEventPublisher::publish,
-                DomainEventEnvelope.create(
-                        command.gameId(),
-                        PlayerScore.AGGREGATE_TYPE,
-                        command.gameId(),
-                        DomainEventEnvelope.SCHEMA_VERSION_V1,
-                        scoresUpdated,
-                        clock));
+        applicationEventPublisher.publishEvent(new ScoresUpdated(command.gameId(), command.eraNumber(), updates));
     }
 
     private static int totalOf(Map<UUID, PlayerScore> savedByPlayer, UUID playerId) {

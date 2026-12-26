@@ -3,7 +3,6 @@ package io.github.temporalrift.game.scoring.application.command;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,13 +39,11 @@ import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepo
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoreRulesPort;
-import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationResolved;
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
-import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
@@ -57,11 +54,9 @@ class UpdateScoresCommandHandlerTest {
     static final int ERA = 1;
     static final int FINAL_ERA = 5;
 
-    final List<DomainEventEnvelope> publishedEnvelopes = new ArrayList<>();
     final RecordingEraScoreRepository eraScores = new RecordingEraScoreRepository();
     final List<Object> internalEvents = new ArrayList<>();
 
-    ScoringEventPublisher scoringPublisher = publishedEnvelopes::add;
     ApplicationEventPublisher appPublisher = internalEvents::add;
     static final List<Faction> OPPONENTS_OF_THREE = List.of(Faction.ACTIVISTS, Faction.WEAVERS);
 
@@ -85,10 +80,8 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules(),
-                scoringPublisher,
                 eraScores,
-                appPublisher,
-                Clock.systemUTC());
+                appPublisher);
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
 
         assertThat(savedScores).hasSize(1);
@@ -97,7 +90,7 @@ class UpdateScoresCommandHandlerTest {
     }
 
     @Test
-    @DisplayName("publishes exactly one ScoresUpdated envelope and one typed event per command")
+    @DisplayName("publishes one internal scoring notification per command")
     void publishesExactlyOneScoresUpdated() {
         var playerId = UUID.randomUUID();
         var context = contextWithEraserPlayer(playerId);
@@ -105,7 +98,6 @@ class UpdateScoresCommandHandlerTest {
         var handler = handler(context, List.<PlayerScore>of());
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
 
-        assertThat(publishedEnvelopes).hasSize(1);
         assertThat(internalEvents).hasSize(1);
         assertThat(internalEvents.get(0)).isInstanceOf(ScoresUpdated.class);
     }
@@ -249,10 +241,8 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules(),
-                scoringPublisher,
                 eraScores,
-                appPublisher,
-                Clock.systemUTC());
+                appPublisher);
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
 
         var event = (ScoresUpdated) internalEvents.get(0);
@@ -409,10 +399,8 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules(),
-                scoringPublisher,
                 eraScores,
-                appPublisher,
-                Clock.systemUTC());
+                appPublisher);
         handler.handle(new UpdateEraScoresCommand(GAME_ID, scoringPassEra, List.of()));
 
         assertThat(savedScores).hasSize(1);
@@ -561,10 +549,8 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules,
-                scoringPublisher,
                 eraScores,
-                appPublisher,
-                Clock.systemUTC());
+                appPublisher);
     }
 
     private ScoreRulesPort scoreRules() {
