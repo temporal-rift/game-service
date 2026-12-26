@@ -1,6 +1,6 @@
 package io.github.temporalrift.game.action.application.saga;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
@@ -30,6 +30,7 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.EntropyCoordinate;
 import io.github.temporalrift.game.shared.domain.model.EntropyPurpose;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionEntropy;
+import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 class HandSelectionTimeoutProcessorTest {
@@ -45,6 +46,9 @@ class HandSelectionTimeoutProcessorTest {
     @Mock
     ExecutionEntropy entropy;
 
+    @Mock
+    GameRulesPort rules;
+
     @Spy
     Clock clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
 
@@ -57,18 +61,21 @@ class HandSelectionTimeoutProcessorTest {
         given(repository.findByIdWithLock(selection.id())).willReturn(Optional.of(selection));
         given(entropy.generator(EntropyPurpose.HAND_TIMEOUT_SELECTION, timeoutCoordinate(selection)))
                 .willReturn(random);
+        given(rules.cardsPerHand()).willReturn(6);
         given(random.nextInt(7)).willReturn(0);
-        given(random.nextInt(6)).willReturn(0);
 
         processor.resolve(selection.id());
 
-        then(repository).should().save(any());
-        then(events).should().publishEvent(any(HandSelected.class));
+        var kept = selection.dealtCards().subList(1, 7);
+        then(repository).should().save(argThat(saved -> saved.selectedCards().equals(kept)));
+        then(events)
+                .should()
+                .publishEvent(argThat((HandSelected event) -> event.cards().equals(kept)));
     }
 
     @Test
     void resolve_alreadySelectedSelection_doesNotPublishAgain() {
-        var resolved = selection().selectRandomOnExpiry(Instant.EPOCH, new Random(1));
+        var resolved = selection().selectRandomOnExpiry(Instant.EPOCH, new Random(1), 5);
         given(repository.findByIdWithLock(resolved.id())).willReturn(Optional.of(resolved));
 
         processor.resolve(resolved.id());

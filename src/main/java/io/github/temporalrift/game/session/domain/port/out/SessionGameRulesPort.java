@@ -21,8 +21,6 @@ public interface SessionGameRulesPort extends GameRulesPort {
     /** How many events every era of a game with {@code playerCount} players holds, carried events included. */
     int eventsPerEra(int playerCount);
 
-    int cardsPerHand();
-
     int cardsPerDeal();
 
     int reconnectGracePeriodSeconds();

@@ -56,7 +56,7 @@ class HandSelectionRepositoryAdapterTest {
                 .contains(CardGrade.III.name());
         assertThat(entity.selectedCards).isEmpty();
 
-        adapter.save(selection.selectRandomOnExpiry(Instant.EPOCH, new Random(4)));
+        adapter.save(selection.selectRandomOnExpiry(Instant.EPOCH, new Random(4), 5));
         then(jpaRepository).should(times(2)).save(captor.capture());
         var resolved = captor.getAllValues().getLast();
         assertThat(resolved.status).isEqualTo(HandSelectionStatus.SELECTED.name());

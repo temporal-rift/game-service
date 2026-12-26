@@ -314,6 +314,20 @@ class SessionRulesPropertiesTest {
     }
 
     @Test
+    void selectionSizesMustFitBothSessionEvents() {
+        var source = minimalRules();
+        source.setProperty("game.rules.cards-per-hand", "3");
+        assertThatThrownBy(() -> bindValidated(source)).isInstanceOf(BindException.class);
+        source.setProperty("game.rules.cards-per-hand", "7");
+        assertThatThrownBy(() -> bindValidated(source)).isInstanceOf(BindException.class);
+        source.setProperty("game.rules.cards-per-hand", "4");
+        source.setProperty("game.rules.cards-per-deal", "5");
+        assertThat(bindValidated(source).cardsPerHand()).isEqualTo(4);
+        source.setProperty("game.rules.cards-per-deal", "4");
+        assertThatThrownBy(() -> bindValidated(source)).isInstanceOf(BindException.class);
+    }
+
+    @Test
     void deploymentDealSizeMustFitTheHandDealtContract() {
         var source = minimalRules();
         source.setProperty("game.rules.cards-per-deal", "9");

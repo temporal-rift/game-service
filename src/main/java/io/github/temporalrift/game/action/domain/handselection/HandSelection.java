@@ -2,12 +2,12 @@ package io.github.temporalrift.game.action.domain.handselection;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
 import io.github.temporalrift.game.shared.domain.event.HandSelected;
@@ -53,22 +53,19 @@ public record HandSelection(
                 HandSelected.SelectionOrigin.PLAYER);
     }
 
-    public HandSelection selectRandomOnExpiry(Instant now, RandomGenerator random) {
+    public HandSelection selectRandomOnExpiry(Instant now, RandomGenerator random, int handSize) {
         if (status != HandSelectionStatus.OPEN || now.isBefore(selectionExpiresAt)) {
             return this;
         }
-        var firstDiscardIndex = random.nextInt(dealtCards.size());
-        var secondDiscardIndex = random.nextInt(dealtCards.size() - 1);
-        if (secondDiscardIndex >= firstDiscardIndex) {
-            secondDiscardIndex++;
+        if (handSize < 1 || handSize > dealtCards.size()) {
+            throw new IllegalArgumentException("Invalid hand size for the pending deal");
         }
-        var finalSecondDiscardIndex = secondDiscardIndex;
-        return resolved(
-                IntStream.range(0, dealtCards.size())
-                        .filter(index -> index != firstDiscardIndex && index != finalSecondDiscardIndex)
-                        .mapToObj(dealtCards::get)
-                        .toList(),
-                HandSelected.SelectionOrigin.TIMEOUT_RANDOM);
+        // Uniform discards without replacement preserve the original order of the retained slots.
+        var kept = new ArrayList<>(dealtCards);
+        while (kept.size() > handSize) {
+            kept.remove(random.nextInt(kept.size()));
+        }
+        return resolved(kept, HandSelected.SelectionOrigin.TIMEOUT_RANDOM);
     }
 
     public HandSelected toEvent() {

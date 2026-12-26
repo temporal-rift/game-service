@@ -171,6 +171,17 @@ class ExecutionRulesBindingTest {
     }
 
     @Test
+    void executionHandSizeOverridesDeployment() {
+        var deployment = session.bind(bindable(ExecutionRulesFixture.rules()));
+        var rules = new EffectiveRules(ExecutionRulesFixture.rulesWith("game.rules.cards-per-hand", 6));
+        var active = new ExecutionRules.Rules(rules.digest(), rules.bindable());
+        var served = ExecutionRulesBinding.servedFrom(
+                SessionGameRulesPort.class, () -> Optional.of(active), session, deployment);
+        assertThat(served.cardsPerHand()).isEqualTo(6);
+        assertThat(deployment.cardsPerHand()).isEqualTo(5);
+    }
+
+    @Test
     @DisplayName("the bound rules are reused while the digest is unchanged")
     void servedFrom_sameDigest_bindsOnce() {
         var deployment = session.bind(bindable(ExecutionRulesFixture.rules()));

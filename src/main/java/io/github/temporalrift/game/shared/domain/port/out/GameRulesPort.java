@@ -9,6 +9,8 @@ import io.github.temporalrift.game.shared.domain.model.SpecialAction;
 
 public interface GameRulesPort {
 
+    int cardsPerHand();
+
     int actionRoundTimerSeconds(int playerCount);
 
     int declarationTimerSeconds(int playerCount);
