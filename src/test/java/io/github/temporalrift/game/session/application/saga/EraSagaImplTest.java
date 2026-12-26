@@ -119,6 +119,18 @@ class EraSagaImplTest {
         eraSaga.onOpening(new OpeningReady(GAME_ID, era));
     }
 
+    @Test
+    void openingForAnotherEraCannotDealCards() {
+        var game = new Game(GAME_ID, LOBBY_ID, buildDeck(DECK_SIZE));
+        game.startEra(0, 1);
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+
+        open(2);
+
+        then(cardDealer).shouldHaveNoInteractions();
+        then(stateManager).should(never()).advanceTo(any(), any());
+    }
+
     private static List<UUID> buildDeck(int size) {
         return new ArrayList<>(
                 IntStream.range(0, size).mapToObj(i -> UUID.randomUUID()).toList());

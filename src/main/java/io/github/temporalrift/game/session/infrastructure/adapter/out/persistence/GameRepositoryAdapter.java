@@ -33,6 +33,18 @@ class GameRepositoryAdapter implements GameRepository {
     }
 
     @Override
+    public Optional<Summary> findSummary(UUID id) {
+        return jpaRepository
+                .findById(id)
+                .map(row -> new Summary(
+                        row.getId(),
+                        row.getLobbyId(),
+                        GameStatus.valueOf(row.getStatus()),
+                        row.getEraCounter(),
+                        row.getCascadedEventIds().size()));
+    }
+
+    @Override
     public boolean hasIncompatibleActiveGame() {
         var active = GameStatus.IN_PROGRESS.name();
         return jpaRepository.existsByStatusAndObjectiveMarkRulesIsNull(active);

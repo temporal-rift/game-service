@@ -21,6 +21,7 @@ import io.github.temporalrift.game.session.domain.game.DrawnFutureEvent;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
+import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
@@ -32,6 +33,20 @@ class GameRepositoryAdapterTest {
 
     @InjectMocks
     GameRepositoryAdapter adapter;
+
+    @Test
+    void completedGameSummaryNeedsNoEdition() {
+        var row = new GameJpaEntity();
+        row.setId(UUID.randomUUID());
+        row.setLobbyId(UUID.randomUUID());
+        row.setStatus(GameStatus.ENDED_BY_WIN.name());
+        row.setEraCounter(2);
+        row.setCascadedEventIds(Set.of(UUID.randomUUID()));
+        given(jpaRepository.findById(row.getId())).willReturn(Optional.of(row));
+
+        assertThat(adapter.findSummary(row.getId()))
+                .contains(new GameRepository.Summary(row.getId(), row.getLobbyId(), GameStatus.ENDED_BY_WIN, 2, 1));
+    }
 
     @Test
     void activeGamesRequireAnEdition() {

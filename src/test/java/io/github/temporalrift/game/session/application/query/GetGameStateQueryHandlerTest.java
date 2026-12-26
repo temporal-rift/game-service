@@ -18,7 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.session.application.port.in.GetGameStateUseCase;
-import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameNotFoundException;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.lobby.ConnectionStatus;
@@ -37,9 +36,6 @@ class GetGameStateQueryHandlerTest {
     LobbyRepository lobbyRepository;
 
     @Mock
-    Game game;
-
-    @Mock
     Lobby lobby;
 
     @InjectMocks
@@ -53,13 +49,9 @@ class GetGameStateQueryHandlerTest {
     @DisplayName("game exists — returns result with all fields populated from game and lobby")
     void handle_gameExists_returnsResultWithAllFields() {
         // given
-        given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
-        given(game.lobbyId()).willReturn(LOBBY_ID);
+        given(gameRepository.findSummary(GAME_ID))
+                .willReturn(Optional.of(new GameRepository.Summary(GAME_ID, LOBBY_ID, GameStatus.IN_PROGRESS, 2, 1)));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby));
-        given(game.id()).willReturn(GAME_ID);
-        given(game.status()).willReturn(GameStatus.IN_PROGRESS);
-        given(game.eraCounter()).willReturn(2);
-        given(game.cascadedParadoxCounter()).willReturn(1);
         var players = List.of(
                 new LobbyPlayer(
                         CALLER, "Alice", null, Instant.parse("2026-01-01T00:00:00Z"), ConnectionStatus.CONNECTED),
@@ -93,7 +85,7 @@ class GetGameStateQueryHandlerTest {
     @DisplayName("game not found — throws GameNotFoundException without touching lobby repository")
     void handle_gameNotFound_throwsGameNotFoundException() {
         // given
-        given(gameRepository.findById(GAME_ID)).willReturn(Optional.empty());
+        given(gameRepository.findSummary(GAME_ID)).willReturn(Optional.empty());
         var query = new GetGameStateUseCase.Query(GAME_ID, CALLER);
 
         // when / then
@@ -105,8 +97,8 @@ class GetGameStateQueryHandlerTest {
     @DisplayName("caller is not a participant — throws the same GameNotFoundException as an unknown game")
     void handle_callerNotParticipant_throwsGameNotFoundException() {
         // given
-        given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
-        given(game.lobbyId()).willReturn(LOBBY_ID);
+        given(gameRepository.findSummary(GAME_ID))
+                .willReturn(Optional.of(new GameRepository.Summary(GAME_ID, LOBBY_ID, GameStatus.ENDED_BY_WIN, 2, 1)));
         given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.of(lobby));
         given(lobby.currentPlayers())
                 .willReturn(List.of(new LobbyPlayer(
@@ -118,6 +110,15 @@ class GetGameStateQueryHandlerTest {
         var query = new GetGameStateUseCase.Query(GAME_ID, CALLER);
 
         // when / then
+        assertThatExceptionOfType(GameNotFoundException.class).isThrownBy(() -> handler.handle(query));
+    }
+
+    @Test
+    void missingRosterCannotDiscloseGameExistence() {
+        given(gameRepository.findSummary(GAME_ID))
+                .willReturn(Optional.of(new GameRepository.Summary(GAME_ID, LOBBY_ID, GameStatus.ENDED_BY_WIN, 2, 1)));
+        given(lobbyRepository.findById(LOBBY_ID)).willReturn(Optional.empty());
+        var query = new GetGameStateUseCase.Query(GAME_ID, CALLER);
         assertThatExceptionOfType(GameNotFoundException.class).isThrownBy(() -> handler.handle(query));
     }
 }

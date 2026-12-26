@@ -47,7 +47,6 @@ import io.github.temporalrift.game.session.domain.port.out.FutureEventCatalogPor
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
-import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
@@ -88,9 +87,6 @@ class StartGameSagaImplTest {
     FutureEventCatalogPort futureEventCatalog;
 
     @Mock
-    SessionGameRulesPort gameRules;
-
-    @Mock
     Lobby lobby;
 
     @Spy
@@ -112,7 +108,6 @@ class StartGameSagaImplTest {
                 stateManager,
                 compensator,
                 futureEventCatalog,
-                gameRules,
                 StubExecutionEntropy.unpredictable(),
                 Optional::empty,
                 clock);
