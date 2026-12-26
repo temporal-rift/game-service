@@ -76,7 +76,7 @@ public final class ActionConcurrencyPortContracts {
             var cards = IntStream.rangeClosed(1, 7)
                     .mapToObj(slot -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.I, slot))
                     .toList();
-            return HandSelection.open(new HandDealt(gameId, 1, playerId, expiresAt, cards));
+            return HandSelection.open(new HandDealt(gameId, 1, playerId, expiresAt, 5, cards));
         }
     }
 

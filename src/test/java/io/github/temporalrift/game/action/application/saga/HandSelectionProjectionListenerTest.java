@@ -58,6 +58,6 @@ class HandSelectionProjectionListenerTest {
         var cards = IntStream.rangeClosed(1, 7)
                 .mapToObj(slot -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.I, slot))
                 .toList();
-        return new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.parse("2026-08-14T00:01:00Z"), cards);
+        return new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.parse("2026-08-14T00:01:00Z"), 5, cards);
     }
 }

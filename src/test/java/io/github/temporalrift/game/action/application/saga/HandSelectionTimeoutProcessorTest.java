@@ -30,7 +30,6 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.EntropyCoordinate;
 import io.github.temporalrift.game.shared.domain.model.EntropyPurpose;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionEntropy;
-import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 @ExtendWith(MockitoExtension.class)
 class HandSelectionTimeoutProcessorTest {
@@ -46,9 +45,6 @@ class HandSelectionTimeoutProcessorTest {
     @Mock
     ExecutionEntropy entropy;
 
-    @Mock
-    GameRulesPort rules;
-
     @Spy
     Clock clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
 
@@ -61,7 +57,6 @@ class HandSelectionTimeoutProcessorTest {
         given(repository.findByIdWithLock(selection.id())).willReturn(Optional.of(selection));
         given(entropy.generator(EntropyPurpose.HAND_TIMEOUT_SELECTION, timeoutCoordinate(selection)))
                 .willReturn(random);
-        given(rules.cardsPerHand()).willReturn(6);
         given(random.nextInt(7)).willReturn(0);
 
         processor.resolve(selection.id());
@@ -75,7 +70,7 @@ class HandSelectionTimeoutProcessorTest {
 
     @Test
     void resolve_alreadySelectedSelection_doesNotPublishAgain() {
-        var resolved = selection().selectRandomOnExpiry(Instant.EPOCH, new Random(1), 5);
+        var resolved = selection().selectRandomOnExpiry(Instant.EPOCH, new Random(1));
         given(repository.findByIdWithLock(resolved.id())).willReturn(Optional.of(resolved));
 
         processor.resolve(resolved.id());
@@ -93,6 +88,6 @@ class HandSelectionTimeoutProcessorTest {
         var cards = IntStream.rangeClosed(1, 7)
                 .mapToObj(slot -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.I, slot))
                 .toList();
-        return HandSelection.open(new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.EPOCH, cards));
+        return HandSelection.open(new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.EPOCH, 6, cards));
     }
 }

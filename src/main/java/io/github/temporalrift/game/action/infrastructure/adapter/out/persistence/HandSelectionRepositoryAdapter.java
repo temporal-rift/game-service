@@ -41,6 +41,7 @@ class HandSelectionRepositoryAdapter implements HandSelectionRepository {
                         selection.playerId(),
                         selection.status().name(),
                         selection.selectionExpiresAt(),
+                        selection.requiredSelectionCount(),
                         objectMapper.writeValueAsString(selection.dealtCards().stream()
                                 .map(StoredHandSelectionCard::fromDomain)
                                 .toList()))
@@ -71,6 +72,7 @@ class HandSelectionRepositoryAdapter implements HandSelectionRepository {
         entity.playerId = selection.playerId();
         entity.status = selection.status().name();
         entity.selectionExpiresAt = selection.selectionExpiresAt();
+        entity.requiredSelectionCount = selection.requiredSelectionCount();
         entity.dealtCards = selection.dealtCards().stream()
                 .map(StoredHandSelectionCard::fromDomain)
                 .toList();
@@ -91,6 +93,7 @@ class HandSelectionRepositoryAdapter implements HandSelectionRepository {
                 entity.playerId,
                 HandSelectionStatus.valueOf(entity.status),
                 entity.selectionExpiresAt,
+                entity.requiredSelectionCount,
                 entity.dealtCards.stream()
                         .map(StoredHandSelectionCard::toDomain)
                         .toList(),

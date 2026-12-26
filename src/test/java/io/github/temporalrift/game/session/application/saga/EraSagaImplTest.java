@@ -105,6 +105,7 @@ class EraSagaImplTest {
                 StubExecutionEntropy.unpredictable(),
                 clock);
         lenient().when(gameRules.cardsPerDeal()).thenReturn(7);
+        lenient().when(gameRules.cardsPerHand()).thenReturn(CARDS_PER_HAND);
         lenient().when(gameRules.handSelectionTimerSeconds()).thenReturn(60);
         lenient()
                 .when(cardDealer.deal(any(UUID.class), anyInt(), anyInt()))
@@ -338,6 +339,7 @@ class EraSagaImplTest {
         var hand2 = (HandDealt) handDealtEnvelopes.get(1).payload();
         assertThat(List.of(hand1.playerId(), hand2.playerId())).containsExactlyInAnyOrderElementsOf(PLAYER_IDS);
         assertThat(hand1.cards()).hasSize(7);
+        assertThat(hand1.requiredSelectionCount()).isEqualTo(CARDS_PER_HAND);
         assertThat(hand2.cards()).hasSize(7);
     }
 

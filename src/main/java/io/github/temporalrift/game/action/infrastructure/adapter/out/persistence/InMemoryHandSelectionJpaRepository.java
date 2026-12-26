@@ -40,6 +40,7 @@ class InMemoryHandSelectionJpaRepository extends InMemoryJpaRepository<HandSelec
             UUID playerId,
             String status,
             Instant selectionExpiresAt,
+            int requiredSelectionCount,
             String dealtCards) {
         var selection = new HandSelectionJpaEntity();
         selection.id = id;
@@ -48,6 +49,7 @@ class InMemoryHandSelectionJpaRepository extends InMemoryJpaRepository<HandSelec
         selection.playerId = playerId;
         selection.status = status;
         selection.selectionExpiresAt = selectionExpiresAt;
+        selection.requiredSelectionCount = requiredSelectionCount;
         selection.dealtCards = parseJson(
                 "dealt_cards",
                 () -> objectMapper.readValue(dealtCards, new TypeReference<List<StoredHandSelectionCard>>() {}));

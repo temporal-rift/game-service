@@ -244,7 +244,7 @@ class EraSagaImpl implements EraSaga {
                 })
                 .toList();
         var expiresAt = clock.instant().plus(Duration.ofSeconds(gameRules.handSelectionTimerSeconds()));
-        var handDealt = new HandDealt(gameId, eraNumber, playerId, expiresAt, cards);
+        var handDealt = new HandDealt(gameId, eraNumber, playerId, expiresAt, gameRules.cardsPerHand(), cards);
         sagaHandoffPublisher.publish(
                 eventPublisher::publish,
                 DomainEventEnvelope.create(

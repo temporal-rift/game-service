@@ -19,9 +19,16 @@ public record HandSelection(
         UUID playerId,
         HandSelectionStatus status,
         Instant selectionExpiresAt,
+        int requiredSelectionCount,
         List<HandDealt.CardInstance> dealtCards,
         List<HandDealt.CardInstance> selectedCards,
         HandSelected.SelectionOrigin selectionOrigin) {
+
+    public HandSelection {
+        if (requiredSelectionCount < 4 || requiredSelectionCount > 6 || requiredSelectionCount > dealtCards.size()) {
+            throw new IllegalArgumentException("Invalid hand size for the pending deal");
+        }
+    }
 
     public static HandSelection open(HandDealt event) {
         return new HandSelection(
@@ -32,6 +39,7 @@ public record HandSelection(
                 event.playerId(),
                 HandSelectionStatus.OPEN,
                 event.selectionExpiresAt(),
+                event.requiredSelectionCount(),
                 List.copyOf(event.cards()),
                 List.of(),
                 null);
@@ -39,7 +47,7 @@ public record HandSelection(
 
     public HandSelection select(Set<UUID> keptCardInstanceIds, Instant now) {
         assertOpen(now);
-        if (keptCardInstanceIds.size() != 5
+        if (keptCardInstanceIds.size() != requiredSelectionCount
                 || !dealtCards.stream()
                         .map(HandDealt.CardInstance::cardInstanceId)
                         .collect(Collectors.toSet())
@@ -53,16 +61,13 @@ public record HandSelection(
                 HandSelected.SelectionOrigin.PLAYER);
     }
 
-    public HandSelection selectRandomOnExpiry(Instant now, RandomGenerator random, int handSize) {
+    public HandSelection selectRandomOnExpiry(Instant now, RandomGenerator random) {
         if (status != HandSelectionStatus.OPEN || now.isBefore(selectionExpiresAt)) {
             return this;
         }
-        if (handSize < 1 || handSize > dealtCards.size()) {
-            throw new IllegalArgumentException("Invalid hand size for the pending deal");
-        }
         // Uniform discards without replacement preserve the original order of the retained slots.
         var kept = new ArrayList<>(dealtCards);
-        while (kept.size() > handSize) {
+        while (kept.size() > requiredSelectionCount) {
             kept.remove(random.nextInt(kept.size()));
         }
         return resolved(kept, HandSelected.SelectionOrigin.TIMEOUT_RANDOM);
@@ -89,6 +94,7 @@ public record HandSelection(
                 playerId,
                 HandSelectionStatus.SELECTED,
                 selectionExpiresAt,
+                requiredSelectionCount,
                 dealtCards,
                 List.copyOf(cards),
                 origin);

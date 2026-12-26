@@ -630,7 +630,8 @@ public final class ActionPortContracts {
             var cards = IntStream.rangeClosed(1, 7)
                     .mapToObj(slot -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.II, slot))
                     .toList();
-            return HandSelection.open(new HandDealt(gameId, 1, playerId, Instant.parse("2026-08-14T00:01:00Z"), cards));
+            return HandSelection.open(
+                    new HandDealt(gameId, 1, playerId, Instant.parse("2026-08-14T00:01:00Z"), 5, cards));
         }
     }
 }
