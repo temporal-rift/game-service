@@ -177,7 +177,7 @@ class StartGameSagaImpl implements StartGameSaga {
 
         var gameDeck = buildDeck();
         // Read once: the game keeps these rules for its whole life, and GameStarted announces the same values.
-        var game = new Game(gameId, lobby.id(), gameDeck, gameRules.actionMode());
+        var game = new Game(gameId, lobby.id(), gameDeck);
         gameRepository.save(game);
 
         var playerIds = assignments.stream().map(FactionAssignment::playerId).toList();
@@ -198,7 +198,6 @@ class StartGameSagaImpl implements StartGameSaga {
                                 roster,
                                 assignments.size(),
                                 gameDeck.size(),
-                                game.actionMode(),
                                 game.objectiveMarkRules()),
                         clock));
 

@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.game.shared.application.GameEraLimits;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 
@@ -30,8 +29,7 @@ class GameServiceApplicationIT {
             @Autowired GameEditionRepository editions,
             @Autowired GameEraLimits limits) {
         var gameId = UUID.randomUUID();
-        events.publishEvent(new GameStarted(
-                gameId, UUID.randomUUID(), List.of(), 3, 30, ActionMode.TWO_SLOT, ObjectiveMarkRules.FIVE_ERAS));
+        events.publishEvent(new GameStarted(gameId, UUID.randomUUID(), List.of(), 3, 30, ObjectiveMarkRules.FIVE_ERAS));
 
         assertThat(editions.find(gameId)).contains(ObjectiveMarkRules.FIVE_ERAS);
         assertThat(limits.maxEras(gameId)).isEqualTo(5);

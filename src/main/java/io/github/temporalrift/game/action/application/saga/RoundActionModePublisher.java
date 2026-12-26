@@ -27,7 +27,7 @@ class RoundActionModePublisher {
                 "Game",
                 event.gameId(),
                 DomainEventEnvelope.SCHEMA_VERSION_V1,
-                new RoundActionModeSelected(event.gameId(), event.actionMode()),
+                new RoundActionModeSelected(event.gameId()),
                 clock));
     }
 }

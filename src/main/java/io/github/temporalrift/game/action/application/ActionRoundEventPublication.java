@@ -8,7 +8,6 @@ import io.github.temporalrift.game.action.domain.event.RoundPlanAccepted;
 import io.github.temporalrift.game.action.domain.event.RoundResolutionRequested;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
 import io.github.temporalrift.game.shared.domain.event.ActionRoundClosed;
-import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
@@ -54,7 +53,7 @@ public final class ActionRoundEventPublication {
                         DomainEventEnvelope.SCHEMA_VERSION_V1,
                         frozen,
                         clock));
-            case RoundPlanAccepted _, ForesightDeclared _, ForesightPrepared _ -> {
+            case RoundPlanAccepted _, ForesightPrepared _ -> {
                 // Internal facts are delivered only through the in-process path.
             }
             default -> throw new IllegalStateException("Unsupported action aggregate event: " + payload.getClass());

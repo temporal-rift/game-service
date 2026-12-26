@@ -29,7 +29,6 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 @Component
 class EraSagaAdvancer {
@@ -82,10 +81,7 @@ class EraSagaAdvancer {
                 .ifPresent(expected -> eraSagaRepository
                         .findByGameIdWithLock(settled.gameId())
                         .filter(state -> state.status() == expected && state.eraNumber() == settled.eraNumber())
-                        .filter(state -> gameRepository
-                                .findById(state.gameId())
-                                .filter(game -> game.actionMode() == ActionMode.TWO_SLOT)
-                                .isPresent())
+                        .filter(state -> gameRepository.findById(state.gameId()).isPresent())
                         .ifPresent(state -> advanceRound(state, settled.roundNumber())));
     }
 
@@ -123,9 +119,7 @@ class EraSagaAdvancer {
                     var game = gameRepository
                             .findByIdWithLock(gameId)
                             .orElseThrow(() -> new GameNotFoundException(gameId));
-                    if (game.objectiveMarkRules() == null
-                            || !game.resolutionApplied(banked.eraNumber())
-                            || game.status() != GameStatus.IN_PROGRESS) {
+                    if (!game.resolutionApplied(banked.eraNumber()) || game.status() != GameStatus.IN_PROGRESS) {
                         return;
                     }
                     var lobby = abandonmentProcessor.abandonDuePlayers(game);

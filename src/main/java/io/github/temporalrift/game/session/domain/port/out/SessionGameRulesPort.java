@@ -3,13 +3,10 @@ package io.github.temporalrift.game.session.domain.port.out;
 import java.util.Set;
 
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
 public interface SessionGameRulesPort extends GameRulesPort {
-
-    ActionMode actionMode();
 
     int minimumOfferedInwardCards();
 

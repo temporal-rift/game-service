@@ -11,7 +11,6 @@ import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameProgress;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 
 @Component
 class GameRepositoryAdapter implements GameRepository {
@@ -36,8 +35,7 @@ class GameRepositoryAdapter implements GameRepository {
     @Override
     public boolean hasIncompatibleActiveGame() {
         var active = GameStatus.IN_PROGRESS.name();
-        return jpaRepository.existsByStatusAndActionMode(active, ActionMode.SINGLE_SLOT.name())
-                || jpaRepository.existsByStatusAndObjectiveMarkRulesIsNull(active);
+        return jpaRepository.existsByStatusAndObjectiveMarkRulesIsNull(active);
     }
 
     @Override
@@ -50,7 +48,6 @@ class GameRepositoryAdapter implements GameRepository {
         entity.setId(game.id());
         entity.setLobbyId(game.lobbyId());
         entity.setStatus(game.status().name());
-        entity.setActionMode(game.actionMode().name());
         entity.setObjectiveMarkRules(game.objectiveMarkRules());
         entity.setEraCounter(game.eraCounter());
         entity.setCollapsePending(game.collapsePending());
@@ -83,7 +80,6 @@ class GameRepositoryAdapter implements GameRepository {
                                         DrawnEventEmbeddable::eventId, DrawnEventEmbeddable::toDrawnFutureEvent)),
                         GameStatus.valueOf(entity.getStatus()),
                         entity.getResolutionAppliedEra(),
-                        ActionMode.valueOf(entity.getActionMode()),
                         entity.getObjectiveMarkRules()));
     }
 }

@@ -6,7 +6,7 @@ Spring Modulith service that owns the full game lifecycle: lobby management, gam
 
 New two-slot games pin five eras and at most one mark per player per era in
 `GameStarted.objectiveMarkRules`. The saved edition determines the limit after recovery.
-An in-progress game without a saved edition prevents startup, even if it already used two slots.
+An in-progress game without a saved edition prevents startup.
 The last remaining player wins with the marks already banked in the ledger. An empty
 ledger means zero marks. A missing ledger prevents publication of the result.
 Action validation, special availability, scoring, and objective progress read the same
@@ -141,8 +141,7 @@ a profile that cannot meet the minimum is rejected. Players can keep any five of
 Timeout selection remains a uniformly random five-card subset. Re-delivery of an era start
 retains the original offer.
 
-`game.rules.action-mode` defaults to `TWO_SLOT`. A single-slot override or an in-progress
-single-slot game prevents startup. Round closure sends the frozen plans to Timeline.
+Each round sends frozen two-slot plans to Timeline after closure.
 Session waits for settlement before advancing the round.
 
 ## Build and test

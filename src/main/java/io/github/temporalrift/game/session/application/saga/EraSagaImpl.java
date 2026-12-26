@@ -103,17 +103,11 @@ class EraSagaImpl implements EraSaga {
 
         try {
             var drawnIds = game.startEra(carryOverEvents.size(), gameRules.eventsPerEra(playerIds.size()));
-            var freshDraw = toFreshFutureEvents(eraNumber, drawnIds, game.objectiveMarkRules() != null);
+            var freshDraw = toFreshFutureEvents(eraNumber, drawnIds);
             game.recordDrawnEvents(freshDraw.eventIdToDrawnEvent());
             gameRepository.save(game);
 
             publishEventsDrawn(game, gameId, eraNumber, freshDraw.events(), carryOverEvents);
-            if (game.objectiveMarkRules() != null) {
-                return;
-            }
-            playerIds.forEach(playerId -> publishHandDealt(game, gameId, eraNumber, playerId));
-
-            stateManager.advanceTo(gameId, EraSagaStatus.WAITING_HAND_SELECTION);
         } catch (InsufficientDeckException e) {
             log.warn("Deck exhausted for game {} era {} — ending game abnormally", gameId, eraNumber, e);
             stateManager.fail(gameId);
@@ -138,9 +132,7 @@ class EraSagaImpl implements EraSaga {
         var era = opening.eraNumber();
         stateManager.pendingOpening(gameId, era).ifPresent(state -> {
             var game = gameRepository.findByIdWithLock(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
-            if (game.status() == GameStatus.IN_PROGRESS
-                    && game.eraCounter() == era
-                    && game.objectiveMarkRules() != null) {
+            if (game.status() == GameStatus.IN_PROGRESS && game.eraCounter() == era) {
                 state.playerIds().forEach(player -> publishHandDealt(game, gameId, era, player));
                 stateManager.advanceTo(gameId, EraSagaStatus.WAITING_HAND_SELECTION);
             }
@@ -173,7 +165,7 @@ class EraSagaImpl implements EraSaga {
      * Returns the resulting {@code eventId -> DrawnFutureEvent} mapping alongside the events so the
      * caller can record it on {@link Game} for later carry-over lookups.
      */
-    private FreshDraw toFreshFutureEvents(int eraNumber, List<UUID> ids, boolean objective) {
+    private FreshDraw toFreshFutureEvents(int eraNumber, List<UUID> ids) {
         var eventIdToDrawnEvent = new HashMap<UUID, DrawnFutureEvent>();
         var events = futureEventCatalog.findByEventIds(ids).stream()
                 .map(def -> {
@@ -183,7 +175,7 @@ class EraSagaImpl implements EraSaga {
                             .mapToObj(index -> entropy.identity(IdentityKind.DRAWN_OUTCOME, catalogEvent.slot(index)))
                             .toList();
                     eventIdToDrawnEvent.put(eventId, new DrawnFutureEvent(def.eventId(), outcomeIds));
-                    return toFutureEvent(eventId, outcomeIds, def, CarryOverState.FRESH, objective);
+                    return toFutureEvent(eventId, outcomeIds, def, CarryOverState.FRESH);
                 })
                 .toList();
         return new FreshDraw(events, Map.copyOf(eventIdToDrawnEvent));
@@ -215,18 +207,13 @@ class EraSagaImpl implements EraSaga {
                             carryOverEvent.eventId(),
                             drawnEvent.outcomeIds(),
                             definitionsByCardId.get(drawnEvent.cardId()),
-                            carryOverEvent.carryOverState(),
-                            game.objectiveMarkRules() != null);
+                            carryOverEvent.carryOverState());
                 })
                 .toList();
     }
 
     private EventsDrawn.FutureEvent toFutureEvent(
-            UUID eventId,
-            List<UUID> outcomeIds,
-            FutureEventDefinition definition,
-            CarryOverState carryOverState,
-            boolean objective) {
+            UUID eventId, List<UUID> outcomeIds, FutureEventDefinition definition, CarryOverState carryOverState) {
         if (definition == null) {
             throw new IllegalStateException("Missing future event definition for carry-over event " + eventId);
         }
@@ -236,11 +223,8 @@ class EraSagaImpl implements EraSaga {
                         outcomeIds.get(i),
                         catalogOutcomes.get(i).description(),
                         catalogOutcomes.get(i).probability(),
-                        objective ? i : null))
+                        i))
                 .toList();
-        if (!objective) {
-            return new EventsDrawn.FutureEvent(eventId, definition.title(), outcomes, carryOverState);
-        }
         return new EventsDrawn.FutureEvent(
                 eventId,
                 definition.title(),
@@ -252,7 +236,7 @@ class EraSagaImpl implements EraSaga {
     }
 
     private void publishHandDealt(Game game, UUID gameId, int eraNumber, UUID playerId) {
-        var dealtCards = cardDealer.deal(playerId, eraNumber, gameRules.cardsPerDeal(), game.actionMode());
+        var dealtCards = cardDealer.deal(playerId, eraNumber, gameRules.cardsPerDeal());
         var cards = IntStream.range(0, dealtCards.size())
                 .mapToObj(index -> {
                     var card = dealtCards.get(index);

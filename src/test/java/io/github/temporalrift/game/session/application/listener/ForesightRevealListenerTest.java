@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.session.application.listener;
 
+import static io.github.temporalrift.game.session.domain.game.GameFixtures.resolvedGame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -36,11 +37,9 @@ import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
-import io.github.temporalrift.game.shared.domain.event.ForesightDeclared;
 import io.github.temporalrift.game.shared.domain.event.ForesightPrepared;
 import io.github.temporalrift.game.shared.domain.event.ForesightRevealed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.EventTheme;
 
 @ExtendWith(MockitoExtension.class)
@@ -74,10 +73,6 @@ class ForesightRevealListenerTest {
                 gameRepository, lobbyRepository, catalog, reveals, eventPublisher, gameRules, clock);
     }
 
-    private void givenStandardRules() {
-        given(gameRules.maxEras()).willReturn(5);
-    }
-
     private void givenDealRules() {
         givenTableOf(3);
     }
@@ -95,8 +90,7 @@ class ForesightRevealListenerTest {
     }
 
     @Test
-    void onForesightDeclared_previewsAsManyEventsAsTheTableDraws() {
-        givenStandardRules();
+    void prepare_previewsAsManyEventsAsTheTableDraws() {
         // Four events for five players, so the preview follows the configured count, not the player count.
         givenTableOf(5, 4);
         var gameId = UUID.randomUUID();
@@ -108,7 +102,7 @@ class ForesightRevealListenerTest {
         given(reveals.saveIfAbsent(any())).willReturn(true);
         given(catalog.findByEventIds(deck.subList(0, 4))).willReturn(definitions(deck.subList(0, 4)));
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 2, viewer, null));
 
         var reveal = ArgumentCaptor.forClass(ForesightReveal.class);
         then(reveals).should().saveIfAbsent(reveal.capture());
@@ -116,8 +110,7 @@ class ForesightRevealListenerTest {
     }
 
     @Test
-    void onForesightDeclared_deliversTheDeckOrderedPreviewToTheViewerOnly() {
-        givenStandardRules();
+    void prepare_deliversTheDeckOrderedPreviewToTheViewerOnly() {
         givenDealRules();
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
@@ -128,7 +121,7 @@ class ForesightRevealListenerTest {
         given(reveals.saveIfAbsent(any())).willReturn(true);
         given(catalog.findByEventIds(deck.subList(0, 3))).willReturn(definitions(deck.subList(0, 3)));
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 2, viewer, null));
 
         var reveal = ArgumentCaptor.forClass(ForesightReveal.class);
         then(reveals).should().saveIfAbsent(reveal.capture());
@@ -156,8 +149,7 @@ class ForesightRevealListenerTest {
     }
 
     @Test
-    void onForesightDeclared_inTheFinalEra_storesADefinedEmptyResult() {
-        givenStandardRules();
+    void prepare_inTheFinalEra_storesADefinedEmptyResult() {
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
         var game = gameAtEra(gameId, deck(3), 5);
@@ -165,7 +157,7 @@ class ForesightRevealListenerTest {
         given(reveals.findByGameIdAndEraNumberAndPlayerId(gameId, 5, viewer)).willReturn(Optional.empty());
         given(reveals.saveIfAbsent(any())).willReturn(true);
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 5, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 5, viewer, null));
 
         var reveal = ArgumentCaptor.forClass(ForesightReveal.class);
         then(reveals).should().saveIfAbsent(reveal.capture());
@@ -181,13 +173,13 @@ class ForesightRevealListenerTest {
     }
 
     @Test
-    void onForesightDeclared_redelivered_revealsOnceAndLeavesTheDeckUnchanged() {
+    void prepare_redelivered_revealsOnceAndLeavesTheDeckUnchanged() {
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
         var stored = new ForesightReveal(gameId, 2, viewer, 3, List.of(UUID.randomUUID()), null);
         given(reveals.findByGameIdAndEraNumberAndPlayerId(gameId, 2, viewer)).willReturn(Optional.of(stored));
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 2, viewer, null));
 
         then(reveals).should(never()).saveIfAbsent(any());
         then(eventPublisher).should(never()).publish(any());
@@ -195,12 +187,11 @@ class ForesightRevealListenerTest {
     }
 
     @Test
-    void onForesightDeclared_unknownGame_publishesNothing() {
+    void prepare_unknownGame_publishesNothing() {
         var gameId = UUID.randomUUID();
         given(gameRepository.findById(gameId)).willReturn(Optional.empty());
 
-        listener.onForesightDeclared(
-                new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        listener.prepare(new ForesightPrepared(gameId, 2, UUID.randomUUID(), null));
 
         then(reveals).should(never()).saveIfAbsent(any());
         then(eventPublisher).should(never()).publish(any());
@@ -208,7 +199,6 @@ class ForesightRevealListenerTest {
 
     @Test
     void revealedPreview_matchesTheSubsequentDraw() {
-        givenStandardRules();
         givenDealRules();
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
@@ -219,7 +209,7 @@ class ForesightRevealListenerTest {
         given(reveals.saveIfAbsent(any())).willReturn(true);
         given(catalog.findByEventIds(deck.subList(0, 3))).willReturn(definitions(deck.subList(0, 3)));
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 2, viewer, null));
 
         var reveal = ArgumentCaptor.forClass(ForesightReveal.class);
         then(reveals).should().saveIfAbsent(reveal.capture());
@@ -228,13 +218,13 @@ class ForesightRevealListenerTest {
     }
 
     @Test
-    void onForesightDeclared_staleDeclarationForAPastEra_publishesNothing() {
+    void prepare_staleDeclarationForAPastEra_publishesNothing() {
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
         var game = gameAtEra(gameId, deck(6), 3);
         given(gameRepository.findById(gameId)).willReturn(Optional.of(game));
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 2, viewer, null));
 
         then(reveals).should(never()).saveIfAbsent(any());
         then(eventPublisher).should(never()).publish(any());
@@ -242,7 +232,6 @@ class ForesightRevealListenerTest {
 
     @Test
     void revealedPreview_matchesTheFreshPrefixWhenTheNextEraCarriesOver() {
-        givenStandardRules();
         givenDealRules();
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
@@ -253,7 +242,7 @@ class ForesightRevealListenerTest {
         given(reveals.saveIfAbsent(any())).willReturn(true);
         given(catalog.findByEventIds(deck.subList(0, 3))).willReturn(definitions(deck.subList(0, 3)));
 
-        listener.onForesightDeclared(new ForesightDeclared(gameId, 2, 1, UUID.randomUUID(), UUID.randomUUID(), viewer));
+        listener.prepare(new ForesightPrepared(gameId, 2, viewer, null));
 
         var reveal = ArgumentCaptor.forClass(ForesightReveal.class);
         then(reveals).should().saveIfAbsent(reveal.capture());
@@ -264,12 +253,11 @@ class ForesightRevealListenerTest {
 
     @Test
     void objectivePreviewBindsCatalogOrderOnlyForTheViewer() {
-        given(gameRules.maxEras()).willReturn(1);
         givenDealRules();
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
         var deck = deck(4);
-        var game = new Game(gameId, UUID.randomUUID(), deck, ActionMode.TWO_SLOT);
+        var game = new Game(gameId, UUID.randomUUID(), deck);
         game.startEra(0, 1);
         var preview = deck.subList(1, 4);
         var printed = definitions(preview);
@@ -291,8 +279,7 @@ class ForesightRevealListenerTest {
     }
 
     private static Game gameAtEra(UUID gameId, List<UUID> deck, int eraNumber) {
-        return Game.reconstitute(
-                gameId, UUID.randomUUID(), new ArrayList<>(deck), eraNumber, 0, GameStatus.IN_PROGRESS);
+        return resolvedGame(gameId, UUID.randomUUID(), new ArrayList<>(deck), eraNumber, 0, GameStatus.IN_PROGRESS);
     }
 
     private static List<UUID> deck(int size) {

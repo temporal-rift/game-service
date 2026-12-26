@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -218,10 +217,6 @@ public class ActionRound extends AggregateRoot {
         status = RoundStatus.CLOSED;
         registerEvent(freeze(skippedPlayerIds));
         recordPreparation();
-        liveActions().stream()
-                .map(action -> action.scoringFact(gameId, eraNumber, roundNumber))
-                .flatMap(Optional::stream)
-                .forEach(this::registerEvent);
         registerEvent(
                 new ActionRoundClosed(gameId, eraNumber, roundNumber, closedReason, this.submittedActions.size()));
 

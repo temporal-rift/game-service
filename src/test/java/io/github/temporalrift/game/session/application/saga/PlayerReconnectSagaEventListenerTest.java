@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.session.application.saga;
 
+import static io.github.temporalrift.game.session.domain.game.GameFixtures.resolvedGame;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
@@ -162,7 +163,7 @@ class PlayerReconnectSagaEventListenerTest {
         var listener = new PlayerReconnectSagaEventListener(
                 saga, timerScheduler, stateManager, gameRepository, lobbyRepository);
         var event = new PlayerDisconnectedApplicationEvent(GAME_ID, PLAYER_ID);
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 0, GameStatus.ENDED_BY_WIN);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 2, 0, GameStatus.ENDED_BY_WIN);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(game));
 
         // when

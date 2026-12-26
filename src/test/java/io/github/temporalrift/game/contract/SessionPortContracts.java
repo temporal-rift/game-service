@@ -44,9 +44,9 @@ import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.StartGameSagaState;
 import io.github.temporalrift.game.session.domain.saga.StartGameSagaStatus;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 /** The session module's persisted driven ports, one contract each. */
 public final class SessionPortContracts {
@@ -185,22 +185,23 @@ public final class SessionPortContracts {
             var loaded = repository.findById(id).orElseThrow();
             assertThat(loaded.status()).isEqualTo(GameStatus.IN_PROGRESS);
             assertThat(loaded.eraCounter()).isEqualTo(1);
-            assertThat(loaded.actionMode()).isEqualTo(ActionMode.SINGLE_SLOT);
+            assertThat(loaded.objectiveMarkRules()).isEqualTo(ObjectiveMarkRules.FIVE_ERAS);
             assertThat(loaded.eventDeck()).containsExactlyElementsOf(game.eventDeck());
         }
 
         @Test
-        default void game_roundTripsPinnedTwoSlotMode() {
+        default void game_preservesEditionAcrossEraUpdates() {
             var repository = port(GameRepository.class);
             var id = UUID.randomUUID();
-            var game = new Game(id, UUID.randomUUID(), eventIds(15), ActionMode.TWO_SLOT);
+            var game = new Game(id, UUID.randomUUID(), eventIds(15));
 
             repository.save(game);
             var loaded = repository.findById(id).orElseThrow();
             loaded.startEra(0, 3);
             repository.save(loaded);
 
-            assertThat(repository.findById(id).orElseThrow().actionMode()).isEqualTo(ActionMode.TWO_SLOT);
+            assertThat(repository.findById(id).orElseThrow().objectiveMarkRules())
+                    .isEqualTo(ObjectiveMarkRules.FIVE_ERAS);
         }
 
         @Test

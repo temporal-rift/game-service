@@ -70,8 +70,8 @@ class ActionEventPublisherAdapter implements ActionEventPublisher {
             case RoundActionModeSelected payload ->
                 outboundEvents.publish(
                         "RoundActionModeSelected",
-                        outboundEvents.toContract(
-                                payload, GeneratedChannelContract.RoundActionModeSelectedPayload.class),
+                        new GeneratedChannelContract.RoundActionModeSelectedPayload(
+                                payload.gameId(), GeneratedChannelContract.ActionMode.TWO_SLOT),
                         event);
             case DeclarationWindowOpened payload ->
                 outboundEvents.publish("DeclarationWindowOpened", mapper.toWire(payload), event);

@@ -27,7 +27,6 @@ import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -89,7 +88,6 @@ class SessionRulesPropertiesTest {
                 2,
                 Set.of(),
                 PROBABILITY,
-                ActionMode.TWO_SLOT,
                 new SessionRulesProperties.ObjectiveMarks(2));
     }
 
@@ -145,7 +143,6 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.TWO_SLOT,
                         new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("cards-per-deal must be greater than or equal to cards-per-hand");
     }
@@ -181,7 +178,6 @@ class SessionRulesPropertiesTest {
                                 CardType.SCAN,
                                 CardType.COLLIDE),
                         PROBABILITY,
-                        ActionMode.TWO_SLOT,
                         new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("hand-deal-forced-types must not exceed cards-per-deal");
     }
@@ -209,7 +205,6 @@ class SessionRulesPropertiesTest {
                                 2,
                                 Set.of(),
                                 PROBABILITY,
-                                ActionMode.TWO_SLOT,
                                 new SessionRulesProperties.ObjectiveMarks(2))
                         .declarationTimerSeconds(7))
                 .isEqualTo(120);
@@ -330,7 +325,7 @@ class SessionRulesPropertiesTest {
 
     @Test
     void objectiveModeBindsDefaultAndRejectsImpossibleMinimum() {
-        var source = minimalRules().withProperty("game.rules.action-mode", "TWO_SLOT");
+        var source = minimalRules();
         assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(2);
         source.setProperty("game.rules.objective-marks.minimum-offered-inward-cards", "3");
         assertThat(bindValidated(source).minimumOfferedInwardCards()).isEqualTo(3);
@@ -342,16 +337,6 @@ class SessionRulesPropertiesTest {
     }
 
     @Test
-    void defaultGamesRequirePlansAndRejectAnUnsupportedOverride() {
-        var source = minimalRules();
-        assertThat(bindValidated(source).actionMode()).isEqualTo(ActionMode.TWO_SLOT);
-        source.setProperty("game.rules.action-mode", "SINGLE_SLOT");
-        assertThatThrownBy(() -> bindValidated(source))
-                .isInstanceOf(BindException.class)
-                .hasRootCauseMessage("game.rules.action-mode must be TWO_SLOT");
-    }
-
-    @Test
     void startupRefusesToResumeIncompatibleGames() {
         var games = mock(GameRepository.class);
         var validation = new ActiveGameValidation(games);
@@ -359,7 +344,7 @@ class SessionRulesPropertiesTest {
         given(games.hasIncompatibleActiveGame()).willReturn(true);
         assertThatThrownBy(validation::afterSingletonsInstantiated)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Cannot resume games without two slots and objective mark rules");
+                .hasMessageContaining("Cannot resume games without objective mark rules");
     }
 
     private static SessionRulesProperties bindValidated(MockPropertySource source) {
@@ -427,7 +412,6 @@ class SessionRulesPropertiesTest {
                         2,
                         Set.of(),
                         PROBABILITY,
-                        ActionMode.TWO_SLOT,
                         new SessionRulesProperties.ObjectiveMarks(2)))
                 .withMessage("declaration-timer-seconds must contain only positive values");
     }

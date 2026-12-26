@@ -1,5 +1,6 @@
 package io.github.temporalrift.game.session.application.saga;
 
+import static io.github.temporalrift.game.session.domain.game.GameFixtures.resolvedGame;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
@@ -232,7 +233,7 @@ class PlayerReconnectSagaImplTest {
     }
 
     private Game stubGameWithLock(GameStatus status) {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 0, status);
+        var game = resolvedGame(GAME_ID, LOBBY_ID, List.of(), 2, 0, status);
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
         return game;
     }

@@ -40,6 +40,8 @@ import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
+import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 
 @GameServiceIntegrationTest
 class EraSagaBandsIT {
@@ -49,6 +51,9 @@ class EraSagaBandsIT {
 
     @Autowired
     GameRepository games;
+
+    @Autowired
+    GameEditionRepository editions;
 
     @Autowired
     LobbyRepository lobbies;
@@ -182,7 +187,8 @@ class EraSagaBandsIT {
         var joinedAt = Instant.parse("2026-01-01T00:00:00Z");
         transactions.executeWithoutResult(_ -> {
             // Opening a round resolves the participants who have not abandoned from the game's lobby.
-            games.save(new Game(gameId, lobbyId, List.of(UUID.randomUUID()), rules.actionMode()));
+            editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
+            games.save(new Game(gameId, lobbyId, List.of(UUID.randomUUID())));
             lobbies.save(new Lobby(
                     lobbyId,
                     gameId,

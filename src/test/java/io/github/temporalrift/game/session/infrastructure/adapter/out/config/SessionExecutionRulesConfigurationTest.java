@@ -45,7 +45,6 @@ class SessionExecutionRulesConfigurationTest {
     @Test
     void objectiveRulesValidateTheEffectiveDealAndNameTheMinimum() {
         var rules = new HashMap<>(ExecutionRulesFixture.rules());
-        rules.put("game.rules.action-mode", "TWO_SLOT");
         rules.put("game.rules.objective-marks.minimum-offered-inward-cards", 3);
         var served = configuration.executionSessionRules(contextWith(rules), null, validator);
         assertThat(served.minimumOfferedInwardCards()).isEqualTo(3);

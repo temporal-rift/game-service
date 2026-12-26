@@ -49,7 +49,6 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveEraSettled;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
@@ -212,7 +211,7 @@ class ObjectiveSettlementIT {
                         3,
                         5,
                         Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))));
-        var game = new Game(gameId, lobbyId, List.of(), ActionMode.TWO_SLOT);
+        var game = new Game(gameId, lobbyId, List.of());
         for (int i = 1; i <= 5; i++) {
             game.startEra(0, 0);
         }

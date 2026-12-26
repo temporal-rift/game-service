@@ -12,7 +12,6 @@ import tools.jackson.databind.ObjectMapper;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.RoundResolutionSettledPayload;
 import io.github.temporalrift.game.session.application.saga.RoundResolutionSettledApplicationEvent;
-import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.MessagePayloads;
 import io.github.temporalrift.game.shared.infrastructure.adapter.in.kafka.TimelineEventEnvelope;
@@ -55,8 +54,7 @@ public class RoundResolutionSettledKafkaConsumer {
                 || payload.eraNumber() < 1
                 || payload.roundNumber() < 1
                 || payload.roundNumber() > 3
-                || payload.actionMode() == null
-                || !ActionMode.TWO_SLOT.name().equals(payload.actionMode().name())) {
+                || payload.actionMode() != GeneratedChannelContract.ActionMode.TWO_SLOT) {
             throw new IllegalArgumentException("Round settlement acknowledgement has an invalid coordinate or mode");
         }
         if (envelope.matchesGameId(payload.gameId())) {
