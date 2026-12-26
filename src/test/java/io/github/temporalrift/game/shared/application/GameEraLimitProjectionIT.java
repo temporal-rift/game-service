@@ -15,7 +15,6 @@ import io.github.temporalrift.game.PersistenceIntegrationTest;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 
@@ -42,14 +41,6 @@ class GameEraLimitProjectionIT {
     }
 
     private static GameStarted started(ObjectiveMarkRules edition) {
-        return new GameStarted(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                List.of(),
-                3,
-                30,
-                GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(), false, 20),
-                ActionMode.TWO_SLOT,
-                edition);
+        return new GameStarted(UUID.randomUUID(), UUID.randomUUID(), List.of(), 3, 30, ActionMode.TWO_SLOT, edition);
     }
 }

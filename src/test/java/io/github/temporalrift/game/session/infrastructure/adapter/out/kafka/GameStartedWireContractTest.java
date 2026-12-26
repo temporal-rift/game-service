@@ -16,7 +16,6 @@ import io.github.temporalrift.game.shared.domain.event.GameEnded;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 class GameStartedWireContractTest {
 
@@ -65,7 +64,6 @@ class GameStartedWireContractTest {
                 List.of(new GameStarted.Player(UUID.randomUUID(), "Ada")),
                 1,
                 30,
-                GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(), true, 25),
                 ActionMode.TWO_SLOT,
                 rules);
     }

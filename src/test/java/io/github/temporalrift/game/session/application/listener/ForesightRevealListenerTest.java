@@ -42,7 +42,6 @@ import io.github.temporalrift.game.shared.domain.event.ForesightRevealed;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.EventTheme;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
 class ForesightRevealListenerTest {
@@ -270,7 +269,7 @@ class ForesightRevealListenerTest {
         var gameId = UUID.randomUUID();
         var viewer = UUID.randomUUID();
         var deck = deck(4);
-        var game = new Game(gameId, UUID.randomUUID(), deck, StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var game = new Game(gameId, UUID.randomUUID(), deck, ActionMode.TWO_SLOT);
         game.startEra(0, 1);
         var preview = deck.subList(1, 4);
         var printed = definitions(preview);

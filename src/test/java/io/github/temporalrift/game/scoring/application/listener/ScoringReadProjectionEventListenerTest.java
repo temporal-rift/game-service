@@ -15,8 +15,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
 import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
+import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 
 @ExtendWith(MockitoExtension.class)
 class ScoringReadProjectionEventListenerTest {
@@ -48,7 +49,8 @@ class ScoringReadProjectionEventListenerTest {
                 List.of(new GameStarted.Player(PLAYER_ID, "Ada"), new GameStarted.Player(other, "Ben")),
                 2,
                 30,
-                GameStarted.VictoryRules.of(StandingsFormat.TOTAL, List.of(2, 1), true, 20)));
+                ActionMode.TWO_SLOT,
+                ObjectiveMarkRules.FIVE_ERAS));
 
         then(playerRepository).should().upsertPlayer(GAME_ID, PLAYER_ID, "Ada", 1);
         then(playerRepository).should().upsertPlayer(GAME_ID, other, "Ben", 2);

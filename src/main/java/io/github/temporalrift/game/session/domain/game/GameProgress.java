@@ -8,7 +8,6 @@ import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /** The mutable state of an in-progress or ended {@link Game}, reconstituted from persistence. */
 public record GameProgress(
@@ -19,31 +18,8 @@ public record GameProgress(
         Map<UUID, DrawnFutureEvent> drawnEvents,
         GameStatus status,
         int resolutionAppliedEra,
-        StandingsFormat standingsFormat,
         ActionMode actionMode,
         ObjectiveMarkRules objectiveMarkRules) {
-
-    public GameProgress(
-            int eraCounter,
-            Set<UUID> cascadedEventIds,
-            boolean collapsePending,
-            List<PendingCarryOverEvent> pendingCarryOverEvents,
-            Map<UUID, DrawnFutureEvent> drawnEvents,
-            GameStatus status,
-            int resolutionAppliedEra,
-            StandingsFormat standingsFormat) {
-        this(
-                eraCounter,
-                cascadedEventIds,
-                collapsePending,
-                pendingCarryOverEvents,
-                drawnEvents,
-                status,
-                resolutionAppliedEra,
-                standingsFormat,
-                ActionMode.SINGLE_SLOT,
-                null);
-    }
 
     public GameProgress(
             int eraCounter,
@@ -61,7 +37,8 @@ public record GameProgress(
                 drawnEvents,
                 status,
                 resolutionAppliedEra,
-                StandingsFormat.TOTAL);
+                ActionMode.SINGLE_SLOT,
+                null);
     }
 
     public GameProgress(
@@ -80,7 +57,6 @@ public record GameProgress(
                 List.copyOf(Objects.requireNonNull(pendingCarryOverEvents, "pendingCarryOverEvents must not be null"));
         drawnEvents = Map.copyOf(Objects.requireNonNull(drawnEvents, "drawnEvents must not be null"));
         Objects.requireNonNull(status, "status must not be null");
-        Objects.requireNonNull(standingsFormat, "standingsFormat must not be null");
         Objects.requireNonNull(actionMode, "actionMode must not be null");
         if (objectiveMarkRules != null && actionMode != ActionMode.TWO_SLOT) {
             throw new IllegalArgumentException("Objective marks require two-slot play");

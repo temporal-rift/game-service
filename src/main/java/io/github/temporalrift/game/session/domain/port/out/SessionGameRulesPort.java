@@ -2,7 +2,6 @@ package io.github.temporalrift.game.session.domain.port.out;
 
 import java.util.Set;
 
-import io.github.temporalrift.game.session.domain.ending.StabilizationThresholds;
 import io.github.temporalrift.game.session.domain.futureevent.ProbabilityBounds;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -29,13 +28,9 @@ public interface SessionGameRulesPort extends GameRulesPort {
 
     int cardsPerDeal();
 
-    int winScoreThreshold();
-
     int reconnectGracePeriodSeconds();
 
     int handSelectionTimerSeconds();
-
-    StabilizationThresholds stabilizationThresholds();
 
     /** The probability floor and ceiling timeline enforces, against which catalog cards are validated. */
     ProbabilityBounds probabilityBounds();

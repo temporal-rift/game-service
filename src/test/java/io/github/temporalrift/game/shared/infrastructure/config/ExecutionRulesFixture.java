@@ -20,7 +20,6 @@ public final class ExecutionRulesFixture {
         rules.put("game.rules.events-per-era.5", 5);
         rules.put("game.rules.cards-per-hand", 5);
         rules.put("game.rules.cards-per-deal", 7);
-        rules.put("game.rules.win-score-threshold", 20);
         rules.put("game.rules.reconnect-grace-period-seconds", 30);
         rules.put("game.rules.action-round-timer-seconds.3", 60);
         rules.put("game.rules.action-round-timer-seconds.4", 45);
@@ -36,8 +35,6 @@ public final class ExecutionRulesFixture {
         rules.put("game.rules.card-grade-weights.I", 60);
         rules.put("game.rules.card-grade-weights.II", 30);
         rules.put("game.rules.card-grade-weights.III", 10);
-        rules.put("game.rules.stabilization.prophet-written-resolutions", 3);
-        rules.put("game.rules.stabilization.weaver-active-chain-links", 2);
         rules.put(
                 "game.rules.once-era-budgeted-specials",
                 List.of("ANNIHILATE", "SEAL", "CORRUPT", "MIMIC", "REWEAVE", "REWRITE"));
@@ -47,11 +44,6 @@ public final class ExecutionRulesFixture {
         rules.put("game.rules.hand-deal-forced-types", List.of());
         rules.put("game.rules.probability.floor", 0);
         rules.put("game.rules.probability.ceiling", 90);
-        rules.put("game.rules.victory.eraser-annihilations", 4);
-        rules.put("game.rules.victory.prophet-written-resolutions", 4);
-        rules.put("game.rules.victory.revisionist-successful-eras", 3);
-        rules.put("game.rules.victory.weaver-chain-length", 3);
-        rules.put("game.rules.victory.activist-consecutive-declarations", 3);
         return rules;
     }
 

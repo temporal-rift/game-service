@@ -47,7 +47,6 @@ import io.github.temporalrift.game.session.domain.saga.StartGameSagaStatus;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /** The session module's persisted driven ports, one contract each. */
 public final class SessionPortContracts {
@@ -194,7 +193,7 @@ public final class SessionPortContracts {
         default void game_roundTripsPinnedTwoSlotMode() {
             var repository = port(GameRepository.class);
             var id = UUID.randomUUID();
-            var game = new Game(id, UUID.randomUUID(), eventIds(15), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+            var game = new Game(id, UUID.randomUUID(), eventIds(15), ActionMode.TWO_SLOT);
 
             repository.save(game);
             var loaded = repository.findById(id).orElseThrow();

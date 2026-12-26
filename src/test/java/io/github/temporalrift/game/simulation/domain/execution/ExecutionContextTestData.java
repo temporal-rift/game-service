@@ -11,7 +11,8 @@ public final class ExecutionContextTestData {
 
     public static final UUID CASE_KEY = UUID.fromString("c0ffee00-0000-4000-8000-000000000001");
     public static final String MANIFEST_DIGEST = "a".repeat(64);
-    public static final EffectiveRules RULES = new EffectiveRules(Map.of("game.rules.win-score-threshold", 20));
+    public static final EffectiveRules RULES =
+            new EffectiveRules(Map.of("game.rules.reconnect-grace-period-seconds", 20));
     public static final String RULES_DIGEST = RULES.digest();
     public static final Instant START = Instant.parse("2026-03-01T10:00:00Z");
     public static final UUID PLAYER_0 = UUID.fromString("00000000-0000-4000-8000-000000000010");

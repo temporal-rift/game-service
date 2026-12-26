@@ -51,7 +51,6 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.EventTheme;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.StubExecutionEntropy;
 
 @ExtendWith(MockitoExtension.class)
@@ -246,7 +245,7 @@ class EraSagaImplTest {
     @Test
     void objectiveDrawKeepsDeckOrderAndOriginalOutcomeCoordinatesOnCarryWithoutAMatch() {
         var deck = buildDeck(4);
-        var game = new Game(GAME_ID, LOBBY_ID, deck, StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, deck, ActionMode.TWO_SLOT);
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
         given(gameRules.eventsPerEra(PLAYER_IDS.size())).willReturn(2);
         given(futureEventCatalog.findByEventIds(any()))

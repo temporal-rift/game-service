@@ -61,7 +61,6 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -128,13 +127,12 @@ class EraSagaAdvancerTest {
                         inv.getArgument(3)));
         lenient()
                 .when(gameRepository.findById(GAME_ID))
-                .thenReturn(Optional.of(
-                        new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT)));
+                .thenReturn(Optional.of(new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT)));
         lenient().when(lobbyRepository.findByIdWithLock(LOBBY_ID)).thenReturn(Optional.of(lobby()));
     }
 
     private Game objectiveGame() {
-        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.ERA_PLACEMENT, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
         game.startEra(0, 0);
         game.markResolutionApplied(1);
         givenMutableState(
@@ -226,7 +224,7 @@ class EraSagaAdvancerTest {
     void twoSlotSettlementAdvancesOnceAndRejectsLegacyMode() {
         givenMutableState(new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_ROUND_1, PLAYER_IDS));
         var legacy = new Game(GAME_ID, LOBBY_ID, List.of());
-        var twoSlot = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var twoSlot = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
         given(gameRepository.findById(GAME_ID)).willReturn(Optional.of(legacy), Optional.of(twoSlot));
         var settled = new RoundResolutionSettledApplicationEvent(GAME_ID, 1, 1);
         advancer.handleRoundSettled(settled);
@@ -400,7 +398,7 @@ class EraSagaAdvancerTest {
         // given
         var state = new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_SCORES, PLAYER_IDS);
         given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(state));
-        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.ERA_PLACEMENT, ActionMode.TWO_SLOT);
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), ActionMode.TWO_SLOT);
         game.startEra(0, 0);
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
 

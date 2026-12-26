@@ -8,7 +8,6 @@ import org.springframework.context.annotation.Primary;
 
 import io.github.temporalrift.game.scoring.domain.port.out.ForesightRulesPort;
 import io.github.temporalrift.game.scoring.domain.port.out.ParadoxRulesPort;
-import io.github.temporalrift.game.scoring.domain.port.out.VictoryRulesPort;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRules;
 import io.github.temporalrift.game.shared.domain.port.out.ExecutionRulesValidator;
 import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesBinding;
@@ -16,13 +15,6 @@ import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesBi
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "game.simulation.enabled", havingValue = "true")
 class ScoringExecutionRulesConfiguration {
-
-    @Bean
-    @Primary
-    VictoryRulesPort executionVictoryRules(
-            ExecutionRules active, VictoryRulesProperties deployment, Validator validator) {
-        return ExecutionRulesBinding.servedFrom(VictoryRulesPort.class, active, victoryBinding(validator), deployment);
-    }
 
     @Bean
     @Primary
@@ -49,20 +41,11 @@ class ScoringExecutionRulesConfiguration {
         return foresightBinding(validator).validator();
     }
 
-    @Bean
-    ExecutionRulesValidator victoryExecutionRulesValidator(Validator validator) {
-        return victoryBinding(validator).validator();
-    }
-
     private static ExecutionRulesBinding<ParadoxRulesProperties> paradoxBinding(Validator validator) {
         return new ExecutionRulesBinding<>(ParadoxRulesProperties.class, "game.rules.paradox", validator);
     }
 
     private static ExecutionRulesBinding<ForesightRulesProperties> foresightBinding(Validator validator) {
         return new ExecutionRulesBinding<>(ForesightRulesProperties.class, "game.rules.foresight", validator);
-    }
-
-    private static ExecutionRulesBinding<VictoryRulesProperties> victoryBinding(Validator validator) {
-        return new ExecutionRulesBinding<>(VictoryRulesProperties.class, "game.rules.victory", validator);
     }
 }

@@ -12,7 +12,6 @@ import java.util.UUID;
 
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 public class Game {
 
@@ -27,9 +26,8 @@ public class Game {
     /** Every event ID that has ever cascaded, for the life of the game — the collapse counter's distinct-event unit. */
     private final Set<UUID> cascadedEventIds;
     /** How the game ranks seats, fixed when it starts so a later configuration change never reaches it. */
-    private final StandingsFormat standingsFormat;
-
     private final ActionMode actionMode;
+
     private final ObjectiveMarkRules objectiveMarkRules;
 
     private int eraCounter;
@@ -41,15 +39,10 @@ public class Game {
     private GameStatus status;
 
     public Game(UUID id, UUID lobbyId, List<UUID> eventDeck) {
-        this(id, lobbyId, eventDeck, StandingsFormat.TOTAL);
+        this(id, lobbyId, eventDeck, ActionMode.SINGLE_SLOT);
     }
 
-    public Game(UUID id, UUID lobbyId, List<UUID> eventDeck, StandingsFormat standingsFormat) {
-        this(id, lobbyId, eventDeck, standingsFormat, ActionMode.SINGLE_SLOT);
-    }
-
-    public Game(UUID id, UUID lobbyId, List<UUID> eventDeck, StandingsFormat standingsFormat, ActionMode actionMode) {
-        this.standingsFormat = Objects.requireNonNull(standingsFormat, "standingsFormat must not be null");
+    public Game(UUID id, UUID lobbyId, List<UUID> eventDeck, ActionMode actionMode) {
         this.actionMode = Objects.requireNonNull(actionMode, "actionMode must not be null");
         this.objectiveMarkRules = actionMode == ActionMode.TWO_SLOT ? ObjectiveMarkRules.FIVE_ERAS : null;
         this.id = Objects.requireNonNull(id, "id must not be null");
@@ -74,7 +67,6 @@ public class Game {
         this.collapsePending = progress.collapsePending();
         this.resolutionAppliedEra = progress.resolutionAppliedEra();
         this.status = progress.status();
-        this.standingsFormat = progress.standingsFormat();
         this.actionMode = progress.actionMode();
         this.objectiveMarkRules = progress.objectiveMarkRules();
     }
@@ -262,10 +254,6 @@ public class Game {
 
     public GameStatus status() {
         return status;
-    }
-
-    public StandingsFormat standingsFormat() {
-        return standingsFormat;
     }
 
     public ActionMode actionMode() {

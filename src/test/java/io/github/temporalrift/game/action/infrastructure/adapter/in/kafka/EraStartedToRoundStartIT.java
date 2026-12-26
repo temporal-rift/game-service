@@ -60,7 +60,6 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CardType;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
@@ -290,8 +289,7 @@ class EraStartedToRoundStartIT {
             if (mode == ActionMode.TWO_SLOT) {
                 editions.recordIfAbsent(gameId, ObjectiveMarkRules.FIVE_ERAS);
             }
-            gameRepository.save(
-                    new Game(gameId, UUID.randomUUID(), futureEventCatalog.allEventIds(), StandingsFormat.TOTAL, mode));
+            gameRepository.save(new Game(gameId, UUID.randomUUID(), futureEventCatalog.allEventIds(), mode));
             applicationEventPublisher.publishEvent(new EraStarted(gameId, 1, List.of(), playerIds));
         });
 

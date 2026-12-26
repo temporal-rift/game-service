@@ -12,7 +12,6 @@ import io.github.temporalrift.game.action.infrastructure.adapter.out.persistence
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.ForesightRulesProperties;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.persistence.ScoringPersistenceAdapters;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
-import io.github.temporalrift.game.session.infrastructure.adapter.out.config.StandingsRulesProperties;
 import io.github.temporalrift.game.session.infrastructure.adapter.out.persistence.SessionPersistenceAdapters;
 import io.github.temporalrift.game.shared.infrastructure.adapter.out.persistence.SharedPersistenceAdapters;
 import io.github.temporalrift.game.simulation.infrastructure.adapter.out.persistence.SimulationJdbcAdapters;
@@ -23,7 +22,7 @@ import io.github.temporalrift.game.simulation.infrastructure.adapter.out.persist
  * boot. Register new persistence adapters in their module's adapters configuration rather than in a test.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@EnableConfigurationProperties({ForesightRulesProperties.class, StandingsRulesProperties.class})
+@EnableConfigurationProperties(ForesightRulesProperties.class)
 @Import({
     PostgresTestcontainersConfiguration.class,
     JacksonAutoConfiguration.class,

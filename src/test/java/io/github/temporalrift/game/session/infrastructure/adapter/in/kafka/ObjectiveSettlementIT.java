@@ -53,7 +53,6 @@ import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 import io.github.temporalrift.game.shared.domain.port.out.GameEditionRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
@@ -213,7 +212,7 @@ class ObjectiveSettlementIT {
                         3,
                         5,
                         Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))));
-        var game = new Game(gameId, lobbyId, List.of(), StandingsFormat.ERA_PLACEMENT, ActionMode.TWO_SLOT);
+        var game = new Game(gameId, lobbyId, List.of(), ActionMode.TWO_SLOT);
         for (int i = 1; i <= 5; i++) {
             game.startEra(0, 0);
         }
