@@ -29,7 +29,6 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.EndGameSagaRepository;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
-import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
 import io.github.temporalrift.game.session.domain.port.out.ForesightRevealRepository;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
@@ -45,7 +44,6 @@ import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.StartGameSagaState;
 import io.github.temporalrift.game.session.domain.saga.StartGameSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.model.ActionMode;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -523,62 +521,6 @@ public final class SessionPortContracts {
         private PlayerReconnectSagaState save(UUID gameId, PlayerReconnectSagaStatus status, Instant deadline) {
             return port(PlayerReconnectSagaRepository.class)
                     .save(new PlayerReconnectSagaState(UUID.randomUUID(), gameId, UUID.randomUUID(), status, deadline));
-        }
-    }
-
-    public interface EraSagaScoresUpdatedInboxPortContract extends PortContract {
-
-        @Test
-        default void scoresInbox_returnsRecordedErasWhoseSagaIsStillWaiting() {
-            var sagas = port(EraSagaRepository.class);
-            var inbox = port(EraSagaScoresUpdatedInboxRepository.class);
-            var gameId = UUID.randomUUID();
-            sagas.save(new EraSagaState(gameId, 1, EraSagaStatus.WAITING_SCORES, List.of(UUID.randomUUID())));
-            var update = scoresUpdated(gameId, 1);
-
-            inbox.save(update);
-
-            assertThat(inbox.findRecordedButNotAdvanced()).contains(update);
-        }
-
-        @Test
-        default void scoresInbox_ignoresAdvancedSagasAndStaleErasAndMissingRecords() {
-            var sagas = port(EraSagaRepository.class);
-            var inbox = port(EraSagaScoresUpdatedInboxRepository.class);
-            var advanced = UUID.randomUUID();
-            var stale = UUID.randomUUID();
-            var unrecorded = UUID.randomUUID();
-            sagas.save(new EraSagaState(advanced, 1, EraSagaStatus.COMPLETED, List.of(UUID.randomUUID())));
-            inbox.save(scoresUpdated(advanced, 1));
-            sagas.save(new EraSagaState(stale, 2, EraSagaStatus.WAITING_SCORES, List.of(UUID.randomUUID())));
-            inbox.save(scoresUpdated(stale, 1));
-            sagas.save(new EraSagaState(unrecorded, 1, EraSagaStatus.WAITING_SCORES, List.of(UUID.randomUUID())));
-
-            assertThat(inbox.findRecordedButNotAdvanced())
-                    .noneMatch(update -> List.of(advanced, stale, unrecorded).contains(update.gameId()));
-        }
-
-        @Test
-        default void scoresInbox_duplicateDeliveryIsIdempotent() {
-            var sagas = port(EraSagaRepository.class);
-            var inbox = port(EraSagaScoresUpdatedInboxRepository.class);
-            var gameId = UUID.randomUUID();
-            sagas.save(new EraSagaState(gameId, 1, EraSagaStatus.WAITING_SCORES, List.of(UUID.randomUUID())));
-            var update = scoresUpdated(gameId, 1);
-
-            inbox.save(update);
-            inbox.save(update);
-
-            assertThat(inbox.findRecordedButNotAdvanced().stream()
-                            .filter(found -> found.gameId().equals(gameId)))
-                    .hasSize(1);
-        }
-
-        private static ScoresUpdated scoresUpdated(UUID gameId, int eraNumber) {
-            return new ScoresUpdated(
-                    gameId,
-                    eraNumber,
-                    List.of(new ScoresUpdated.ScoreUpdate(UUID.randomUUID(), Faction.PROPHETS, 2, "bonus", 10)));
         }
     }
 

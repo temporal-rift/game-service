@@ -19,7 +19,6 @@ import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameNotFoundException;
 import io.github.temporalrift.game.session.domain.lobby.LobbyNotFoundException;
 import io.github.temporalrift.game.session.domain.port.out.FactionRevealPort;
-import io.github.temporalrift.game.session.domain.port.out.FinalScoreQueryPort;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
@@ -39,7 +38,6 @@ class EndGameSagaImpl implements EndGameSaga {
     private final SessionEventPublisher eventPublisher;
     private final FactionRevealPort factionRevealPort;
     private final EndGameSagaStateManager stateManager;
-    private final FinalScoreQueryPort finalScoreQueryPort;
     private final ObjectiveLedgerRepository ledgers;
     private final Clock clock;
 
@@ -49,7 +47,6 @@ class EndGameSagaImpl implements EndGameSaga {
             SessionEventPublisher eventPublisher,
             FactionRevealPort factionRevealPort,
             EndGameSagaStateManager stateManager,
-            FinalScoreQueryPort finalScoreQueryPort,
             ObjectiveLedgerRepository ledgers,
             Clock clock) {
         this.ledgers = ledgers;
@@ -58,7 +55,6 @@ class EndGameSagaImpl implements EndGameSaga {
         this.eventPublisher = eventPublisher;
         this.factionRevealPort = factionRevealPort;
         this.stateManager = stateManager;
-        this.finalScoreQueryPort = finalScoreQueryPort;
         this.clock = clock;
     }
 
@@ -92,16 +88,11 @@ class EndGameSagaImpl implements EndGameSaga {
 
         factionRevealPort.reveal(factionRevealed);
 
-        List<GameEnded.PlayerScoreResult> finalScores;
-        if (game.objectiveMarkRules() == null) {
-            finalScores = finalScoreQueryPort.getScores(gameId);
-        } else {
-            var ledger = ledgers.findLedger(gameId).orElseThrow();
-            finalScores = lobby.currentPlayers().stream()
-                    .map(player -> new GameEnded.PlayerScoreResult(
-                            player.playerId(), player.faction().name(), 0, null, ledger.total(player.playerId())))
-                    .toList();
-        }
+        var ledger = ledgers.findLedger(gameId).orElseThrow();
+        var finalScores = lobby.currentPlayers().stream()
+                .map(player -> new GameEnded.PlayerScoreResult(
+                        player.playerId(), player.faction().name(), ledger.total(player.playerId())))
+                .toList();
         publishEvent(gameId, new GameEnded(gameId, triggerType.name(), finalScores));
         publishEvent(gameId, factionRevealed);
 

@@ -2,7 +2,6 @@ package io.github.temporalrift.game.session.infrastructure.adapter.in.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -23,8 +22,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,10 +33,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraTerminalResolution;
-import io.github.temporalrift.game.session.application.saga.AbandonmentEndingPublisher;
 import io.github.temporalrift.game.session.application.saga.PlayerAbandonmentProcessor;
-import io.github.temporalrift.game.session.application.saga.ResolutionAppliedApplicationEvent;
-import io.github.temporalrift.game.session.application.saga.TimelineCollapsePublisher;
 import io.github.temporalrift.game.session.domain.game.Game;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
@@ -84,13 +78,7 @@ class EraResolutionCompletedKafkaConsumerTest {
     GameRepository gameRepository;
 
     @Mock
-    TimelineCollapsePublisher collapsePublisher;
-
-    @Mock
     PlayerAbandonmentProcessor abandonmentProcessor;
-
-    @Mock
-    AbandonmentEndingPublisher endingPublisher;
 
     @Mock
     SessionGameRulesPort gameRules;
@@ -109,9 +97,7 @@ class EraResolutionCompletedKafkaConsumerTest {
                 processedEventRepository,
                 eraSagaRepository,
                 gameRepository,
-                collapsePublisher,
                 abandonmentProcessor,
-                endingPublisher,
                 gameRules,
                 states,
                 new TimelineSessionWireMapperImpl(),
@@ -153,7 +139,6 @@ class EraResolutionCompletedKafkaConsumerTest {
         assertThat(game.pendingCarryOverEvents())
                 .containsExactly(new PendingCarryOverEvent(PLAYER_1, CarryOverState.CASCADED));
         then(applicationEventPublisher).should().publishEvent(new ObjectiveEraSettled(GAME_ID, 1, seats, Set.of()));
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
     }
 
     private Lobby roster() {
@@ -170,206 +155,15 @@ class EraResolutionCompletedKafkaConsumerTest {
     }
 
     @Test
-    void handle_lateCollapseWithNoContenders_endsWithoutAWinner() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 2, GameStatus.IN_PROGRESS);
-        var lobby = roster();
-        for (var player : lobby.currentPlayers()) {
-            lobby.markPlayerAbandoned(player.playerId());
-        }
-        given(abandonmentProcessor.abandonDuePlayers(game)).willReturn(lobby);
+    void staleClosureDoesNotApplyToANewerEra() {
         givenClaimedBarrier();
+        var game = new Game(GAME_ID, LOBBY_ID, List.of(), StandingsFormat.TOTAL, ActionMode.TWO_SLOT);
+        var saga = new EraSagaState(GAME_ID, 2, EraSagaStatus.WAITING_SCORES, List.of(PLAYER_1, PLAYER_2));
         given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-        consumer.handle(messageFor(resolution(1, cascaded(UUID.randomUUID(), 0))));
-        assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
-        then(endingPublisher).should().publishAllPlayersAbandoned(game);
-        then(collapsePublisher).shouldHaveNoInteractions();
-    }
-
-    @Test
-    @DisplayName("cascades below threshold update the game without publishing TimelineCollapsed")
-    void handle_belowThreshold_noTimelineCollapsed() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 1, GameStatus.IN_PROGRESS);
-        var cascadedEventId = UUID.randomUUID();
-        var resolution = resolution(1, cascaded(cascadedEventId, 0));
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
-        consumer.handle(messageFor(resolution));
-
-        then(gameRepository).should().save(game);
-        assertThat(game.pendingCarryOverEvents())
-                .containsExactly(new PendingCarryOverEvent(cascadedEventId, CarryOverState.CASCADED));
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
-    }
-
-    @Test
-    @DisplayName("mixed terminal barrier carries cascaded and stalled IDs in reveal order")
-    void handle_mixedCarryForward_preservesRevealOrderAndCountsOnlyCascades() {
-        var cascadedId = UUID.randomUUID();
-        var firstStalledId = UUID.randomUUID();
-        var secondStalledId = UUID.randomUUID();
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 1, GameStatus.IN_PROGRESS);
-        var resolution =
-                resolution(1, stalled(secondStalledId, 2), cascaded(cascadedId, 1), stalled(firstStalledId, 0));
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
-        consumer.handle(messageFor(resolution));
-
-        assertThat(game.pendingCarryOverEvents())
-                .containsExactly(
-                        new PendingCarryOverEvent(firstStalledId, CarryOverState.STALLED),
-                        new PendingCarryOverEvent(cascadedId, CarryOverState.CASCADED),
-                        new PendingCarryOverEvent(secondStalledId, CarryOverState.STALLED));
-        assertThat(game.cascadedParadoxCounter()).isEqualTo(2);
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
-    }
-
-    @Test
-    @DisplayName("stalled-only barrier carries forward without affecting collapse")
-    void handle_stalledOnly_carriesForwardWithoutChangingCascadeCount() {
-        var stalledId = UUID.randomUUID();
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 1, GameStatus.IN_PROGRESS);
-        var initialCascadeCount = game.cascadedParadoxCounter();
-        var resolution = resolution(1, stalled(stalledId, 0));
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-
-        consumer.handle(messageFor(resolution));
-
-        assertThat(game.pendingCarryOverEvents())
-                .containsExactly(new PendingCarryOverEvent(stalledId, CarryOverState.STALLED));
-        assertThat(game.cascadedParadoxCounter()).isEqualTo(initialCascadeCount);
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
-    }
-
-    @Test
-    @DisplayName("a barrier with nothing to carry still records the resolution and wakes the era saga")
-    void handle_noCarryOver_marksResolutionAppliedAndPublishesIt() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 0, 0, GameStatus.IN_PROGRESS);
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
-        consumer.handle(messageFor(resolution(1)));
-
-        assertThat(game.resolutionApplied(1)).isTrue();
-        assertThat(game.resolutionApplied(2)).isFalse();
-        then(gameRepository).should().save(game);
-        then(applicationEventPublisher).should().publishEvent(new ResolutionAppliedApplicationEvent(GAME_ID, 1));
-    }
-
-    @Test
-    @DisplayName("a barrier with carry-over records the resolution together with it")
-    void handle_carryOver_marksResolutionApplied() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 0, 0, GameStatus.IN_PROGRESS);
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
+        given(eraSagaRepository.findByGameIdWithLock(GAME_ID)).willReturn(Optional.of(saga));
         consumer.handle(messageFor(resolution(1, stalled(UUID.randomUUID(), 0))));
-
-        assertThat(game.pendingCarryOverEvents()).hasSize(1);
-        assertThat(game.resolutionApplied(1)).isTrue();
-        then(applicationEventPublisher).should().publishEvent(new ResolutionAppliedApplicationEvent(GAME_ID, 1));
-    }
-
-    @Test
-    @DisplayName("a barrier for an already-ended game is ignored instead of throwing")
-    void handle_gameAlreadyOver_ignoredWithoutThrowing() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 1, 1, GameStatus.ENDED_BY_COLLAPSE);
-        var resolution = resolution(1, cascaded(UUID.randomUUID(), 0));
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
-        consumer.handle(messageFor(resolution));
-
         then(gameRepository).should(never()).save(any());
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
-    }
-
-    @Test
-    @DisplayName("the same event cascading again in a later era does not advance the cascade count a second time")
-    void handle_reCascadingEventAcrossEras_doesNotCountAgain() {
-        var reCascadingEvent = UUID.randomUUID();
-        var game = new Game(GAME_ID, LOBBY_ID, List.of());
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
-        consumer.handle(messageFor(resolution(1, cascaded(reCascadingEvent, 0))));
-        assertThat(game.cascadedParadoxCounter()).isEqualTo(1);
-
-        consumer.handle(messageFor(resolution(2, cascaded(reCascadingEvent, 0))));
-
-        assertThat(game.cascadedParadoxCounter()).isEqualTo(1);
-        assertThat(game.collapsePending()).isFalse();
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = EraSagaStatus.class,
-            names = {"WAITING_SCORES", "WAITING_STANDINGS"})
-    @DisplayName("threshold crossed while the era awaits its scores or standings — collapse defers to the era decision")
-    void handle_thresholdCrossedWhileAwaitingTheEraDecision_defersWithoutPublishingOrEnding(EraSagaStatus waiting) {
-        var firstCascadedEvent = UUID.randomUUID();
-        var thresholdCrossingEvent = UUID.randomUUID();
-        var resolution = resolution(2, cascaded(thresholdCrossingEvent, 1), cascaded(firstCascadedEvent, 0));
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 1, GameStatus.IN_PROGRESS);
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-        given(eraSagaRepository.findByGameIdWithLock(GAME_ID))
-                .willReturn(Optional.of(new EraSagaState(GAME_ID, 2, waiting, List.of(PLAYER_1, PLAYER_2, PLAYER_3))));
-
-        consumer.handle(messageFor(resolution));
-
-        assertThat(game.cascadedParadoxCounter()).isEqualTo(MAX_CASCADED);
-        assertThat(game.collapsePending()).isTrue();
-        assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
-    }
-
-    @Test
-    @DisplayName("threshold crossed after the era left scoring — late collapse ends the game immediately")
-    void handle_thresholdCrossedAfterScoring_publishesCollapseImmediately() {
-        var firstCascadedEvent = UUID.randomUUID();
-        var thresholdCrossingEvent = UUID.randomUUID();
-        var resolution = resolution(2, cascaded(thresholdCrossingEvent, 1), cascaded(firstCascadedEvent, 0));
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 1, GameStatus.IN_PROGRESS);
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-        given(eraSagaRepository.findByGameIdWithLock(GAME_ID))
-                .willReturn(Optional.of(
-                        new EraSagaState(GAME_ID, 2, EraSagaStatus.COMPLETED, List.of(PLAYER_1, PLAYER_2, PLAYER_3))));
-
-        consumer.handle(messageFor(resolution));
-
-        assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_COLLAPSE);
-        then(collapsePublisher).should().publishCollapse(game, 2);
-    }
-
-    @Test
-    @DisplayName("a barrier without cascades records the resolution and leaves the cascade count unchanged")
-    void handle_withoutCascades_onlyRecordsTheResolution() {
-        var game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 0, 1, GameStatus.IN_PROGRESS);
-        var resolution = resolution(1, applied(UUID.randomUUID(), 0));
-        givenClaimedBarrier();
-        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
-        given(gameRules.maxCascadedParadoxes()).willReturn(MAX_CASCADED);
-
-        consumer.handle(messageFor(resolution));
-
-        assertThat(game.cascadedParadoxCounter()).isEqualTo(1);
-        assertThat(game.pendingCarryOverEvents()).isEmpty();
-        assertThat(game.resolutionApplied(1)).isTrue();
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
+        then(applicationEventPublisher).shouldHaveNoInteractions();
     }
 
     @Test
@@ -382,7 +176,6 @@ class EraResolutionCompletedKafkaConsumerTest {
         consumer.handle(message);
 
         then(gameRepository).should(never()).findByIdWithLock(any());
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
     }
 
     @Test
@@ -406,7 +199,6 @@ class EraResolutionCompletedKafkaConsumerTest {
 
         then(gameRepository).should(never()).findByIdWithLock(any());
         then(gameRepository).should(never()).save(any());
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
     }
 
     @Test
@@ -438,7 +230,6 @@ class EraResolutionCompletedKafkaConsumerTest {
 
         then(processedEventRepository).should(never()).tryMarkProcessed(any(), any());
         then(gameRepository).should(never()).findByIdWithLock(any());
-        then(collapsePublisher).should(never()).publishCollapse(any(), anyInt());
     }
 
     private void givenClaimedBarrier() {
@@ -454,10 +245,6 @@ class EraResolutionCompletedKafkaConsumerTest {
 
     private static EraTerminalResolution cascaded(UUID eventId, int revealIndex) {
         return new EraTerminalResolution(eventId, revealIndex, "CASCADED", null);
-    }
-
-    private static EraTerminalResolution applied(UUID eventId, int revealIndex) {
-        return new EraTerminalResolution(eventId, revealIndex, "OUTCOME_APPLIED", UUID.randomUUID());
     }
 
     private static EraTerminalResolution stalled(UUID eventId, int revealIndex) {

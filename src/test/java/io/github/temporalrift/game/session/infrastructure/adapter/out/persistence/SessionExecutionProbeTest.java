@@ -26,12 +26,11 @@ class SessionExecutionProbeTest {
     private final JdbcClient jdbc = mock(JdbcClient.class, RETURNS_DEEP_STUBS);
 
     @Test
-    @DisplayName("the probe reports the hosted game, its end, due grace periods, pending inbox facts and next deadline")
+    @DisplayName("the probe reports game state and reconnect deadlines without pending continuations")
     @SuppressWarnings("unchecked")
     void observe_reportsGameStateAndPendingWork() {
         given(jdbc.sql(anyString()).query(UUID.class).optional()).willReturn(Optional.of(GAME));
         given(jdbc.sql(anyString()).query(Boolean.class).single()).willReturn(true);
-        given(jdbc.sql(anyString()).query(Integer.class).single()).willReturn(4);
         given(jdbc.sql(anyString())
                         .param(anyString(), any())
                         .query(Integer.class)
@@ -48,7 +47,7 @@ class SessionExecutionProbeTest {
         assertThat(observation.gameId()).isEqualTo(GAME);
         assertThat(observation.gameEnded()).isTrue();
         assertThat(observation.dueTimers()).isEqualTo(1);
-        assertThat(observation.continuations()).isEqualTo(4);
+        assertThat(observation.continuations()).isZero();
         assertThat(observation.nextDeadline()).isEqualTo(NOW.plusSeconds(90));
     }
 

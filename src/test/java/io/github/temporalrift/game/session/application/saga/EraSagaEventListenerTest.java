@@ -1,8 +1,6 @@
 package io.github.temporalrift.game.session.application.saga;
 
-import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willThrow;
 
 import java.util.List;
 import java.util.UUID;
@@ -16,10 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.session.domain.event.EraStarted;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
-import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
-import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
-import io.github.temporalrift.game.shared.domain.model.Faction;
 
 @ExtendWith(MockitoExtension.class)
 class EraSagaEventListenerTest {
@@ -34,9 +29,6 @@ class EraSagaEventListenerTest {
 
     @Mock
     EraSagaAdvancer eraSagaAdvancer;
-
-    @Mock
-    EraSagaScoresUpdatedInboxRepository scoresUpdatedInbox;
 
     @InjectMocks
     EraSagaEventListener listener;
@@ -70,17 +62,10 @@ class EraSagaEventListenerTest {
     }
 
     @Test
-    @DisplayName("ScoresUpdated — delegates to advancer.handleScoresUpdated with gameId from event")
-    void onScoresUpdated_delegatesToAdvancerHandleScoresUpdated() {
-        // given
-        var updates = List.of(new ScoresUpdated.ScoreUpdate(PLAYER_1, Faction.PROPHETS, 5, "bonus", 15));
-        var event = new ScoresUpdated(GAME_ID, 1, updates);
-
-        // when
-        listener.onScoresUpdated(event);
-
-        // then
-        then(eraSagaAdvancer).should().handleScoresUpdated(GAME_ID, event);
+    void bankedMarksDelegateToTheEraDecision() {
+        var banked = new io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked(GAME_ID, 1, List.of());
+        listener.onMarksBanked(banked);
+        then(eraSagaAdvancer).should().handleMarksBanked(banked);
     }
 
     @Test
@@ -100,33 +85,5 @@ class EraSagaEventListenerTest {
 
         // then
         then(eraSagaAdvancer).should().handleResolutionFailed(GAME_ID, 2);
-    }
-
-    @Test
-    @DisplayName("ResolutionApplied — replays only the waiting scores of that game and era")
-    void onResolutionApplied_replaysTheWaitingScoresOfThatEraOnly() {
-        var waiting = new ScoresUpdated(GAME_ID, 1, List.of());
-        var otherEra = new ScoresUpdated(GAME_ID, 2, List.of());
-        var otherGame = new ScoresUpdated(UUID.randomUUID(), 1, List.of());
-        given(scoresUpdatedInbox.findRecordedButNotAdvanced()).willReturn(List.of(otherGame, otherEra, waiting));
-
-        listener.onResolutionApplied(new ResolutionAppliedApplicationEvent(GAME_ID, 1));
-
-        then(eraSagaAdvancer).should().handleScoresUpdated(GAME_ID, waiting);
-        then(eraSagaAdvancer).shouldHaveNoMoreInteractions();
-    }
-
-    @Test
-    @DisplayName("ResolutionApplied — a failing replay does not skip the other waiting scores")
-    void onResolutionApplied_oneFailingReplayDoesNotSkipTheRest() {
-        var first = new ScoresUpdated(GAME_ID, 1, List.of());
-        var second = new ScoresUpdated(
-                GAME_ID, 1, List.of(new ScoresUpdated.ScoreUpdate(PLAYER_1, Faction.PROPHETS, 5, "bonus", 15)));
-        given(scoresUpdatedInbox.findRecordedButNotAdvanced()).willReturn(List.of(first, second));
-        willThrow(new IllegalStateException("boom")).given(eraSagaAdvancer).handleScoresUpdated(GAME_ID, first);
-
-        listener.onResolutionApplied(new ResolutionAppliedApplicationEvent(GAME_ID, 1));
-
-        then(eraSagaAdvancer).should().handleScoresUpdated(GAME_ID, second);
     }
 }

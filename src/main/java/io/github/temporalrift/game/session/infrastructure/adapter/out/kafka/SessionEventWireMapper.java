@@ -118,9 +118,6 @@ interface SessionEventWireMapper {
     PlayerDisconnectedPayload toWire(PlayerDisconnected event);
 
     default WinConditionMetPayload toWire(WinConditionMet event) {
-        if (!"LAST_PLAYER_STANDING".equals(event.winType()) || event.objectiveMarks() == null) {
-            throw new IllegalArgumentException("Only a surviving player with banked marks can win by abandonment");
-        }
         return new WinConditionMetPayload(
                 event.gameId(),
                 event.winnerId(),
@@ -138,9 +135,6 @@ interface SessionEventWireMapper {
     GameEndedPayload toWire(GameEnded event);
 
     default GameEndedPlayerScoreResult toWire(GameEnded.PlayerScoreResult result) {
-        if (result.objectiveMarks() == null) {
-            throw new IllegalArgumentException("Final results require banked marks");
-        }
         return new GameEndedPlayerScoreResult(
                 result.playerId(), GeneratedChannelContract.Faction.valueOf(result.faction()), result.objectiveMarks());
     }

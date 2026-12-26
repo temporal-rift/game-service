@@ -43,21 +43,17 @@ import io.github.temporalrift.game.session.domain.lobby.LobbyConfig;
 import io.github.temporalrift.game.session.domain.lobby.LobbyPlayer;
 import io.github.temporalrift.game.session.domain.lobby.LobbyStatus;
 import io.github.temporalrift.game.session.domain.port.out.EraSagaRepository;
-import io.github.temporalrift.game.session.domain.port.out.EraSagaScoresUpdatedInboxRepository;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.port.out.PlayerReconnectSagaRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher;
-import io.github.temporalrift.game.session.domain.port.out.SessionFactionObjectivePort;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
-import io.github.temporalrift.game.session.domain.port.out.SessionVictoryRulesPort;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
-import io.github.temporalrift.game.shared.domain.event.ScoresUpdated;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveLedger;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
@@ -99,15 +95,6 @@ class PlayerAbandonmentEndingTest {
     PlayerReconnectTimerRegistry timers;
 
     @Mock
-    EraSagaScoresUpdatedInboxRepository scoresInbox;
-
-    @Mock
-    SessionFactionObjectivePort objectives;
-
-    @Mock
-    TimelineCollapsePublisher collapsePublisher;
-
-    @Mock
     Clock clock;
 
     private final AtomicReference<Instant> now = new AtomicReference<>(DEADLINE);
@@ -120,7 +107,15 @@ class PlayerAbandonmentEndingTest {
 
     @BeforeEach
     void setUp() {
-        game = Game.reconstitute(GAME_ID, LOBBY_ID, List.of(), 2, 0, GameStatus.IN_PROGRESS);
+        game = new Game(
+                GAME_ID,
+                LOBBY_ID,
+                List.of(),
+                io.github.temporalrift.game.shared.domain.model.StandingsFormat.TOTAL,
+                io.github.temporalrift.game.shared.domain.model.ActionMode.TWO_SLOT);
+        game.startEra(0, 0);
+        game.startEra(0, 0);
+        game.markResolutionApplied(2);
         var roster = new ArrayList<LobbyPlayer>();
         for (int i = 0; i < PLAYERS.size(); i++) {
             roster.add(new LobbyPlayer(
@@ -183,27 +178,11 @@ class PlayerAbandonmentEndingTest {
                 lobbies, games, eras, events, ending, abandonment, stateManager, rules, timers, clock);
         advancer = new EraSagaAdvancer(
                 eras,
-                scoresInbox,
                 games,
-                lobbies,
                 events,
                 internalEvents,
-                collapsePublisher,
                 ending,
                 abandonment,
-                rules,
-                objectives,
-                new SessionVictoryRulesPort() {
-                    @Override
-                    public boolean scoreTiebreak() {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean normalVictory() {
-                        return true;
-                    }
-                },
                 new ActionRoundRequests(games, lobbies),
                 clock);
     }
@@ -256,7 +235,7 @@ class PlayerAbandonmentEndingTest {
         then(internalEvents).shouldHaveNoInteractions();
         then(ledgers).shouldHaveNoInteractions();
 
-        advancer.handleScoresUpdated(GAME_ID, scores(25));
+        advancer.handleMarksBanked(banked());
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
         assertNoWinnerEnding();
         assertThat(era.get().status()).isEqualTo(EraSagaStatus.COMPLETED);
@@ -272,7 +251,7 @@ class PlayerAbandonmentEndingTest {
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
 
         now.set(DEADLINE.plusMillis(1));
-        advancer.handleScoresUpdated(GAME_ID, scores(25));
+        advancer.handleMarksBanked(banked());
         assertAllAbandoned();
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
         assertNoWinnerEnding();
@@ -280,14 +259,14 @@ class PlayerAbandonmentEndingTest {
     }
 
     @Test
-    void finalContenderStillInGrace_scoredNormalVictoryKeepsPrecedence() {
+    void finalContenderStillInGraceWinsWithBankedMarks() {
         waitForScores();
         setDeadline(2, DEADLINE.plusSeconds(1));
         fireTimers(false);
-        given(rules.winScoreThreshold()).willReturn(20);
-        advancer.handleScoresUpdated(GAME_ID, scores(25));
-        var win = new WinConditionMet(
-                GAME_ID, PLAYERS.get(2), Faction.PROPHETS.name(), 25, "SCORE_THRESHOLD", List.of("SCORE_THRESHOLD"));
+        var result = banked();
+        given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(result))));
+        advancer.handleMarksBanked(result);
+        var win = WinConditionMet.survivor(GAME_ID, PLAYERS.get(2), Faction.PROPHETS.name(), 1);
         then(internalEvents).should().publishEvent(win);
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
     }
@@ -390,13 +369,9 @@ class PlayerAbandonmentEndingTest {
         era.set(era.get().withStatus(EraSagaStatus.WAITING_SCORES));
     }
 
-    private ScoresUpdated scores(int total) {
-        return new ScoresUpdated(
-                GAME_ID,
-                2,
-                PLAYERS.stream()
-                        .map(id -> new ScoresUpdated.ScoreUpdate(id, Faction.PROPHETS, 5, "bonus", total))
-                        .toList());
+    private ObjectiveMarksBanked banked() {
+        return new ObjectiveMarksBanked(
+                GAME_ID, 2, PLAYERS.stream().map(id -> new Mark(id, 1, 1)).toList());
     }
 
     private void assertAllAbandoned() {

@@ -9,13 +9,11 @@ public enum EraSagaStatus {
     WAITING_BANDS,
     WAITING_ROUND_3,
     WAITING_SCORES,
-    /** The era's scores are in and its placement was requested; the ending waits for the standings. */
-    WAITING_STANDINGS,
     COMPLETED,
     FAILED;
 
     /** Whether the era-end decision is still to be taken, so any other ending must defer to it. */
     public boolean awaitsEraEndDecision() {
-        return this == WAITING_SCORES || this == WAITING_STANDINGS;
+        return this == WAITING_SCORES;
     }
 }

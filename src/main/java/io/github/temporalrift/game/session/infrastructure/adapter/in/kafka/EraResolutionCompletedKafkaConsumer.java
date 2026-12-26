@@ -5,7 +5,6 @@ import static org.springframework.transaction.annotation.Propagation.REQUIRES_NE
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -18,13 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
-import io.github.temporalrift.game.session.application.saga.AbandonmentEndingPublisher;
 import io.github.temporalrift.game.session.application.saga.PlayerAbandonmentProcessor;
-import io.github.temporalrift.game.session.application.saga.ResolutionAppliedApplicationEvent;
-import io.github.temporalrift.game.session.application.saga.TimelineCollapsePublisher;
 import io.github.temporalrift.game.session.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.session.domain.game.Game;
-import io.github.temporalrift.game.session.domain.game.GameAlreadyOverException;
 import io.github.temporalrift.game.session.domain.game.GameNotFoundException;
 import io.github.temporalrift.game.session.domain.game.GameStatus;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
@@ -51,9 +46,7 @@ class EraResolutionCompletedKafkaConsumer {
     private final ProcessedEventRepository processedEventRepository;
     private final EraSagaRepository eraSagaRepository;
     private final GameRepository gameRepository;
-    private final TimelineCollapsePublisher collapsePublisher;
     private final PlayerAbandonmentProcessor abandonmentProcessor;
-    private final AbandonmentEndingPublisher endingPublisher;
     private final SessionGameRulesPort gameRules;
     private final ObjectiveStateRepository states;
     private final TimelineSessionWireMapper wireMapper;
@@ -64,9 +57,7 @@ class EraResolutionCompletedKafkaConsumer {
             ProcessedEventRepository processedEventRepository,
             EraSagaRepository eraSagaRepository,
             GameRepository gameRepository,
-            TimelineCollapsePublisher collapsePublisher,
             PlayerAbandonmentProcessor abandonmentProcessor,
-            AbandonmentEndingPublisher endingPublisher,
             SessionGameRulesPort gameRules,
             ObjectiveStateRepository states,
             TimelineSessionWireMapper wireMapper,
@@ -75,9 +66,7 @@ class EraResolutionCompletedKafkaConsumer {
         this.processedEventRepository = processedEventRepository;
         this.eraSagaRepository = eraSagaRepository;
         this.gameRepository = gameRepository;
-        this.collapsePublisher = collapsePublisher;
         this.abandonmentProcessor = abandonmentProcessor;
-        this.endingPublisher = endingPublisher;
         this.gameRules = gameRules;
         this.states = states;
         this.wireMapper = wireMapper;
@@ -119,38 +108,12 @@ class EraResolutionCompletedKafkaConsumer {
         var game = gameRepository
                 .findByIdWithLock(resolution.gameId())
                 .orElseThrow(() -> new GameNotFoundException(resolution.gameId()));
-        if (game.objectiveMarkRules() != null) {
-            saga.filter(state -> state.status() == EraSagaStatus.WAITING_SCORES
-                            && state.eraNumber() == resolution.eraNumber()
-                            && game.eraCounter() == state.eraNumber()
-                            && game.status() == GameStatus.IN_PROGRESS
-                            && !game.resolutionApplied(state.eraNumber()))
-                    .ifPresent(state -> settleObjectives(game, state, resolution));
-            return;
-        }
-        var carryOverEvents = carryOverEvents(resolution);
-        var cascadedEventIds = cascadedEventIds(resolution);
-        // Called even with an empty list so Game.collapsePending() always reflects this era's
-        // actual cascades, not a stale value left over from an earlier era.
-        final boolean collapseReached;
-        try {
-            collapseReached =
-                    game.recordCascadedParadoxesInRevealOrder(cascadedEventIds, gameRules.maxCascadedParadoxes());
-        } catch (GameAlreadyOverException _) {
-            log.info("EraResolutionCompleted ignored for game {} — already over", resolution.gameId());
-            return;
-        }
-        if (game.status() == GameStatus.IN_PROGRESS) {
-            game.recordPendingCarryOverEvents(carryOverEvents);
-        }
-        game.markResolutionApplied(resolution.eraNumber());
-        gameRepository.save(game);
-        applicationEventPublisher.publishEvent(
-                new ResolutionAppliedApplicationEvent(resolution.gameId(), resolution.eraNumber()));
-
-        if (collapseReached) {
-            finishCollapse(game, saga, resolution);
-        }
+        saga.filter(state -> state.status() == EraSagaStatus.WAITING_SCORES
+                        && state.eraNumber() == resolution.eraNumber()
+                        && game.eraCounter() == state.eraNumber()
+                        && game.status() == GameStatus.IN_PROGRESS
+                        && !game.resolutionApplied(state.eraNumber()))
+                .ifPresent(state -> settleObjectives(game, state, resolution));
     }
 
     private void settleObjectives(Game game, EraSagaState saga, EraResolutionCompleted resolution) {
@@ -186,42 +149,5 @@ class EraResolutionCompletedKafkaConsumer {
                 .sorted(Comparator.comparingInt(EraResolutionCompleted.TerminalResolution::revealIndex))
                 .map(EraResolutionCompleted.TerminalResolution::eventId)
                 .toList();
-    }
-
-    private void finishCollapse(Game game, Optional<EraSagaState> saga, EraResolutionCompleted resolution) {
-        // Normal victory outranks same-era collapse: while the era saga still awaits this era's
-        // scoring, the collapse fact stays recorded but undecided and EraSagaAdvancer makes the
-        // single era-end decision once qualifiers are known. Only a late collapse — arriving after
-        // the saga already left WAITING_SCORES — ends the game immediately. A newer era awaiting
-        // scoring must also commit its totals before any ending is finalized.
-        // A pre-scoring saga state for this era is not reachable here: timeline-service resolves
-        // an era only on ResolutionStarted, which is relayed only after this same WAITING_SCORES
-        // save commits (same transaction, Modulith outbox), so the barrier causally follows it.
-        var lobby = abandonmentProcessor.abandonDuePlayers(game);
-        // Waiting for the era's standings counts too: the era-end decision is still to come.
-        var awaitingScoring = saga.filter(candidate -> candidate.status().awaitsEraEndDecision())
-                .isPresent();
-        if (awaitingScoring) {
-            log.info(
-                    "Collapse threshold reached for game {} era {} — deferring to scoring decision",
-                    resolution.gameId(),
-                    resolution.eraNumber());
-            return;
-        }
-        if (game.status() != GameStatus.IN_PROGRESS) {
-            log.info("EraResolutionCompleted ignored for game {} — already over", resolution.gameId());
-            return;
-        }
-        saga.filter(state -> state.status() != EraSagaStatus.COMPLETED && state.status() != EraSagaStatus.FAILED)
-                .ifPresent(state -> eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED)));
-        if (lobby.contenders().isEmpty()) {
-            game.endAbnormally();
-            gameRepository.save(game);
-            endingPublisher.publishAllPlayersAbandoned(game);
-        } else {
-            game.endByCollapse();
-            gameRepository.save(game);
-            collapsePublisher.publishCollapse(game, resolution.eraNumber());
-        }
     }
 }

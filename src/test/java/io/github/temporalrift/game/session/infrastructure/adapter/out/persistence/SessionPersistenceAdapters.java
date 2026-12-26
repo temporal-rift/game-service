@@ -8,7 +8,6 @@ import org.springframework.context.annotation.Import;
 @Import({
     EndGameSagaAdapter.class,
     EraSagaAdapter.class,
-    EraSagaScoresUpdatedInboxRepositoryAdapter.class,
     ForesightRevealRepositoryAdapter.class,
     GameRepositoryAdapter.class,
     LobbyRepositoryAdapter.class,

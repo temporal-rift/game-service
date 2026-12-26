@@ -35,12 +35,6 @@ class SessionExecutionProbe implements ExecutionProbe {
                         SELECT count(*) FROM player_reconnect_saga_state
                         WHERE status = 'GRACE_PERIOD' AND grace_expires_at <= :now
                         """).param("now", at).query(Integer.class).single();
-        int continuations = jdbc.sql("""
-                        SELECT count(*) FROM era_saga_scores_updated_inbox inbox
-                        JOIN era_saga_state saga
-                          ON saga.game_id = inbox.game_id AND saga.era_number = inbox.era_number
-                        WHERE saga.status = 'WAITING_SCORES'
-                        """).query(Integer.class).single();
         var next = jdbc.sql("""
                         SELECT min(grace_expires_at) FROM player_reconnect_saga_state
                         WHERE status = 'GRACE_PERIOD' AND grace_expires_at > :now
@@ -50,6 +44,6 @@ class SessionExecutionProbe implements ExecutionProbe {
                 .optional()
                 .map(OffsetDateTime::toInstant)
                 .orElse(null);
-        return new Observation(gameId, ended, due, continuations, next);
+        return new Observation(gameId, ended, due, 0, next);
     }
 }
