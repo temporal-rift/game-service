@@ -6,7 +6,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
-import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveEraSettled;
@@ -38,7 +37,7 @@ class ObjectiveSettlementListener {
                         events::publish,
                         DomainEventEnvelope.create(
                                 era.gameId(),
-                                PlayerScore.AGGREGATE_TYPE,
+                                "PlayerScore",
                                 era.gameId(),
                                 DomainEventEnvelope.SCHEMA_VERSION_V1,
                                 snapshot,

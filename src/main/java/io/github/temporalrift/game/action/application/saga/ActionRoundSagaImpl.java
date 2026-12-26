@@ -3,12 +3,9 @@ package io.github.temporalrift.game.action.application.saga;
 import static org.springframework.transaction.annotation.Propagation.REQUIRES_NEW;
 
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -47,7 +44,6 @@ import io.github.temporalrift.game.action.domain.port.out.FutureEventDefinitionP
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.CardDrawWeights;
 import io.github.temporalrift.game.shared.domain.model.CardType;
@@ -68,9 +64,6 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
     private static final String CLOSE_REASON_TIMER_EXPIRED = "TIMER_EXPIRED";
     private static final int SIGNATURE_REVEAL_ROUND_NUMBER = 2;
 
-    // Era saga hard-caps rounds at 3 (see EraSagaAdvancer.FINAL_ROUND, session module) — this module
-    // needs its own copy because it is the one computing the round boundary; scoring no longer needs
-    // to know this value at all (see EraActionFactsFinalized).
     private static final int FINAL_ROUND_NUMBER = 3;
 
     private final ActionRoundRepository actionRoundRepository;
@@ -232,7 +225,6 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 }
                 if (roundNumber == FINAL_ROUND_NUMBER) {
                     publishExposeBehaviorChanges(gameId, eraNumber, round);
-                    publishFinalRoundActionFacts(gameId, eraNumber, round);
                 }
 
                 stateManager.complete(gameId, eraNumber, roundNumber);
@@ -411,41 +403,6 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
         return new CardDrawWeights(gameRules.cardCategoryWeights(), gameRules.cardGradeWeights());
     }
 
-    // Corrupt blind-targets a player, not a card (submissions within a round are simultaneous), so the
-    // correlation to a specific card is only knowable once that round's own submittedActions are
-    // complete. Computed per round (a Corrupt in round N only correlates to a card ALSO played in round
-    // N) but bundled into the final round's EraActionFactsFinalized rather than published immediately —
-    // see publishFinalRoundActionFacts, which applies this same round-scoped correlation across every
-    // round of the era in one synchronous, non-racing pass.
-    private List<EraActionFactsFinalized.CorruptCorrelationFact> correlateCorruptCardsForRound(ActionRound round) {
-        var shiftCardsByPlayer = round.liveActions().stream()
-                .filter(SubmittedAction.CardAction.class::isInstance)
-                .map(SubmittedAction.CardAction.class::cast)
-                .filter(card -> card.cardType() == CardType.PUSH
-                        || card.cardType() == CardType.SUPPRESS
-                        || card.cardType() == CardType.SWING)
-                .collect(Collectors.toMap(SubmittedAction.CardAction::playerId, card -> card));
-
-        var correlations = new ArrayList<EraActionFactsFinalized.CorruptCorrelationFact>();
-        round.liveActions().stream()
-                .filter(SubmittedAction.SpecialActionSubmission.class::isInstance)
-                .map(SubmittedAction.SpecialActionSubmission.class::cast)
-                .filter(special -> special.specialAction() == SpecialAction.CORRUPT)
-                .forEach(corrupt -> {
-                    var targetCard = shiftCardsByPlayer.get(corrupt.targetPlayerId());
-                    if (targetCard != null) {
-                        correlations.add(new EraActionFactsFinalized.CorruptCorrelationFact(
-                                corrupt.playerId(),
-                                corrupt.targetPlayerId(),
-                                targetCard.cardInstanceId(),
-                                targetCard.targetEventId(),
-                                targetCard.sourceOutcomeId(),
-                                targetCard.targetOutcomeId()));
-                    }
-                });
-        return correlations;
-    }
-
     private void publishExposeSignatures(UUID gameId, int eraNumber, List<SubmittedAction> liveActions) {
         var liveExposePlayerIds = liveActions.stream()
                 .filter(SubmittedAction.SpecialActionSubmission.class::isInstance)
@@ -507,160 +464,8 @@ class ActionRoundSagaImpl implements ActionRoundSaga {
                 });
     }
 
-    // Build the complete scoring facts from the closed round so they do not depend on the
-    // delivery order of individual ForesightDeclared events.
-    private void publishFinalRoundActionFacts(UUID gameId, int eraNumber, ActionRound round) {
-        var eraRounds = new ArrayList<ActionRound>();
-        for (var roundNumber = 1; roundNumber < FINAL_ROUND_NUMBER; roundNumber++) {
-            actionRoundRepository
-                    .findByGameIdAndEraNumberAndRoundNumber(gameId, eraNumber, roundNumber)
-                    .ifPresent(eraRounds::add);
-        }
-        eraRounds.add(round);
-        var cancelledRoundOnePlayerIds = cancellationForRound(eraRounds, 1);
-        var cancelledRoundTwoPlayerIds = cancellationForRound(eraRounds, SIGNATURE_REVEAL_ROUND_NUMBER);
-        var foresightFacts = new ArrayList<EraActionFactsFinalized.ForesightFact>();
-        var mimicFacts = new ArrayList<EraActionFactsFinalized.RevisionistFact>();
-        var lockedRewriteFacts = new LinkedHashMap<UUID, EraActionFactsFinalized.RevisionistFact>();
-        var fulfillmentFacts = new LinkedHashSet<EraActionFactsFinalized.FulfillmentFact>();
-        var exposeFacts = activistEraStateRepository.findExposedByGameIdAndEraNumber(gameId, eraNumber).stream()
-                .filter(state -> !cancelledRoundTwoPlayerIds.contains(state.activistPlayerId()))
-                .filter(state -> state.exposedSignature() != null)
-                .map(state -> new EraActionFactsFinalized.ExposeFact(
-                        state.activistPlayerId(),
-                        state.exposedPlayerId(),
-                        state.exposedSignature().targetEventId()))
-                .toList();
-        var activistDeclarationFacts =
-                activistEraStateRepository.findDeclaredByGameIdAndEraNumber(gameId, eraNumber).stream()
-                        .filter(state -> !cancelledRoundOnePlayerIds.contains(state.activistPlayerId()))
-                        .map(state -> new EraActionFactsFinalized.ActivistDeclarationFact(
-                                state.activistPlayerId(),
-                                state.declarationMode().toSpecialAction(),
-                                state.targetEventId(),
-                                state.targetOutcomeId()))
-                        .toList();
-        var corruptCorrelationFacts = eraRounds.stream()
-                .flatMap(actionRound -> correlateCorruptCardsForRound(actionRound).stream())
-                .toList();
-        var firstRewriteRounds = firstAcceptedRewriteRounds(eraRounds);
-        // Walked round by round so each Foresight keeps the round it was written in.
-        for (var eraRound : eraRounds) {
-            for (var action : uncancelledActions(eraRound).toList()) {
-                bundleSpecialActionFact(
-                        action,
-                        eraRound.roundNumber(),
-                        foresightFacts,
-                        firstRewriteRounds,
-                        lockedRewriteFacts,
-                        mimicFacts,
-                        fulfillmentFacts);
-            }
-        }
-        actionEventPublisher.publishInternally(new EraActionFactsFinalized(
-                gameId,
-                eraNumber,
-                foresightFacts,
-                exposeFacts,
-                activistDeclarationFacts,
-                Stream.concat(lockedRewriteFacts.values().stream(), mimicFacts.stream())
-                        .toList(),
-                List.copyOf(fulfillmentFacts),
-                corruptCorrelationFacts,
-                tracedMimicPlayerIds(eraRounds)));
-    }
-
-    // The round of each player's first accepted Rewrite, whether or not Nullify later cancelled it. A player
-    // submits at most one action per round, so the round identifies that Rewrite; two Rewrites naming the same
-    // target in different rounds are equal by value and must not be told apart by equality.
-    private static Map<UUID, Integer> firstAcceptedRewriteRounds(List<ActionRound> eraRounds) {
-        var first = new LinkedHashMap<UUID, Integer>();
-        for (var eraRound : eraRounds) {
-            for (var action : eraRound.submittedActions()) {
-                if (action instanceof SubmittedAction.SpecialActionSubmission special
-                        && special.specialAction() == SpecialAction.REWRITE) {
-                    first.putIfAbsent(special.playerId(), eraRound.roundNumber());
-                }
-            }
-        }
-        return first;
-    }
-
-    private static void lockRewrite(
-            SubmittedAction.SpecialActionSubmission rewrite,
-            int roundNumber,
-            Map<UUID, Integer> firstRewriteRounds,
-            Map<UUID, EraActionFactsFinalized.RevisionistFact> lockedRewriteFacts) {
-        if (!Integer.valueOf(roundNumber).equals(firstRewriteRounds.get(rewrite.playerId()))) {
-            return;
-        }
-        lockedRewriteFacts.put(
-                rewrite.playerId(),
-                new EraActionFactsFinalized.RevisionistFact(
-                        rewrite.playerId(),
-                        rewrite.specialAction(),
-                        rewrite.targetEventId(),
-                        rewrite.targetOutcomeId()));
-    }
-
-    private static void bundleSpecialActionFact(
-            SubmittedAction action,
-            int roundNumber,
-            List<EraActionFactsFinalized.ForesightFact> foresightFacts,
-            Map<UUID, Integer> firstRewriteRounds,
-            Map<UUID, EraActionFactsFinalized.RevisionistFact> lockedRewriteFacts,
-            List<EraActionFactsFinalized.RevisionistFact> mimicFacts,
-            Set<EraActionFactsFinalized.FulfillmentFact> fulfillmentFacts) {
-        if (!(action instanceof SubmittedAction.SpecialActionSubmission special)) {
-            return;
-        }
-        if (special.specialAction() == SpecialAction.FORESIGHT && special.targetOutcomeId() == null) {
-            return;
-        }
-        switch (special.specialAction()) {
-            case FORESIGHT ->
-                foresightFacts.add(new EraActionFactsFinalized.ForesightFact(
-                        roundNumber, special.targetEventId(), special.targetOutcomeId(), special.playerId()));
-            // The first accepted Rewrite is the player's single era declaration and stays locked. If Nullify
-            // cancelled it there is no preference, and a later Rewrite (possible only where the era budget does
-            // not cover Rewrite) is ignored rather than taking its place.
-            case REWRITE -> lockRewrite(special, roundNumber, firstRewriteRounds, lockedRewriteFacts);
-            case MIMIC ->
-                mimicFacts.add(new EraActionFactsFinalized.RevisionistFact(
-                        special.playerId(),
-                        special.specialAction(),
-                        special.targetEventId(),
-                        special.targetOutcomeId()));
-            case FULFILLMENT ->
-                fulfillmentFacts.add(
-                        new EraActionFactsFinalized.FulfillmentFact(special.playerId(), special.targetEventId()));
-            default -> {
-                // Every other special action has no scoring-context fact to bundle.
-            }
-        }
-    }
-
-    // Revisionists another player's Trace reported as a Mimic influencer at any of this era's round closes.
-    private List<UUID> tracedMimicPlayerIds(List<ActionRound> eraRounds) {
-        var traced = new LinkedHashSet<UUID>();
-        eraRounds.stream()
-                .flatMap(eraRound -> traceResolver.resolve(eraRound).stream())
-                .forEach(result -> result.mimicInfluencerPlayerIds().stream()
-                        .filter(playerId -> !playerId.equals(result.tracerPlayerId()))
-                        .forEach(traced::add));
-        return List.copyOf(traced);
-    }
-
     private static Stream<SubmittedAction> uncancelledActions(ActionRound round) {
         return RoundActions.live(round).stream();
-    }
-
-    private static Set<UUID> cancellationForRound(List<ActionRound> eraRounds, int roundNumber) {
-        return eraRounds.stream()
-                .filter(actionRound -> actionRound.roundNumber() == roundNumber)
-                .findFirst()
-                .map(ActionRoundSagaImpl::cancelledSpecialPlayerIds)
-                .orElseGet(Set::of);
     }
 
     private static Set<UUID> cancelledSpecialPlayerIds(ActionRound round) {

@@ -4,7 +4,9 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
+import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
+import io.github.temporalrift.game.shared.domain.model.Faction;
 
 /** Projects the starting roster in seat order for the scoring API. */
 @Component
@@ -14,6 +16,12 @@ class ScoringReadProjectionEventListener {
 
     ScoringReadProjectionEventListener(ScoringPlayerRepository playerRepository) {
         this.playerRepository = playerRepository;
+    }
+
+    @ApplicationModuleListener
+    void onFactionAssigned(FactionAssigned event) {
+        Faction.tryParse(event.faction())
+                .ifPresent(faction -> playerRepository.upsertPlayerFaction(event.gameId(), event.playerId(), faction));
     }
 
     @ApplicationModuleListener

@@ -56,7 +56,6 @@ class ActivistEraStateRepositoryAdapter implements ActivistEraStateRepository {
         entity.setEraNumber(state.eraNumber());
         entity.setActivistPlayerId(state.activistPlayerId());
         entity.setMomentumEligible(state.momentumEligible());
-        entity.setDeclarationSucceeded(state.declarationSucceeded());
         entity.setDeclarationMode(
                 state.declarationMode() == null ? null : state.declarationMode().name());
         entity.setTargetEventId(state.targetEventId());
@@ -81,7 +80,6 @@ class ActivistEraStateRepositoryAdapter implements ActivistEraStateRepository {
                 new ActivistEraState.PersistedState(
                         entity.isMomentumEligible(),
                         new ActivistEraState.Declaration(
-                                entity.isDeclarationSucceeded(),
                                 entity.getDeclarationMode() == null
                                         ? null
                                         : ActivistDeclarationMode.valueOf(entity.getDeclarationMode()),

@@ -30,7 +30,6 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import io.github.temporalrift.game.action.application.ActivistMomentumEligibility;
 import io.github.temporalrift.game.action.domain.activisterastate.ActivistDeclarationMode;
-import io.github.temporalrift.game.action.domain.activisterastate.ActivistEraState;
 import io.github.temporalrift.game.action.domain.declarationphase.DeclarationPhase;
 import io.github.temporalrift.game.action.domain.declarationphase.DeclarationPhaseStatus;
 import io.github.temporalrift.game.action.domain.event.ActionEventPayload;
@@ -38,7 +37,6 @@ import io.github.temporalrift.game.action.domain.event.DeclarationOptionsOffered
 import io.github.temporalrift.game.action.domain.event.DeclarationWindowOpened;
 import io.github.temporalrift.game.action.domain.playerstate.PlayerState;
 import io.github.temporalrift.game.action.domain.port.out.ActionEventPublisher;
-import io.github.temporalrift.game.action.domain.port.out.ActivistEraStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.CampaignRules;
 import io.github.temporalrift.game.action.domain.port.out.DeclarationPhaseRepository;
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
@@ -46,6 +44,7 @@ import io.github.temporalrift.game.shared.domain.event.DeclarationPhaseClosed;
 import io.github.temporalrift.game.shared.domain.event.HandSelectionCompleted;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.Faction;
+import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.port.out.GameRulesPort;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
@@ -67,7 +66,7 @@ class DeclarationPhaseEventListenerTest {
     PlayerStateRepository playerStateRepository;
 
     @Mock
-    ActivistEraStateRepository activistEraStateRepository;
+    ObjectiveStateRepository states;
 
     @Mock
     ActionEventPublisher actionEventPublisher;
@@ -86,8 +85,7 @@ class DeclarationPhaseEventListenerTest {
                 repository,
                 timerScheduler,
                 playerStateRepository,
-                new ActivistMomentumEligibility(
-                        activistEraStateRepository, mock(ObjectiveStateRepository.class), mock(CampaignRules.class)),
+                new ActivistMomentumEligibility(states, mock(CampaignRules.class)),
                 actionEventPublisher,
                 gameRules,
                 Clock.fixed(NOW, ZoneOffset.UTC),
@@ -146,17 +144,16 @@ class DeclarationPhaseEventListenerTest {
     }
 
     @Test
-    @DisplayName("first opening — after a successful prior-era declaration, offers Rally and Momentum")
-    void firstOpeningOffersMomentumAfterPriorSuccess() {
+    @DisplayName("first opening — a mark in the preceding era enables Momentum")
+    void firstOpeningOffersMomentumAfterBankedMark() {
         // given
         var activist = participant(Faction.ACTIVISTS);
         givenOpening(activist);
-        var previousEra = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA - 1, activist.playerId(), false);
-        previousEra.declare(ActivistDeclarationMode.RALLY, UUID.randomUUID(), UUID.randomUUID());
-        previousEra.recordResolution(true);
-        given(activistEraStateRepository.findByGameIdAndEraNumberAndActivistPlayerId(
-                        GAME_ID, ERA - 1, activist.playerId()))
-                .willReturn(Optional.of(previousEra));
+        var opening = new ObjectiveState.Opening(
+                UUID.randomUUID(), List.of(new ObjectiveState.Branch(UUID.randomUUID(), 40, true)));
+        given(states.findState(GAME_ID))
+                .willReturn(Optional.of(new ObjectiveState(
+                        ERA, List.of(), List.of(opening), java.util.Map.of(), java.util.Set.of(activist.playerId()))));
 
         // when
         listener.onHandSelectionCompleted(new HandSelectionCompleted(GAME_ID, ERA, List.of(activist.playerId())));

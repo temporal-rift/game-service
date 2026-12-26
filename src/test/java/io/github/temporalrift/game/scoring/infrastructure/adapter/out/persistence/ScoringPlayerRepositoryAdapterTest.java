@@ -27,6 +27,9 @@ class ScoringPlayerRepositoryAdapterTest {
     @Mock
     ScoringPlayerJpaRepository jpaRepository;
 
+    @Mock
+    ScoringContextPlayerJpaRepository factions;
+
     @InjectMocks
     ScoringPlayerRepositoryAdapter adapter;
 

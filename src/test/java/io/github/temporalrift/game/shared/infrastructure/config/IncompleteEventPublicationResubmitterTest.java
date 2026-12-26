@@ -27,7 +27,6 @@ class IncompleteEventPublicationResubmitterTest {
                         Duration.ofSeconds(30),
                         Duration.ofSeconds(1),
                         Duration.ofSeconds(1),
-                        Duration.ofSeconds(1),
                         Duration.ofSeconds(1)));
 
         resubmitter.resubmitStale();

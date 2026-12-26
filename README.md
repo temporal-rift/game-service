@@ -2,39 +2,6 @@
 
 Spring Modulith service that owns the full game lifecycle: lobby management, game sessions, action rounds, and scoring.
 
-## Recovering delayed scoring results
-
-Before upgrading, pause game creation, finish active eras on the current
-versions and drain pending Timeline records, parked results and scoring work.
-Confirm there are no open eras or unresolved closures. Upgrade every Game
-consumer and sweep worker before enabling the upgraded Timeline writer.
-Verify that no old consumer remains in the group before resuming ingress.
-Old Game versions wrote a global claim without the scoped receipt. Replaying
-such a claimed record cannot create that receipt. If versions overlapped,
-keep the affected era paused and reconcile its original applied results and
-envelope IDs before resuming. A global claim alone cannot establish application.
-
-For rollback, pause ingress and game creation. Keep the upgraded Game readers
-and sweep workers until every evidence-bearing era is complete, including
-closures still queued for delivery. Drain the new Timeline writer and revert
-it first. Do not start an older Game consumer or sweep while any such era
-is pending. If recovery cannot finish, retain both upgraded versions and
-recover missing records before retrying rollback.
-
-Every `EraResolutionCompleted` must include `actionFactEventIds`,
-`mimicCopyEventIds`, `chainFactEventIds`, `objectiveEvaluations` and
-`terminalResolutions`. Game rejects omitted or null lists before applying the
-closure. Empty evidence lists mean that Timeline emitted no results of that
-category. Scoring waits for the named action and chain receipts. It also waits
-for copy receipts when copied transfers are mandatory.
-
-For a stalled era, compare the declared envelope IDs with processed event receipts
-for `scoring.timeline-events.ACTION.<gameId>.<eraNumber>` and, when required,
-`scoring.timeline-events.MIMIC.<gameId>.<eraNumber>`. Recover the original parked
-record with its headers and identity intact. Applying the last result retries
-completion, and the scoring sweep covers concurrent commits. Never insert a
-receipt manually or publish a replacement closure to bypass a missing result.
-
 ## Objective games and printed events
 
 New two-slot games pin five eras and at most one mark per player per era in
@@ -212,7 +179,7 @@ mvn validate
 src/main/java/io/github/temporalrift/game/
 ├── session/    ← lobby + game lifecycle
 ├── action/     ← action round processing
-├── scoring/    ← score tracking
+├── scoring/    ← objective marks and roster visibility
 ├── simulation/ ← isolated simulation controls (disabled by default)
 └── shared/     ← cross-cutting concerns
 ```

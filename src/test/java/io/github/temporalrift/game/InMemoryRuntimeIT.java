@@ -39,9 +39,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraTerminalResolution;
-import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.session.domain.port.out.GameRepository;
+import io.github.temporalrift.game.session.domain.port.out.PlayerReconnectSagaRepository;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
+import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
+import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
 import io.github.temporalrift.game.shared.domain.port.out.ProcessedEventRepository;
 import io.github.temporalrift.game.shared.infrastructure.config.ExecutionRulesFixture;
 import io.github.temporalrift.game.simulation.application.port.in.AdvanceSimulationClockUseCase;
@@ -143,9 +145,6 @@ class InMemoryRuntimeIT {
 
         deliver(delivery, message);
 
-        var scoring = application.getBean(EraScoringContextRepository.class);
-        assertThat(inTransaction(application, () -> scoring.eraResolutionCompleted(gameId, 1)))
-                .isTrue();
         var eventId = UUID.fromString(headers(message).get("eventId"));
         assertThat(inTransaction(
                         application,
@@ -205,7 +204,7 @@ class InMemoryRuntimeIT {
     }
 
     @Test
-    void threeConsecutiveGamesOnOneInstanceEachEndOrNotByTheirOwnRules() throws Exception {
+    void cascadeLimitsDoNotEndObjectiveGamesEarly() throws Exception {
         var application = start(host(new CopyOnWriteArrayList<>()), "game.simulation.enabled=true");
         var delivery = application.getBean("simulationEventDelivery", Consumer.class);
         var checkpoints = application.getBean(GetSimulationCheckpointUseCase.class);
@@ -223,7 +222,6 @@ class InMemoryRuntimeIT {
                     .until(() -> checkpoints.handle().drained());
 
             deliver(delivery, cascadedEraResolution(application, gameId));
-            // The synthetic resolution leaves the scoring barrier open, so the lane never drains; it is closed as is.
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> checkpoints.handle().outboxPending() == 0);
 
@@ -234,7 +232,7 @@ class InMemoryRuntimeIT {
             application.getBean(CloseSimulationExecutionUseCase.class).handle(context.caseKey());
         }
 
-        assertThat(states).containsExactly(ExecutionState.TERMINAL, ExecutionState.ACTIVE, ExecutionState.TERMINAL);
+        assertThat(states).containsExactly(ExecutionState.ACTIVE, ExecutionState.ACTIVE, ExecutionState.ACTIVE);
     }
 
     @Test
@@ -246,9 +244,18 @@ class InMemoryRuntimeIT {
         application.getBean(ConfigureSimulationExecutionUseCase.class).handle(first);
         var closedGame = startGame(application);
         await().atMost(Duration.ofSeconds(20)).until(() -> checkpoints.handle().drained());
-        assertThat(checkpoints.handle().nextDeadline())
-                .as("the game has a timer pending")
-                .isNotNull();
+        var deadline = ExecutionContextTestData.START.plusSeconds(1);
+        inTransaction(
+                application,
+                () -> application
+                        .getBean(PlayerReconnectSagaRepository.class)
+                        .save(new PlayerReconnectSagaState(
+                                UUID.randomUUID(),
+                                closedGame,
+                                PLAYERS.getFirst(),
+                                PlayerReconnectSagaStatus.GRACE_PERIOD,
+                                deadline)));
+        assertThat(checkpoints.handle().nextDeadline()).isEqualTo(deadline);
         application.getBean(CloseSimulationExecutionUseCase.class).handle(first.caseKey());
         var published = sink.size();
         var second =

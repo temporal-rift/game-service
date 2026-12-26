@@ -14,7 +14,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
-import io.github.temporalrift.game.action.domain.port.out.ActivistEraStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.CampaignRules;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveState;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
@@ -26,8 +25,7 @@ class CampaignOpeningTest {
     private final UUID outcome = UUID.randomUUID();
     private final ObjectiveStateRepository states = mock(ObjectiveStateRepository.class);
     private final CampaignRules rules = mock(CampaignRules.class);
-    private final ActivistMomentumEligibility eligibility =
-            new ActivistMomentumEligibility(mock(ActivistEraStateRepository.class), states, rules);
+    private final ActivistMomentumEligibility eligibility = new ActivistMomentumEligibility(states, rules);
 
     private void givenWeight(int weight) {
         var opening = new ObjectiveState.Opening(event, List.of(new ObjectiveState.Branch(outcome, weight, true)));

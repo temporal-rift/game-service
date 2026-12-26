@@ -16,7 +16,6 @@ public final class ActivistEraState {
     private final int eraNumber;
     private final UUID activistPlayerId;
     private final boolean momentumEligible;
-    private boolean declarationSucceeded;
     private ActivistDeclarationMode declarationMode;
     private UUID targetEventId;
     private UUID targetOutcomeId;
@@ -34,7 +33,6 @@ public final class ActivistEraState {
 
     private ActivistEraState(UUID id, UUID gameId, int eraNumber, UUID activistPlayerId, PersistedState state) {
         this(id, gameId, eraNumber, activistPlayerId, state.momentumEligible());
-        this.declarationSucceeded = state.declaration().succeeded();
         this.declarationMode = state.declaration().mode();
         this.targetEventId = state.declaration().targetEventId();
         this.targetOutcomeId = state.declaration().targetOutcomeId();
@@ -55,8 +53,7 @@ public final class ActivistEraState {
         }
     }
 
-    public record Declaration(
-            boolean succeeded, ActivistDeclarationMode mode, UUID targetEventId, UUID targetOutcomeId) {}
+    public record Declaration(ActivistDeclarationMode mode, UUID targetEventId, UUID targetOutcomeId) {}
 
     public record Expose(UUID playerId, ProbabilityInfluenceSignature signature, boolean behaviorChanged) {}
 
@@ -80,10 +77,6 @@ public final class ActivistEraState {
         return momentumEligible;
     }
 
-    public boolean declarationSucceeded() {
-        return declarationSucceeded;
-    }
-
     public ActivistDeclarationMode declarationMode() {
         return declarationMode;
     }
@@ -101,13 +94,6 @@ public final class ActivistEraState {
         declarationMode = mode;
         this.targetEventId = targetEventId;
         this.targetOutcomeId = targetOutcomeId;
-    }
-
-    public void recordResolution(boolean succeeded) {
-        if (declarationMode == null) {
-            throw new IllegalStateException("Cannot resolve an Activist declaration that was never recorded");
-        }
-        declarationSucceeded = succeeded;
     }
 
     public void expose(UUID targetPlayerId, ProbabilityInfluenceSignature signature) {

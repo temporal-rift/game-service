@@ -25,6 +25,4 @@ record TimerProperties(
 
         @NotNull @DurationMin(seconds = 1) Duration handSelectionSweepInterval,
 
-        @NotNull @DurationMin(seconds = 1) Duration reconnectSweepInterval,
-
-        @NotNull @DurationMin(seconds = 1) Duration scoringCompletionSweepInterval) {}
+        @NotNull @DurationMin(seconds = 1) Duration reconnectSweepInterval) {}

@@ -18,9 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import io.github.temporalrift.game.action.domain.port.out.ActionRoundSagaRepository;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
-import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
-import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
-import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
 import io.github.temporalrift.game.session.domain.port.out.PlayerReconnectSagaRepository;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
@@ -268,24 +265,6 @@ public final class SimulationPortContracts {
             });
 
             assertThat(observe(now).dueTimers()).isEqualTo(before.dueTimers() + 1);
-        }
-
-        @Test
-        @Transactional(propagation = Propagation.NOT_SUPPORTED)
-        default void executionProbes_countResolvedErasWithoutACompletionAsContinuations() {
-            var contexts = port(EraScoringContextRepository.class);
-            var completions = port(ScoringEraCompletionRepository.class);
-            var gameId = UUID.randomUUID();
-            var before = observe(Instant.parse("2026-08-14T00:01:00Z"));
-
-            inNewTransaction(
-                    () -> contexts.saveEraResolutionCompleted(new EraResolutionCompleted(gameId, 1, List.of())));
-            var pending = observe(Instant.parse("2026-08-14T00:01:00Z"));
-            inNewTransaction(() -> completions.tryMarkScoringComplete(gameId, 1));
-            var done = observe(Instant.parse("2026-08-14T00:01:00Z"));
-
-            assertThat(pending.continuations()).isEqualTo(before.continuations() + 1);
-            assertThat(done.continuations()).isEqualTo(before.continuations());
         }
 
         private ExecutionProbe.Observation observe(Instant now) {

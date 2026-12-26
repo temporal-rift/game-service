@@ -18,8 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
-import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.ScoreRulesProperties;
 import io.github.temporalrift.game.scoring.infrastructure.adapter.out.config.VictoryRulesProperties;
 import io.github.temporalrift.game.session.domain.port.out.SessionGameRulesPort;
 import io.github.temporalrift.game.session.infrastructure.adapter.out.config.SessionRulesProperties;
@@ -154,16 +152,12 @@ class ExecutionRulesBindingTest {
     }
 
     @Test
-    @DisplayName("scoring and victory rules bind from their own prefixes")
-    void bind_scoringAndVictory_bindFromTheirPrefixes() {
+    void bind_victoryRulesFromTheirPrefix() {
         var properties = bindable(ExecutionRulesFixture.rules());
 
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
         var victory = new ExecutionRulesBinding<>(VictoryRulesProperties.class, "game.rules.victory", validator)
                 .bind(properties);
 
-        assertThat(score.pointsDelta(ScoreReason.CHAIN_COMPLETED)).isEqualTo(10);
         assertThat(victory.eraserAnnihilations()).isEqualTo(4);
     }
 
@@ -188,127 +182,6 @@ class ExecutionRulesBindingTest {
 
         assertThat(victory.normalVictory()).isFalse();
         assertThat(victory.scoreTiebreak()).isTrue();
-    }
-
-    @Test
-    @DisplayName("a context without the secret-outcome miss delta gets its default of -1")
-    void bind_missDeltaOmitted_defaultsToMinusOne() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWithout("game.rules.scoring.score-deltas.SECRET_OUTCOME_MISSED"));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.pointsDelta(ScoreReason.SECRET_OUTCOME_MISSED)).isEqualTo(-1);
-    }
-
-    @Test
-    @DisplayName("a context carrying a secret-outcome miss delta is honoured, including zero")
-    void bind_missDeltaCarried_isHonoured() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWith("game.rules.scoring.score-deltas.SECRET_OUTCOME_MISSED", 0));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.pointsDelta(ScoreReason.SECRET_OUTCOME_MISSED)).isZero();
-    }
-
-    @Test
-    @DisplayName("a context without the written-outcome shield rule gets its default, on")
-    void bind_shieldRuleOmitted_defaultsToOn() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWithout("game.rules.scoring.written-outcome-shields-annihilation"));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.writtenOutcomeShieldsAnnihilation()).isTrue();
-    }
-
-    @Test
-    @DisplayName("a context without the Expose declared-event rule gets its default, on")
-    void bind_exposeRuleOmitted_defaultsToOn() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWithout("game.rules.scoring.expose-requires-declared-event"));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.exposeRequiresDeclaredEvent()).isTrue();
-    }
-
-    @Test
-    @DisplayName("a context may switch the Expose declared-event rule off")
-    void bind_exposeRuleFalse_switchesItOff() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWith("game.rules.scoring.expose-requires-declared-event", false));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.exposeRequiresDeclaredEvent()).isFalse();
-    }
-
-    @Test
-    @DisplayName("a context may switch the written-outcome shield rule off")
-    void bind_shieldRuleFalse_switchesItOff() {
-        var properties = bindable(
-                ExecutionRulesFixture.rulesWith("game.rules.scoring.written-outcome-shields-annihilation", false));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.writtenOutcomeShieldsAnnihilation()).isFalse();
-    }
-
-    @Test
-    @DisplayName("a context without the annihilation consequence rule gets its default, on")
-    void bind_annihilationConsequenceRuleOmitted_defaultsToOn() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWithout("game.rules.scoring.annihilation-requires-consequence"));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.annihilationRequiresConsequence()).isTrue();
-    }
-
-    @Test
-    @DisplayName("a context may switch the annihilation consequence rule off")
-    void bind_annihilationConsequenceRuleFalse_switchesItOff() {
-        var properties = bindable(
-                ExecutionRulesFixture.rulesWith("game.rules.scoring.annihilation-requires-consequence", false));
-
-        var score = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator)
-                .bind(properties);
-
-        assertThat(score.annihilationRequiresConsequence()).isFalse();
-    }
-
-    @Test
-    @DisplayName("a missing score delta is rejected by its key")
-    void bind_missingScoreDelta_namesTheKey() {
-        var properties =
-                bindable(ExecutionRulesFixture.rulesWithout("game.rules.scoring.score-deltas.CHAIN_COMPLETED"));
-        var binding = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator);
-
-        assertThatThrownBy(() -> binding.bind(properties))
-                .isInstanceOf(InvalidExecutionRulesException.class)
-                .hasMessageContaining("CHAIN_COMPLETED");
-    }
-
-    @Test
-    @DisplayName("scoring rules absent altogether are rejected by their key")
-    void bind_noScoreDeltas_namesTheKey() {
-        var rules = ExecutionRulesFixture.rules();
-        rules.keySet().removeIf(key -> key.startsWith("game.rules.scoring."));
-        var properties = bindable(rules);
-        var binding = new ExecutionRulesBinding<>(ScoreRulesProperties.class, "game.rules.scoring", validator);
-
-        assertThatThrownBy(() -> binding.bind(properties))
-                .isInstanceOf(InvalidExecutionRulesException.class)
-                .hasMessageContaining("game.rules.scoring.score-deltas");
     }
 
     @Test

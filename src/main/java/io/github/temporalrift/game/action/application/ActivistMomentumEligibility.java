@@ -6,27 +6,19 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.action.domain.actionround.InvalidActionTargetException;
-import io.github.temporalrift.game.action.domain.activisterastate.ActivistEraState;
-import io.github.temporalrift.game.action.domain.port.out.ActivistEraStateRepository;
 import io.github.temporalrift.game.action.domain.port.out.CampaignRules;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
-/** Uses the preceding banked mark for objective games and declaration success for legacy games. */
+/** Momentum requires a mark in the immediately preceding era. */
 @Component
 public class ActivistMomentumEligibility {
-
-    private final ActivistEraStateRepository activistEraStateRepository;
 
     private final ObjectiveStateRepository states;
     private final CampaignRules rules;
 
-    public ActivistMomentumEligibility(
-            ActivistEraStateRepository activistEraStateRepository,
-            ObjectiveStateRepository states,
-            CampaignRules rules) {
+    public ActivistMomentumEligibility(ObjectiveStateRepository states, CampaignRules rules) {
         this.states = states;
         this.rules = rules;
-        this.activistEraStateRepository = activistEraStateRepository;
     }
 
     public record Threshold(int opening, int qualifying) {}
@@ -47,14 +39,9 @@ public class ActivistMomentumEligibility {
         if (eraNumber == 1) {
             return false;
         }
-        var objective = states.findState(gameId);
-        if (objective.isPresent()) {
-            var state = objective.get();
-            return state.era() == eraNumber && state.ready() && state.momentum().contains(playerId);
-        }
-        return activistEraStateRepository
-                .findByGameIdAndEraNumberAndActivistPlayerId(gameId, eraNumber - 1, playerId)
-                .map(ActivistEraState::declarationSucceeded)
+        return states.findState(gameId)
+                .filter(state -> state.era() == eraNumber && state.ready())
+                .map(state -> state.momentum().contains(playerId))
                 .orElse(false);
     }
 }

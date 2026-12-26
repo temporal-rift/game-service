@@ -371,7 +371,6 @@ class ActionPersistenceIT {
         var targetOutcomeId = UUID.randomUUID();
         var state = new ActivistEraState(UUID.randomUUID(), gameId, 2, activistPlayerId, true);
         state.declare(ActivistDeclarationMode.MOMENTUM, targetEventId, targetOutcomeId);
-        state.recordResolution(true);
         var signature =
                 new ProbabilityInfluenceSignature(CardType.SWING, targetEventId, sourceOutcomeId, targetOutcomeId);
         state.expose(targetPlayerId, signature);
@@ -391,7 +390,6 @@ class ActionPersistenceIT {
         assertThat(loaded).hasValueSatisfying(saved -> {
             assertThat(saved.id()).isEqualTo(state.id());
             assertThat(saved.momentumEligible()).isTrue();
-            assertThat(saved.declarationSucceeded()).isTrue();
             assertThat(saved.declarationMode()).isEqualTo(ActivistDeclarationMode.MOMENTUM);
             assertThat(saved.targetEventId()).isEqualTo(targetEventId);
             assertThat(saved.targetOutcomeId()).isEqualTo(targetOutcomeId);

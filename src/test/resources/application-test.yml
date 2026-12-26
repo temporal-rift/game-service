@@ -12,7 +12,6 @@ game:
     action-round-sweep-interval: 1s
     hand-selection-sweep-interval: 1s
     reconnect-sweep-interval: 1s
-    scoring-completion-sweep-interval: 1s
   rules:
     min-players: 3
     max-players: 5
@@ -68,30 +67,6 @@ game:
       revisionist-successful-eras: 3
       weaver-chain-length: 4
       activist-consecutive-declarations: 3
-    scoring:
-      score-deltas:
-        ANNIHILATED_OUTCOME: 3
-        CORRUPTED_OPPONENT_CARD: 2
-        EVENT_RESOLVED_AS_WRITTEN: 4
-        FULFILLMENT_SUCCEEDED: 8
-        EVENT_RESOLVED_DIFFERENTLY_THAN_WRITTEN: -2
-        SECRET_OUTCOME_WON: 4
-        SECRET_OUTCOME_MISSED: -1
-        MIMIC_NEVER_TRACED: 6
-        MIMIC_CONTRIBUTED_TO_WIN: 2
-        CHAIN_LINK_ADDED: 2
-        CHAIN_COMPLETED: 10
-        CHAIN_BROKEN: -3
-        DECLARED_OUTCOME_WON_WITH_RALLY: 6
-        DECLARED_OUTCOME_WON: 5
-        EXPOSE_SIGNATURE_REVEALED: 2
-        PARADOX_CASCADE_PENALTY: -2
-        DECLARED_OUTCOME_MISSED_WITH_RALLY: -2
-        DECLARED_OUTCOME_MISSED: -1
-        PARADOX_STABILIZED: -1
-        PARADOX_DETONATED: -1
-        ANNIHILATION_WASTED: 0
-
 spring:
   application:
     name: game-service
