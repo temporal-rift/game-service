@@ -22,14 +22,9 @@ import io.github.temporalrift.game.scoring.domain.event.AnnihilationResolved;
 import io.github.temporalrift.game.scoring.domain.event.ChainLinkInvalidated;
 import io.github.temporalrift.game.scoring.domain.event.EraResolutionCompleted;
 import io.github.temporalrift.game.scoring.domain.event.OutcomeApplied;
-import io.github.temporalrift.game.scoring.domain.placement.EraStanding;
-import io.github.temporalrift.game.scoring.domain.placement.GameStandingsRules;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
-import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
-import io.github.temporalrift.game.scoring.domain.port.out.EraStandingRepository;
-import io.github.temporalrift.game.scoring.domain.port.out.GameStandingsRulesRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEraCompletionRepository;
@@ -40,9 +35,7 @@ import io.github.temporalrift.game.scoring.domain.port.out.TimelineOutcomeInboxR
 import io.github.temporalrift.game.shared.domain.event.ActivistDeclarationRecorded;
 import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.model.Faction;
-import io.github.temporalrift.game.shared.domain.model.MatchPoints;
 import io.github.temporalrift.game.shared.domain.model.SpecialAction;
-import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 /** The scoring module's persisted driven ports, one contract each. */
 public final class ScoringPortContracts {
@@ -514,55 +507,6 @@ public final class ScoringPortContracts {
 
             assertThat(repository.exposedPlayerIds(gameId)).isEqualTo(Set.of(player));
             assertThat(repository.exposedPlayerIds(UUID.randomUUID())).isEmpty();
-        }
-    }
-
-    public interface EraPlacementPortContract extends PortContract {
-
-        @Test
-        default void eraPlacement_keepsEraScoresAndStandingsPerEraInSeatOrder() {
-            var eraScores = port(EraScoreRepository.class);
-            var standings = port(EraStandingRepository.class);
-            var gameId = UUID.randomUUID();
-            var first = UUID.randomUUID();
-            var second = UUID.randomUUID();
-
-            eraScores.recordAll(gameId, 1, Map.of(first, 6, second, 0));
-            standings.saveEra(
-                    gameId,
-                    1,
-                    List.of(
-                            new EraStanding(second, 2, 0, false, MatchPoints.ZERO, MatchPoints.ZERO),
-                            new EraStanding(first, 1, 6, true, MatchPoints.of(2), MatchPoints.of(2))));
-            standings.saveEra(
-                    gameId,
-                    2,
-                    List.of(
-                            new EraStanding(first, 1, 3, true, new MatchPoints(1, 2), new MatchPoints(5, 2)),
-                            new EraStanding(second, 2, 3, true, new MatchPoints(1, 2), new MatchPoints(1, 2))));
-
-            assertThat(eraScores.findEraScores(gameId, 1)).containsOnly(Map.entry(first, 6), Map.entry(second, 0));
-            assertThat(eraScores.findEraScores(gameId, 2)).isEmpty();
-            assertThat(standings.findEra(gameId, 1))
-                    .extracting(EraStanding::playerId)
-                    .containsExactly(first, second);
-            assertThat(standings.findAll(gameId)).containsOnlyKeys(1, 2);
-            assertThat(standings.latestMatchPoints(gameId))
-                    .containsOnly(Map.entry(first, new MatchPoints(5, 2)), Map.entry(second, new MatchPoints(1, 2)));
-            assertThat(standings.findEra(UUID.randomUUID(), 1)).isEmpty();
-        }
-
-        @Test
-        default void standingsRules_firstRecordWinsAndAnUnrecordedGameRanksByTotal() {
-            var repository = port(GameStandingsRulesRepository.class);
-            var gameId = UUID.randomUUID();
-            var placement = new GameStandingsRules(StandingsFormat.ERA_PLACEMENT, List.of(3, 1, 0));
-
-            repository.recordIfAbsent(gameId, placement);
-            repository.recordIfAbsent(gameId, GameStandingsRules.TOTAL);
-
-            assertThat(repository.find(gameId)).isEqualTo(placement);
-            assertThat(repository.find(UUID.randomUUID())).isEqualTo(GameStandingsRules.TOTAL);
         }
     }
 

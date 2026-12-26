@@ -71,9 +71,6 @@
     <include file="db/changelog/scoring/019-create-scoring-context-stabilize.xml"/>
     <include file="db/changelog/scoring/020-create-scoring-context-mimic-copy.xml"/>
     <include file="db/changelog/scoring/021-create-scoring-context-cleared-link.xml"/>
-    <include file="db/changelog/scoring/022-create-scoring-era-score.xml"/>
-    <include file="db/changelog/scoring/023-create-scoring-era-standing.xml"/>
-    <include file="db/changelog/scoring/024-create-scoring-game-standings-rules.xml"/>
 
 </databaseChangeLog>
 
