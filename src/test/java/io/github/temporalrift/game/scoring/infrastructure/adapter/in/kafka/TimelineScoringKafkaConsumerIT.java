@@ -249,7 +249,7 @@ class TimelineScoringKafkaConsumerIT {
     }
 
     @Test
-    void handle_lastOutcomeAppliedForEra_updatesPlayerScoreAndPublishesScoresUpdated() {
+    void handle_lastOutcomeAppliedForEra_doesNotPublishClassicScores() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var chainId = UUID.randomUUID();
@@ -285,7 +285,7 @@ class TimelineScoringKafkaConsumerIT {
             });
         });
 
-        assertThat(scoresUpdatedOutboxRows()).isPositive();
+        assertThat(scoresUpdatedOutboxRows()).isZero();
     }
 
     @Test

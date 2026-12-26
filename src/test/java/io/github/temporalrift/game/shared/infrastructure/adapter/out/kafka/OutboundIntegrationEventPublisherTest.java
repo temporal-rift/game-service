@@ -26,9 +26,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.Faction;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoreUpdate;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ObjectiveMark;
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ObjectiveMarksBankedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.GameStartedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.GameStartedPlayer;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ObjectiveMarkRules;
@@ -88,14 +87,13 @@ class OutboundIntegrationEventPublisherTest {
     @Test
     void publish_scoringPayloadWithNestedViolation_rejectedBeforeOutbox() {
         var gameId = UUID.randomUUID();
-        var payload = new ScoresUpdatedPayload(
-                gameId, 1, List.of(new ScoreUpdate(null, Faction.PROPHETS, 4, "EVENT_RESOLVED_AS_WRITTEN", null, 12)));
+        var payload = new ObjectiveMarksBankedPayload(gameId, 1, List.of(new ObjectiveMark(null, 1, 1)));
 
         var envelope = envelope(gameId);
-        assertThatThrownBy(() -> outboundEvents.publish("ScoresUpdated", payload, envelope))
+        assertThatThrownBy(() -> outboundEvents.publish("ObjectiveMarksBanked", payload, envelope))
                 .isInstanceOf(ConstraintViolationException.class)
-                .hasMessageContaining("ScoresUpdated")
-                .hasMessageContaining("updates[0].playerId");
+                .hasMessageContaining("ObjectiveMarksBanked")
+                .hasMessageContaining("marks[0].playerId");
 
         then(applicationEventPublisher).should(never()).publishEvent(any(OutboundIntegrationEvent.class));
     }

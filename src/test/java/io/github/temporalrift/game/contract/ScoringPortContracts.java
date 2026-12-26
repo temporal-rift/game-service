@@ -632,31 +632,21 @@ public final class ScoringPortContracts {
     public interface ScoringReadPortContract extends PortContract {
 
         @Test
-        default void scoringRead_joinsScoresPlayerNamesAndTheLatestCompletedEra() {
-            var scores = port(PlayerScoreRepository.class);
+        default void scoringRead_preservesSeatOrderAndNamesBeforeAnyMarks() {
             var players = port(ScoringPlayerRepository.class);
-            var completions = port(ScoringEraCompletionRepository.class);
             var read = port(ScoringReadRepository.class);
             var gameId = UUID.randomUUID();
-            var player = UUID.randomUUID();
-            var score = new PlayerScore(UUID.randomUUID(), gameId, player, Faction.PROPHETS);
-            score.apply(1, ScoreReason.EVENT_RESOLVED_AS_WRITTEN, 4);
-            score.apply(2, ScoreReason.EVENT_RESOLVED_AS_WRITTEN, 4);
-            scores.saveAll(List.of(score));
-            players.upsertPlayer(gameId, player, "Prophet", 1);
-            completions.tryMarkScoringComplete(gameId, 1);
-            completions.tryMarkScoringComplete(gameId, 2);
+            var first = UUID.randomUUID();
+            var second = UUID.randomUUID();
+            players.upsertPlayer(gameId, second, "Ben", 2);
+            players.upsertPlayer(gameId, first, "Ada", 1);
+            port(EraScoringContextRepository.class).upsertPlayerFaction(gameId, first, Faction.PROPHETS);
 
-            assertThat(read.findCurrentScores(gameId)).singleElement().satisfies(row -> {
-                assertThat(row.playerName()).isEqualTo("Prophet");
-                assertThat(row.score()).isEqualTo(8);
-                assertThat(row.eraNumber()).isEqualTo(2);
-                assertThat(row.faction()).isEqualTo(Faction.PROPHETS);
-            });
-            assertThat(read.findScoreHistory(gameId))
-                    .extracting(ScoringReadRepository.ScoreHistoryRow::eraNumber)
-                    .containsExactly(1, 2);
-            assertThat(read.findCurrentScores(UUID.randomUUID())).isEmpty();
+            assertThat(read.objectiveRoster(gameId))
+                    .containsExactly(
+                            new ScoringReadRepository.RosterSeat(first, "Ada", Faction.PROPHETS),
+                            new ScoringReadRepository.RosterSeat(second, "Ben", null));
+            assertThat(read.objectiveRoster(UUID.randomUUID())).isEmpty();
         }
     }
 
