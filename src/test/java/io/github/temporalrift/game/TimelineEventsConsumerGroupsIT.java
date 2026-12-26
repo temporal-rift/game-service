@@ -21,8 +21,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraTerminalResolution;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolutionPhaseStartedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ResolutionFailedPayload;
 import io.github.temporalrift.game.session.domain.game.Game;
@@ -77,30 +75,12 @@ class TimelineEventsConsumerGroupsIT {
                         List.of(),
                         List.of(),
                         List.of(new EraTerminalResolution(cascadedEventId, 0, "CASCADED", null))));
-        var outcome = event(
-                gameId,
-                "OutcomeApplied",
-                "FutureEvent",
-                new OutcomeAppliedPayload(
-                        gameId, ERA_NUMBER, UUID.randomUUID(), UUID.randomUUID(), List.of(), List.of()));
         var phaseStarted = event(
                 gameId,
                 "ParadoxResolutionPhaseStarted",
                 "ParadoxResolutionPhase",
                 new ParadoxResolutionPhaseStartedPayload(
                         gameId, ERA_NUMBER, List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), 30));
-        var paradoxId = UUID.randomUUID();
-        var cascade = event(
-                gameId,
-                "ParadoxCascaded",
-                "FutureEvent",
-                new ParadoxCascadedPayload(
-                        gameId,
-                        ERA_NUMBER,
-                        List.of(paradoxId),
-                        cascadedEventId,
-                        List.of(),
-                        List.of(UUID.randomUUID())));
         // Authoritative bands belong to the session phase gate.
         var bands = event(
                 gameId,
@@ -124,25 +104,15 @@ class TimelineEventsConsumerGroupsIT {
         send(gameId, bands);
         send(gameId, phaseStarted);
         send(gameId, resolution);
-        // The same cascade eventId twice. Cascade facts are inserted with a fresh primary key and no unique
-        // constraint, so only the eventId claim stops a redelivery from recording a second fact.
-        send(gameId, cascade);
-        send(gameId, cascade);
-        // Published last on the same key: one partition, consumed in order, so the scoring group having
-        // claimed this record proves it already handled both cascade deliveries.
-        send(gameId, outcome);
+        send(gameId, resolution);
         send(gameId, resolutionFailed);
 
         awaitProcessed(resolution, "session.era-resolution-completed");
-        awaitProcessed(resolution, "scoring.timeline-events");
         awaitProcessed(resolution, "action.paradox-resolution-phase");
         awaitProcessed(phaseStarted, "action.paradox-resolution-phase");
-        awaitProcessed(cascade, "scoring.timeline-events");
-        awaitProcessed(outcome, "scoring.timeline-events");
         awaitProcessed(resolutionFailed, "session.resolution-failed");
         awaitProcessed(bands, "session.bands-published");
 
-        assertThat(cascadeFactCount(gameId, paradoxId)).isEqualTo(1);
         assertThat(phaseStatus(gameId)).isEqualTo("CLOSED");
         // Every group above claimed a record published after the bands on the same key, so each
         // unrelated consumer has polled past it without claiming it.
@@ -150,7 +120,6 @@ class TimelineEventsConsumerGroupsIT {
                 bands,
                 "session.era-resolution-completed",
                 "session.resolution-failed",
-                "scoring.timeline-events",
                 "action.paradox-resolution-phase");
     }
 
@@ -202,14 +171,6 @@ class TimelineEventsConsumerGroupsIT {
                 String.class,
                 gameId,
                 ERA_NUMBER);
-    }
-
-    private Integer cascadeFactCount(UUID gameId, UUID paradoxId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM scoring_context_paradox_cascade_fact WHERE game_id = ? AND paradox_id = ?",
-                Integer.class,
-                gameId,
-                paradoxId);
     }
 
     /** The published wire shape: envelope metadata in the headers, only the typed payload in the body. */

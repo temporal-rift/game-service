@@ -99,8 +99,7 @@ class RecordActivistDeclarationCommandHandlerTest {
                 declarationPhaseRepository,
                 playerStateRepository,
                 actionTargetValidator,
-                new ActivistMomentumEligibility(
-                        activistEraStateRepository, mock(ObjectiveStateRepository.class), mock(CampaignRules.class)),
+                new ActivistMomentumEligibility(mock(ObjectiveStateRepository.class), mock(CampaignRules.class)),
                 actionEventPublisher,
                 applicationEventPublisher,
                 clock);
@@ -152,11 +151,8 @@ class RecordActivistDeclarationCommandHandlerTest {
     }
 
     @Test
-    void handleMomentumAfterStalledPreviousDeclaration_isRejected() {
+    void handleMomentumWithoutBankedMark_isRejected() {
         var nextEra = ERA_NUMBER + 1;
-        var previous = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_ID, false);
-        previous.declare(ActivistDeclarationMode.RALLY, TARGET_EVENT_ID, TARGET_OUTCOME_ID);
-        previous.recordResolution(false);
         given(playerStateRepository.findByGameIdAndPlayerIdWithLock(GAME_ID, PLAYER_ID))
                 .willReturn(Optional.of(playerState));
         given(declarationPhaseRepository.findByGameIdAndEraNumberWithLock(GAME_ID, nextEra))
@@ -168,8 +164,6 @@ class RecordActivistDeclarationCommandHandlerTest {
         given(playerState.isJammed()).willReturn(false);
         given(activistEraStateRepository.findByGameIdAndEraNumberAndActivistPlayerId(GAME_ID, nextEra, PLAYER_ID))
                 .willReturn(Optional.empty());
-        given(activistEraStateRepository.findByGameIdAndEraNumberAndActivistPlayerId(GAME_ID, ERA_NUMBER, PLAYER_ID))
-                .willReturn(Optional.of(previous));
 
         var command = new RecordActivistDeclarationUseCase.Command(
                 GAME_ID, nextEra, PLAYER_ID, ActivistDeclarationMode.MOMENTUM, TARGET_EVENT_ID, TARGET_OUTCOME_ID);

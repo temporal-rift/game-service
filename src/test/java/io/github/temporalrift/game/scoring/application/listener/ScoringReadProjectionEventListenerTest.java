@@ -13,7 +13,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
+import io.github.temporalrift.game.shared.domain.event.FactionAssigned;
 import io.github.temporalrift.game.shared.domain.event.GameStarted;
+import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.StandingsFormat;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,6 +30,12 @@ class ScoringReadProjectionEventListenerTest {
 
     @InjectMocks
     ScoringReadProjectionEventListener listener;
+
+    @Test
+    void factionAssignmentDoesNotRequireTheRosterToArriveFirst() {
+        listener.onFactionAssigned(new FactionAssigned(GAME_ID, PLAYER_ID, "WEAVERS"));
+        then(playerRepository).should().upsertPlayerFaction(GAME_ID, PLAYER_ID, Faction.WEAVERS);
+    }
 
     @Test
     @DisplayName("GameStarted — projects every roster name and its seat, from 1 in roster order")

@@ -51,26 +51,7 @@
 
     <!-- Scoring module -->
     <include file="db/changelog/scoring/001-create-scoring-context-player.xml"/>
-    <include file="db/changelog/scoring/002-create-scoring-context-era-outcome-expectation.xml"/>
-    <include file="db/changelog/scoring/003-create-scoring-context-chain-fact.xml"/>
     <include file="db/changelog/scoring/004-create-player-score.xml"/>
-    <include file="db/changelog/scoring/005-create-scoring-era-completion.xml"/>
-    <include file="db/changelog/scoring/006-create-scoring-timeline-outcome-inbox.xml"/>
-    <include file="db/changelog/scoring/007-create-scoring-context-event-outcome.xml"/>
-    <include file="db/changelog/scoring/008-create-scoring-context-annihilated-outcome.xml"/>
-    <include file="db/changelog/scoring/009-create-scoring-context-action-facts-ready.xml"/>
-    <include file="db/changelog/scoring/010-create-scoring-context-activist-declaration.xml"/>
-    <include file="db/changelog/scoring/011-create-scoring-context-action-fact.xml"/>
-    <include file="db/changelog/scoring/012-create-scoring-timeline-resolution-barrier.xml"/>
-    <include file="db/changelog/scoring/013-create-scoring-context-revisionist-action.xml"/>
-    <include file="db/changelog/scoring/014-create-scoring-revisionist-exposure.xml"/>
-    <include file="db/changelog/scoring/015-create-scoring-context-fulfillment-declaration.xml"/>
-    <include file="db/changelog/scoring/016-create-scoring-context-corrupt-correlation.xml"/>
-    <include file="db/changelog/scoring/017-create-scoring-context-paradox-cascade-fact.xml"/>
-    <include file="db/changelog/scoring/018-create-scoring-context-corrupt-pending-confirmation.xml"/>
-    <include file="db/changelog/scoring/019-create-scoring-context-stabilize.xml"/>
-    <include file="db/changelog/scoring/020-create-scoring-context-mimic-copy.xml"/>
-    <include file="db/changelog/scoring/021-create-scoring-context-cleared-link.xml"/>
 
 </databaseChangeLog>
 

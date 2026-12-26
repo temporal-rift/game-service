@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringPlayerRepository;
+import io.github.temporalrift.game.shared.domain.model.Faction;
 
 @Component
 class ScoringPlayerRepositoryAdapter implements ScoringPlayerRepository {
@@ -15,9 +16,17 @@ class ScoringPlayerRepositoryAdapter implements ScoringPlayerRepository {
     private static final String GAME_ID_REQUIRED = "gameId must not be null";
 
     private final ScoringPlayerJpaRepository jpaRepository;
+    private final ScoringContextPlayerJpaRepository factions;
 
-    ScoringPlayerRepositoryAdapter(ScoringPlayerJpaRepository jpaRepository) {
+    ScoringPlayerRepositoryAdapter(
+            ScoringPlayerJpaRepository jpaRepository, ScoringContextPlayerJpaRepository factions) {
         this.jpaRepository = jpaRepository;
+        this.factions = factions;
+    }
+
+    @Override
+    public void upsertPlayerFaction(UUID gameId, UUID playerId, Faction faction) {
+        factions.upsert(UUID.randomUUID(), gameId, playerId, faction.name());
     }
 
     @Override

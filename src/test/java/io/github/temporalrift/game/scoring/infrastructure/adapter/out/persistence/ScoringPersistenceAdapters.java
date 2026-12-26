@@ -6,20 +6,8 @@ import org.springframework.context.annotation.Import;
 /** The adapters are package-private, so the shared persistence test configuration reaches them through here. */
 @TestConfiguration(proxyBeanMethods = false)
 @Import({
-    EraScoringContextRepositoryAdapter.class,
-    EraScoringContextLoader.class,
-    EraScoringFactRecorder.class,
-    EraResolutionBarrierStore.class,
-    TargetedActionResolver.class,
-    CorruptCorrelationStore.class,
-    ActionFactWriter.class,
-    PlayerScoreRepositoryAdapter.class,
-    RevisionistExposureRepositoryAdapter.class,
-    ScoringEraCompletionRepositoryAdapter.class,
     ScoringGameVisibilityRepositoryAdapter.class,
-    ScoringExecutionProbe.class,
     ScoringPlayerRepositoryAdapter.class,
-    ScoringReadRepositoryAdapter.class,
-    TimelineOutcomeInboxRepositoryAdapter.class
+    ScoringReadRepositoryAdapter.class
 })
 public class ScoringPersistenceAdapters {}

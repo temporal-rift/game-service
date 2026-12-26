@@ -21,7 +21,6 @@ class OperationalTimerPropertiesTest {
                         "game.timers.action-round-sweep-interval=1s",
                         "game.timers.hand-selection-sweep-interval=1s",
                         "game.timers.reconnect-sweep-interval=1s",
-                        "game.timers.scoring-completion-sweep-interval=1s",
                         "game.rate-limit.requests-per-minute=120",
                         "game.rate-limit.cleanup-interval=60s")
                 .run(context -> assertThat(context).hasFailed());
@@ -36,7 +35,6 @@ class OperationalTimerPropertiesTest {
                         "game.timers.action-round-sweep-interval=1s",
                         "game.timers.hand-selection-sweep-interval=1s",
                         "game.timers.reconnect-sweep-interval=1s",
-                        "game.timers.scoring-completion-sweep-interval=1s",
                         "game.rate-limit.requests-per-minute=120",
                         "game.rate-limit.cleanup-interval=999ms")
                 .run(context -> assertThat(context).hasFailed());
@@ -51,7 +49,6 @@ class OperationalTimerPropertiesTest {
                         "game.timers.action-round-sweep-interval=1s",
                         "game.timers.hand-selection-sweep-interval=1s",
                         "game.timers.reconnect-sweep-interval=1s",
-                        "game.timers.scoring-completion-sweep-interval=1s",
                         "game.rate-limit.requests-per-minute=120",
                         "game.rate-limit.cleanup-interval=60s")
                 .run(context -> assertThat(context).hasNotFailed());
@@ -66,7 +63,6 @@ class OperationalTimerPropertiesTest {
                         "game.timers.action-round-sweep-interval=1s",
                         "game.timers.hand-selection-sweep-interval=999ms",
                         "game.timers.reconnect-sweep-interval=1s",
-                        "game.timers.scoring-completion-sweep-interval=1s",
                         "game.rate-limit.requests-per-minute=120",
                         "game.rate-limit.cleanup-interval=60s")
                 .run(context -> assertThat(context).hasFailed());

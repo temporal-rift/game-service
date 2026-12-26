@@ -7,24 +7,6 @@ import java.util.Map;
 /** A complete, valid set of the rules a game uses, as an execution context carries them. */
 public final class ExecutionRulesFixture {
 
-    private static final Map<String, Integer> SCORE_DELTAS = Map.ofEntries(
-            Map.entry("ANNIHILATED_OUTCOME", 3),
-            Map.entry("CORRUPTED_OPPONENT_CARD", 2),
-            Map.entry("EVENT_RESOLVED_AS_WRITTEN", 4),
-            Map.entry("FULFILLMENT_SUCCEEDED", 8),
-            Map.entry("EVENT_RESOLVED_DIFFERENTLY_THAN_WRITTEN", -2),
-            Map.entry("SECRET_OUTCOME_WON", 4),
-            Map.entry("SECRET_OUTCOME_MISSED", -1),
-            Map.entry("MIMIC_NEVER_TRACED", 6),
-            Map.entry("MIMIC_CONTRIBUTED_TO_WIN", 2),
-            Map.entry("CHAIN_LINK_ADDED", 2),
-            Map.entry("CHAIN_COMPLETED", 10),
-            Map.entry("CHAIN_BROKEN", -3),
-            Map.entry("DECLARED_OUTCOME_WON_WITH_RALLY", 6),
-            Map.entry("DECLARED_OUTCOME_WON", 5),
-            Map.entry("EXPOSE_SIGNATURE_REVEALED", 2),
-            Map.entry("PARADOX_CASCADE_PENALTY", -2));
-
     private ExecutionRulesFixture() {}
 
     public static Map<String, Object> rules() {
@@ -70,7 +52,6 @@ public final class ExecutionRulesFixture {
         rules.put("game.rules.victory.revisionist-successful-eras", 3);
         rules.put("game.rules.victory.weaver-chain-length", 3);
         rules.put("game.rules.victory.activist-consecutive-declarations", 3);
-        SCORE_DELTAS.forEach((reason, delta) -> rules.put("game.rules.scoring.score-deltas." + reason, delta));
         return rules;
     }
 

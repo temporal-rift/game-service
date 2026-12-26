@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -43,7 +42,6 @@ import io.github.temporalrift.game.action.application.SpecialActionAvailabilityR
 import io.github.temporalrift.game.action.domain.actionround.ActionFamily;
 import io.github.temporalrift.game.action.domain.actionround.ActionRound;
 import io.github.temporalrift.game.action.domain.actionround.ActionRoundConfig;
-import io.github.temporalrift.game.action.domain.actionround.ActionRoundParticipants;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlan;
 import io.github.temporalrift.game.action.domain.actionround.RoundPlans;
 import io.github.temporalrift.game.action.domain.actionround.RoundStatus;
@@ -69,7 +67,6 @@ import io.github.temporalrift.game.action.domain.port.out.FutureEventDefinitionP
 import io.github.temporalrift.game.action.domain.port.out.PlayerStateRepository;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaState;
 import io.github.temporalrift.game.action.domain.saga.ActionRoundSagaStatus;
-import io.github.temporalrift.game.shared.domain.event.EraActionFactsFinalized;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.model.CardCategory;
 import io.github.temporalrift.game.shared.domain.model.CardGrade;
@@ -141,16 +138,6 @@ class ActionRoundSagaImplTest {
 
     private static DomainEventEnvelope envelopeWithPayload(Class<?> payloadType) {
         return argThat(envelope -> payloadType.isInstance(envelope.payload()));
-    }
-
-    private List<EraActionFactsFinalized.ExposeFact> publishedExposeFacts() {
-        var published = ArgumentCaptor.forClass(Object.class);
-        then(actionEventPublisher).should(atLeast(0)).publishInternally(published.capture());
-        return published.getAllValues().stream()
-                .filter(EraActionFactsFinalized.class::isInstance)
-                .map(EraActionFactsFinalized.class::cast)
-                .flatMap(facts -> facts.exposeFacts().stream())
-                .toList();
     }
 
     private static SubmittedAction.CardAction nullify(UUID playerId, UUID targetPlayerId) {
@@ -626,669 +613,6 @@ class ActionRoundSagaImplTest {
     }
 
     @Nested
-    @DisplayName("EraActionFactsFinalized — final round bundle")
-    class EraActionFactsFinalizedTests {
-
-        @Test
-        @DisplayName("Round 3 with a Foresight submission — bundles a ForesightFact")
-        void tryClose_round3WithForesight_bundlesForesightFact() {
-            // given
-            var roundId = UUID.randomUUID();
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.PROPHETS,
-                            SpecialAction.FORESIGHT,
-                            null,
-                            null,
-                            targetEventId,
-                            targetOutcomeId,
-                            null));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            var event = captor.getValue();
-            assertThat(event.gameId()).isEqualTo(GAME_ID);
-            assertThat(event.eraNumber()).isEqualTo(ERA_NUMBER);
-            assertThat(event.foresightFacts())
-                    .containsExactly(
-                            new EraActionFactsFinalized.ForesightFact(3, targetEventId, targetOutcomeId, PLAYER_1));
-        }
-
-        @Test
-        @DisplayName("Foresights from different rounds — each ForesightFact carries its own write round")
-        void tryClose_foresightsAcrossRounds_bundleEachWithItsRound() {
-            // given
-            var firstEventId = UUID.randomUUID();
-            var firstOutcomeId = UUID.randomUUID();
-            var secondEventId = UUID.randomUUID();
-            var secondOutcomeId = UUID.randomUUID();
-            var round1 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.PROPHETS,
-                            SpecialAction.FORESIGHT,
-                            null,
-                            null,
-                            firstEventId,
-                            firstOutcomeId,
-                            null));
-            var round3 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round3,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.PROPHETS,
-                            SpecialAction.FORESIGHT,
-                            null,
-                            null,
-                            secondEventId,
-                            secondOutcomeId,
-                            null));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round3));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(round1));
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().foresightFacts())
-                    .containsExactly(
-                            new EraActionFactsFinalized.ForesightFact(1, firstEventId, firstOutcomeId, PLAYER_1),
-                            new EraActionFactsFinalized.ForesightFact(3, secondEventId, secondOutcomeId, PLAYER_1));
-        }
-
-        @Test
-        @DisplayName("Round 3 with a Fulfillment submission — bundles a FulfillmentFact")
-        void tryClose_round3WithFulfillment_bundlesFulfillmentFact() {
-            // given
-            var roundId = UUID.randomUUID();
-            var targetEventId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.PROPHETS,
-                            SpecialAction.FULFILLMENT,
-                            null,
-                            null,
-                            targetEventId,
-                            null,
-                            null));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            var event = captor.getValue();
-            assertThat(event.fulfillmentFacts())
-                    .containsExactly(new EraActionFactsFinalized.FulfillmentFact(PLAYER_1, targetEventId));
-        }
-
-        @Test
-        @DisplayName("Round 3 — locks the first Rewrite, ignores a later one, and retains every Mimic from the era")
-        void tryClose_round3_collectsRevisionistFactsAcrossTheEra() {
-            var firstRewriteEventId = UUID.randomUUID();
-            var firstRewriteOutcomeId = UUID.randomUUID();
-            var latestRewriteEventId = UUID.randomUUID();
-            var latestRewriteOutcomeId = UUID.randomUUID();
-            var mimicEventId = UUID.randomUUID();
-            var mimicOutcomeId = UUID.randomUUID();
-            var round1 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.REVISIONISTS,
-                            SpecialAction.REWRITE,
-                            null,
-                            null,
-                            firstRewriteEventId,
-                            firstRewriteOutcomeId,
-                            null));
-            var round2 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 2, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round2,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.REVISIONISTS,
-                            SpecialAction.REWRITE,
-                            null,
-                            null,
-                            latestRewriteEventId,
-                            latestRewriteOutcomeId,
-                            null));
-            var round3 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round3,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.REVISIONISTS,
-                            SpecialAction.MIMIC,
-                            null,
-                            null,
-                            mimicEventId,
-                            mimicOutcomeId,
-                            null));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round3));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(round1));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 2))
-                    .willReturn(Optional.of(round2));
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().revisionistFacts())
-                    .containsExactly(
-                            new EraActionFactsFinalized.RevisionistFact(
-                                    PLAYER_1, SpecialAction.REWRITE, firstRewriteEventId, firstRewriteOutcomeId),
-                            new EraActionFactsFinalized.RevisionistFact(
-                                    PLAYER_1, SpecialAction.MIMIC, mimicEventId, mimicOutcomeId));
-        }
-
-        @Test
-        @DisplayName("Round 3 — a Rewrite cancelled by Nullify leaves no preference and a later Rewrite is ignored")
-        void tryClose_round3_cancelledFirstRewriteLeavesNoPreference() {
-            var nullifierId = UUID.randomUUID();
-            // Both Rewrites name the same target, so they are equal by value and only their round tells them apart.
-            var sameEventId = UUID.randomUUID();
-            var sameOutcomeId = UUID.randomUUID();
-            var round1 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1, nullifierId));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.REVISIONISTS,
-                            SpecialAction.REWRITE,
-                            null,
-                            null,
-                            sameEventId,
-                            sameOutcomeId,
-                            null));
-            RoundPlans.accept(round1, nullify(nullifierId, PLAYER_1));
-            var round2 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 2, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            RoundPlans.accept(
-                    round2,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1,
-                            Faction.REVISIONISTS,
-                            SpecialAction.REWRITE,
-                            null,
-                            null,
-                            sameEventId,
-                            sameOutcomeId,
-                            null));
-            var round3 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round3));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(round1));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 2))
-                    .willReturn(Optional.of(round2));
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1))
-                    .willReturn(Optional.of(new ActionRoundSagaState(
-                            UUID.randomUUID(),
-                            GAME_ID,
-                            ERA_NUMBER,
-                            3,
-                            ActionRoundSagaStatus.WAITING,
-                            List.of(),
-                            TIMER_EXPIRES_AT)));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().revisionistFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("NULLIFY removes every cancelled special from the era scoring bundle")
-        void tryClose_nullifiedSpecials_doNotProduceEraScoringFacts() {
-            var foresightPlayerId = UUID.randomUUID();
-            var annihilatePlayerId = UUID.randomUUID();
-            var rewritePlayerId = UUID.randomUUID();
-            var fulfillmentPlayerId = UUID.randomUUID();
-            var mimicPlayerId = UUID.randomUUID();
-
-            var round1 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(foresightPlayerId, annihilatePlayerId, UUID.randomUUID(), UUID.randomUUID()));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.SpecialActionSubmission(
-                            foresightPlayerId,
-                            Faction.PROPHETS,
-                            SpecialAction.FORESIGHT,
-                            null,
-                            null,
-                            UUID.randomUUID(),
-                            UUID.randomUUID(),
-                            null));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.SpecialActionSubmission(
-                            annihilatePlayerId,
-                            Faction.ERASERS,
-                            SpecialAction.ANNIHILATE,
-                            null,
-                            null,
-                            UUID.randomUUID(),
-                            UUID.randomUUID(),
-                            null));
-            var firstNullifierId = round1.pendingPlayerIds().getFirst();
-            var secondNullifierId = round1.pendingPlayerIds().getLast();
-            RoundPlans.accept(round1, nullify(firstNullifierId, foresightPlayerId));
-            RoundPlans.accept(round1, nullify(secondNullifierId, annihilatePlayerId));
-
-            var rewriteNullifierId = UUID.randomUUID();
-            var round2 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 2, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(rewritePlayerId, rewriteNullifierId));
-            RoundPlans.accept(
-                    round2,
-                    new SubmittedAction.SpecialActionSubmission(
-                            rewritePlayerId,
-                            Faction.REVISIONISTS,
-                            SpecialAction.REWRITE,
-                            null,
-                            null,
-                            UUID.randomUUID(),
-                            UUID.randomUUID(),
-                            null));
-            RoundPlans.accept(round2, nullify(rewriteNullifierId, rewritePlayerId));
-
-            var fulfillmentNullifierId = UUID.randomUUID();
-            var mimicNullifierId = UUID.randomUUID();
-            var round3 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(fulfillmentPlayerId, mimicPlayerId, fulfillmentNullifierId, mimicNullifierId));
-            RoundPlans.accept(
-                    round3,
-                    new SubmittedAction.SpecialActionSubmission(
-                            fulfillmentPlayerId,
-                            Faction.PROPHETS,
-                            SpecialAction.FULFILLMENT,
-                            null,
-                            null,
-                            UUID.randomUUID(),
-                            null,
-                            null));
-            RoundPlans.accept(
-                    round3,
-                    new SubmittedAction.SpecialActionSubmission(
-                            mimicPlayerId,
-                            Faction.REVISIONISTS,
-                            SpecialAction.MIMIC,
-                            null,
-                            null,
-                            UUID.randomUUID(),
-                            UUID.randomUUID(),
-                            null));
-            RoundPlans.accept(round3, nullify(fulfillmentNullifierId, fulfillmentPlayerId));
-            RoundPlans.accept(round3, nullify(mimicNullifierId, mimicPlayerId));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round3));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(round1));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 2))
-                    .willReturn(Optional.of(round2));
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1))
-                    .willReturn(Optional.of(new ActionRoundSagaState(
-                            UUID.randomUUID(),
-                            GAME_ID,
-                            ERA_NUMBER,
-                            3,
-                            ActionRoundSagaStatus.WAITING,
-                            List.of(),
-                            TIMER_EXPIRES_AT)));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().foresightFacts()).isEmpty();
-            assertThat(captor.getValue().revisionistFacts()).isEmpty();
-            assertThat(captor.getValue().fulfillmentFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Round 3 with no special actions — still publishes with empty fact lists")
-        void tryClose_round3WithNoSpecials_publishesEmptyBundle() {
-            // given
-            var roundId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            assertThat(captor.getValue().foresightFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Round 3 — re-bundles the persisted Activist declaration for idempotent scoring projection")
-        void tryClose_round3_rebundlesActivistDeclaration() {
-            // given
-            var round = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var declaration = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, false);
-            declaration.declare(ActivistDeclarationMode.RALLY, targetEventId, targetOutcomeId);
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-            given(activistEraStateRepository.findDeclaredByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                    .willReturn(List.of(declaration));
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            assertThat(captor.getValue().activistDeclarationFacts())
-                    .containsExactly(new EraActionFactsFinalized.ActivistDeclarationFact(
-                            PLAYER_1, SpecialAction.RALLY, targetEventId, targetOutcomeId));
-        }
-
-        @Test
-        @DisplayName("Round 3 — omits an Activist declaration cancelled in Round 1")
-        void tryClose_round3OmitsNullifiedActivistDeclaration() {
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var declarationAction = new SubmittedAction.SpecialActionSubmission(
-                    PLAYER_1, Faction.ACTIVISTS, SpecialAction.RALLY, null, null, targetEventId, targetOutcomeId, null);
-            var roundOne = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    new ActionRoundParticipants(List.of(PLAYER_1, PLAYER_2), List.of(declarationAction)));
-            RoundPlans.accept(roundOne, nullify(PLAYER_2, PLAYER_1));
-            var roundThree = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            var declaration = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, false);
-            declaration.declare(ActivistDeclarationMode.RALLY, targetEventId, targetOutcomeId);
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(roundThree));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(roundOne));
-            given(activistEraStateRepository.findDeclaredByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                    .willReturn(List.of(declaration));
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1))
-                    .willReturn(Optional.of(new ActionRoundSagaState(
-                            UUID.randomUUID(),
-                            GAME_ID,
-                            ERA_NUMBER,
-                            3,
-                            ActionRoundSagaStatus.WAITING,
-                            List.of(),
-                            TIMER_EXPIRES_AT)));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            assertThat(captor.getValue().activistDeclarationFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Round 3 — re-bundles a Momentum declaration for idempotent scoring projection")
-        void tryClose_round3_rebundlesMomentumDeclaration() {
-            var round = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var declaration = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, true);
-            declaration.declare(ActivistDeclarationMode.MOMENTUM, targetEventId, targetOutcomeId);
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-            given(activistEraStateRepository.findDeclaredByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                    .willReturn(List.of(declaration));
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            assertThat(captor.getValue().activistDeclarationFacts())
-                    .containsExactly(new EraActionFactsFinalized.ActivistDeclarationFact(
-                            PLAYER_1, SpecialAction.MOMENTUM, targetEventId, targetOutcomeId));
-        }
-
-        @Test
-        @DisplayName("Round 3 — omits a Momentum declaration cancelled in Round 1")
-        void tryClose_round3OmitsNullifiedMomentumDeclaration() {
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var declarationAction = new SubmittedAction.SpecialActionSubmission(
-                    PLAYER_1,
-                    Faction.ACTIVISTS,
-                    SpecialAction.MOMENTUM,
-                    null,
-                    null,
-                    targetEventId,
-                    targetOutcomeId,
-                    null);
-            var roundOne = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    new ActionRoundParticipants(List.of(PLAYER_1, PLAYER_2), List.of(declarationAction)));
-            RoundPlans.accept(roundOne, nullify(PLAYER_2, PLAYER_1));
-            var roundThree = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            var declaration = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, true);
-            declaration.declare(ActivistDeclarationMode.MOMENTUM, targetEventId, targetOutcomeId);
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(roundThree));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(roundOne));
-            given(activistEraStateRepository.findDeclaredByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                    .willReturn(List.of(declaration));
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1))
-                    .willReturn(Optional.of(new ActionRoundSagaState(
-                            UUID.randomUUID(),
-                            GAME_ID,
-                            ERA_NUMBER,
-                            3,
-                            ActionRoundSagaStatus.WAITING,
-                            List.of(),
-                            TIMER_EXPIRES_AT)));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            assertThat(captor.getValue().activistDeclarationFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Round 1 and 2 — never publish EraActionFactsFinalized")
-        void tryClose_nonFinalRounds_neverPublishesBundle() {
-            // given — round 1
-            var round1Id = UUID.randomUUID();
-            var round1 = new ActionRound(
-                    round1Id,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(round1));
-            var updatedState1 = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    1,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 1, PLAYER_1)).willReturn(Optional.of(updatedState1));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 1, PLAYER_1);
-
-            // given — round 2
-            var round2Id = UUID.randomUUID();
-            var round2 = new ActionRound(
-                    round2Id,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 2, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 2))
-                    .willReturn(Optional.of(round2));
-            var updatedState2 = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    2,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 2, PLAYER_1)).willReturn(Optional.of(updatedState2));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 2, PLAYER_1);
-
-            // then
-            then(actionEventPublisher).should(never()).publishInternally(any(EraActionFactsFinalized.class));
-        }
-    }
-
-    @Nested
     @DisplayName("ExposeBehaviorChanged — public observation at final round close")
     class ExposeBehaviorChangedPublishTests {
 
@@ -1338,8 +662,6 @@ class ActionRoundSagaImplTest {
                     .orElseThrow();
             assertThat(exposeEnvelope.payload())
                     .isEqualTo(new ExposeBehaviorChanged(GAME_ID, ERA_NUMBER, 3, PLAYER_1, PLAYER_2));
-            assertThat(publishedExposeFacts())
-                    .containsExactly(new EraActionFactsFinalized.ExposeFact(PLAYER_1, PLAYER_2, targetEventId));
 
             then(activistEraStateRepository).should().save(activistState);
         }
@@ -1383,12 +705,10 @@ class ActionRoundSagaImplTest {
 
             // then
             then(actionEventPublisher).should(never()).publish(envelopeWithPayload(ExposeBehaviorChanged.class));
-            assertThat(publishedExposeFacts())
-                    .containsExactly(new EraActionFactsFinalized.ExposeFact(PLAYER_1, PLAYER_2, targetEventId));
         }
 
         @Test
-        void tryClose_round3NonShiftStillScoresTheEarlierReveal() {
+        void tryClose_nonShiftDoesNotPublishBehaviorChange() {
             var targetEventId = UUID.randomUUID();
             var activistState = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, false);
             activistState.expose(
@@ -1418,12 +738,10 @@ class ActionRoundSagaImplTest {
             saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_2);
 
             then(actionEventPublisher).should(never()).publish(envelopeWithPayload(ExposeBehaviorChanged.class));
-            assertThat(publishedExposeFacts())
-                    .containsExactly(new EraActionFactsFinalized.ExposeFact(PLAYER_1, PLAYER_2, targetEventId));
         }
 
         @Test
-        void tryClose_round3SkipStillScoresTheEarlierReveal() {
+        void tryClose_skipDoesNotPublishBehaviorChange() {
             var targetEventId = UUID.randomUUID();
             var activistState = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, false);
             activistState.expose(
@@ -1450,12 +768,10 @@ class ActionRoundSagaImplTest {
             saga.handleTimerExpiry(sagaId);
 
             then(actionEventPublisher).should(never()).publish(envelopeWithPayload(ExposeBehaviorChanged.class));
-            assertThat(publishedExposeFacts())
-                    .containsExactly(new EraActionFactsFinalized.ExposeFact(PLAYER_1, PLAYER_2, targetEventId));
         }
 
         @Test
-        void tryClose_cancelledExposeProducesNeitherScoreNorBehaviorNotification() {
+        void tryClose_cancelledExposeDoesNotPublishBehaviorChange() {
             var activistState = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, false);
             var targetEventId = UUID.randomUUID();
             var targetOutcomeId = UUID.randomUUID();
@@ -1497,218 +813,6 @@ class ActionRoundSagaImplTest {
             saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_2);
 
             then(actionEventPublisher).should(never()).publish(envelopeWithPayload(ExposeBehaviorChanged.class));
-            assertThat(publishedExposeFacts()).isEmpty();
-        }
-    }
-
-    @Nested
-    @DisplayName("Corrupt correlation — bundled into the era's final round close")
-    class CorruptCorrelationTests {
-
-        @Test
-        @DisplayName("Round 3 — target played a PUSH card this round — bundles a CorruptCorrelationFact")
-        void tryClose_round3CorruptTargetPlayedPushCard_bundlesCorrelation() {
-            // given
-            var roundId = UUID.randomUUID();
-            var cardInstanceId = UUID.randomUUID();
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1, PLAYER_2));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.CardAction(
-                            PLAYER_2, cardInstanceId, CardType.PUSH, targetEventId, null, targetOutcomeId));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1, Faction.ERASERS, SpecialAction.CORRUPT, null, null, null, null, PLAYER_2));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should(times(1)).publishInternally(captor.capture());
-            assertThat(captor.getValue().corruptCorrelationFacts())
-                    .containsExactly(new EraActionFactsFinalized.CorruptCorrelationFact(
-                            PLAYER_1, PLAYER_2, cardInstanceId, targetEventId, null, targetOutcomeId));
-        }
-
-        @Test
-        @DisplayName("Round 1 Corrupt correlation is still bundled at Round 3 close")
-        void tryClose_round1CorruptCorrelation_bundledAtRound3Close() {
-            var cardInstanceId = UUID.randomUUID();
-            var targetEventId = UUID.randomUUID();
-            var targetOutcomeId = UUID.randomUUID();
-            var round1 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 1, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1, PLAYER_2));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.CardAction(
-                            PLAYER_2, cardInstanceId, CardType.PUSH, targetEventId, null, targetOutcomeId));
-            RoundPlans.accept(
-                    round1,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1, Faction.ERASERS, SpecialAction.CORRUPT, null, null, null, null, PLAYER_2));
-            var round3 = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round3));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 1))
-                    .willReturn(Optional.of(round1));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().corruptCorrelationFacts())
-                    .containsExactly(new EraActionFactsFinalized.CorruptCorrelationFact(
-                            PLAYER_1, PLAYER_2, cardInstanceId, targetEventId, null, targetOutcomeId));
-        }
-
-        @Test
-        @DisplayName("target played no card this round — bundles no CorruptCorrelationFact")
-        void tryClose_corruptTargetPlayedNoCard_bundlesNoCorrelation() {
-            // given
-            var roundId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1, PLAYER_2));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1, Faction.ERASERS, SpecialAction.CORRUPT, null, null, null, null, PLAYER_2));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().corruptCorrelationFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("target played a non-shift special this round — bundles no CorruptCorrelationFact")
-        void tryClose_corruptTargetPlayedNonShiftSpecial_bundlesNoCorrelation() {
-            // given
-            var roundId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1, PLAYER_2));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_2,
-                            Faction.PROPHETS,
-                            SpecialAction.FORESIGHT,
-                            null,
-                            null,
-                            UUID.randomUUID(),
-                            UUID.randomUUID(),
-                            null));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.SpecialActionSubmission(
-                            PLAYER_1, Faction.ERASERS, SpecialAction.CORRUPT, null, null, null, null, PLAYER_2));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().corruptCorrelationFacts()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("no Corrupt submitted this round — bundles no CorruptCorrelationFact")
-        void tryClose_noCorrupt_bundlesNoCorrelation() {
-            // given
-            var roundId = UUID.randomUUID();
-            var round = new ActionRound(
-                    roundId,
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of(PLAYER_1, PLAYER_2));
-            RoundPlans.accept(
-                    round,
-                    new SubmittedAction.CardAction(
-                            PLAYER_2, UUID.randomUUID(), CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(round));
-
-            var updatedState = new ActionRoundSagaState(
-                    UUID.randomUUID(),
-                    GAME_ID,
-                    ERA_NUMBER,
-                    3,
-                    ActionRoundSagaStatus.WAITING,
-                    List.of(),
-                    TIMER_EXPIRES_AT);
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(Optional.of(updatedState));
-
-            // when
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
-
-            // then
-            var captor = ArgumentCaptor.<EraActionFactsFinalized>captor();
-            then(actionEventPublisher).should().publishInternally(captor.capture());
-            assertThat(captor.getValue().corruptCorrelationFacts()).isEmpty();
         }
     }
 
@@ -3012,10 +2116,6 @@ class ActionRoundSagaImplTest {
             assertThat(tracedEvents())
                     .containsExactly(new InfluenceTraced(
                             GAME_ID, ERA_NUMBER, 3, PLAYER_1, eventId, List.of(PLAYER_3), List.of()));
-            assertThat(internallyPublished(EraActionFactsFinalized.class))
-                    .singleElement()
-                    .extracting(EraActionFactsFinalized::tracedMimicPlayerIds)
-                    .isEqualTo(List.of());
         }
 
         @Test
@@ -3058,48 +2158,23 @@ class ActionRoundSagaImplTest {
         }
 
         @Test
-        @DisplayName("Round 3 records no exposure for Activist declarations or live Exposes")
-        void finalRoundRecordsNoExposureForActivistFacts() {
-            var declarer = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_1, false);
-            declarer.declare(ActivistDeclarationMode.RALLY, UUID.randomUUID(), UUID.randomUUID());
-            var exposer = new ActivistEraState(UUID.randomUUID(), GAME_ID, ERA_NUMBER, PLAYER_3, false);
-            exposer.expose(
-                    PLAYER_2,
-                    new ProbabilityInfluenceSignature(CardType.PUSH, UUID.randomUUID(), null, UUID.randomUUID()));
-            given(activistEraStateRepository.findDeclaredByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                    .willReturn(List.of(declarer));
-            given(activistEraStateRepository.findExposedByGameIdAndEraNumber(GAME_ID, ERA_NUMBER))
-                    .willReturn(List.of(exposer));
-            closeRoundThree(new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 2, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of()));
-
-            assertThat(tracedMimicPlayerIds()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("a Round 3 Trace of a Round 2 Mimic reports it and exposes the Revisionist before scoring")
-        void roundThreeTraceOfMimicExposesRevisionist() {
+        void roundThreeTraceReportsMimic() {
             var eventId = UUID.randomUUID();
             closeRoundThreeTracing(PLAYER_1, eventId, mimicRound(ERA_NUMBER, 2, PLAYER_2, eventId));
 
             assertThat(tracedEvents())
                     .containsExactly(new InfluenceTraced(
                             GAME_ID, ERA_NUMBER, 3, PLAYER_1, eventId, List.of(PLAYER_2), List.of(PLAYER_2)));
-            assertThat(tracedMimicPlayerIds()).containsExactly(PLAYER_2);
         }
 
         @Test
-        @DisplayName("a Revisionist tracing their own Mimic is not exposed")
-        void selfTraceDoesNotExpose() {
+        void selfTraceReportsOwnMimic() {
             var eventId = UUID.randomUUID();
             closeRoundThreeTracing(PLAYER_2, eventId, mimicRound(ERA_NUMBER, 2, PLAYER_2, eventId));
 
             assertThat(tracedEvents())
                     .containsExactly(new InfluenceTraced(
                             GAME_ID, ERA_NUMBER, 3, PLAYER_2, eventId, List.of(PLAYER_2), List.of(PLAYER_2)));
-            assertThat(tracedMimicPlayerIds()).isEmpty();
         }
 
         @Test
@@ -3118,12 +2193,10 @@ class ActionRoundSagaImplTest {
             assertThat(tracedEvents())
                     .containsExactly(
                             new InfluenceTraced(GAME_ID, ERA_NUMBER, 3, PLAYER_1, eventId, List.of(), List.of()));
-            assertThat(tracedMimicPlayerIds()).isEmpty();
         }
 
         @Test
-        @DisplayName("a Round 1 Trace of the previous era's Round 3 Mimic exposes the Revisionist in the tracing era")
-        void eraCrossingTraceExposesInTracingEra() {
+        void roundOneTraceReportsPreviousEraMimic() {
             var eventId = UUID.randomUUID();
             var eraTwoRoundOne = new ActionRound(
                     UUID.randomUUID(),
@@ -3133,30 +2206,17 @@ class ActionRoundSagaImplTest {
                     eraTwoRoundOne,
                     new SubmittedAction.CardAction(
                             PLAYER_1, UUID.randomUUID(), CardType.TRACE, CardGrade.I, eventId, null, null, null));
-            var eraTwoRoundThree = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, 2, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, 2, 3))
-                    .willReturn(Optional.of(eraTwoRoundThree));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, 2, 1))
+            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, 2, 1))
                     .willReturn(Optional.of(eraTwoRoundOne));
             given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, 1, 3))
                     .willReturn(Optional.of(mimicRound(1, 3, PLAYER_2, eventId)));
             given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, 1, 2))
                     .willReturn(Optional.empty());
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, 2, 2))
-                    .willReturn(Optional.empty());
-            given(stateManager.markSubmitted(GAME_ID, 2, 3, PLAYER_1)).willReturn(waitingState(2, 3));
-
-            saga.handlePlayerSubmitted(GAME_ID, 2, 3, PLAYER_1);
-
-            assertThat(internallyPublished(EraActionFactsFinalized.class))
-                    .singleElement()
-                    .satisfies(facts -> {
-                        assertThat(facts.eraNumber()).isEqualTo(2);
-                        assertThat(facts.tracedMimicPlayerIds()).containsExactly(PLAYER_2);
-                    });
+            given(stateManager.markSubmitted(GAME_ID, 2, 1, PLAYER_1)).willReturn(waitingState(2, 1));
+            saga.handlePlayerSubmitted(GAME_ID, 2, 1, PLAYER_1);
+            assertThat(tracedEvents())
+                    .containsExactly(new InfluenceTraced(
+                            GAME_ID, 2, 1, PLAYER_1, eventId, List.of(PLAYER_2), List.of(PLAYER_2)));
         }
 
         private ActionRound mimicRound(int eraNumber, int roundNumber, UUID revisionistId, UUID eventId) {
@@ -3194,24 +2254,6 @@ class ActionRoundSagaImplTest {
             given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, tracerId)).willReturn(waitingState(ERA_NUMBER, 3));
 
             saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, tracerId);
-        }
-
-        private List<UUID> tracedMimicPlayerIds() {
-            return internallyPublished(EraActionFactsFinalized.class).getFirst().tracedMimicPlayerIds();
-        }
-
-        private void closeRoundThree(ActionRound roundTwo) {
-            var roundThree = new ActionRound(
-                    UUID.randomUUID(),
-                    new ActionRoundConfig(GAME_ID, ERA_NUMBER, 3, TIMER_SECONDS, RoundPlans.DEADLINE),
-                    List.of());
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumberWithLock(GAME_ID, ERA_NUMBER, 3))
-                    .willReturn(Optional.of(roundThree));
-            given(actionRoundRepository.findByGameIdAndEraNumberAndRoundNumber(GAME_ID, ERA_NUMBER, 2))
-                    .willReturn(Optional.of(roundTwo));
-            given(stateManager.markSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1)).willReturn(waitingState(ERA_NUMBER, 3));
-
-            saga.handlePlayerSubmitted(GAME_ID, ERA_NUMBER, 3, PLAYER_1);
         }
 
         @Test
@@ -3335,15 +2377,6 @@ class ActionRoundSagaImplTest {
                     ActionRoundSagaStatus.WAITING,
                     List.of(),
                     TIMER_EXPIRES_AT));
-        }
-
-        private <T> List<T> internallyPublished(Class<T> type) {
-            var published = ArgumentCaptor.forClass(Object.class);
-            then(actionEventPublisher).should(atLeast(0)).publishInternally(published.capture());
-            return published.getAllValues().stream()
-                    .filter(type::isInstance)
-                    .map(type::cast)
-                    .toList();
         }
 
         private List<HandCardIntercepted> interceptedEvents() {

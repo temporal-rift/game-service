@@ -22,18 +22,10 @@ class ForesightRoundTest {
                 .withMessageContaining("roundNumber");
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {0, -1})
-    void foresightFact_refusesARoundBelowOne(int roundNumber) {
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> new EraActionFactsFinalized.ForesightFact(
-                        roundNumber, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()))
-                .withMessageContaining("roundNumber");
-    }
-
     @Test
     void acceptsTheFirstRound() {
-        assertThat(new EraActionFactsFinalized.ForesightFact(1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
+        assertThat(new ForesightDeclared(
+                                UUID.randomUUID(), 1, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
                         .roundNumber())
                 .isEqualTo(1);
     }

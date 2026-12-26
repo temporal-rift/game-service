@@ -18,9 +18,6 @@ class ActivistEraStateJpaEntity extends GameEraScopedJpaEntity {
     @Column(name = "momentum_eligible", nullable = false)
     private boolean momentumEligible;
 
-    @Column(name = "declaration_succeeded", nullable = false)
-    private boolean declarationSucceeded;
-
     @Column(name = "declaration_mode")
     private String declarationMode;
 
@@ -64,14 +61,6 @@ class ActivistEraStateJpaEntity extends GameEraScopedJpaEntity {
 
     void setMomentumEligible(boolean momentumEligible) {
         this.momentumEligible = momentumEligible;
-    }
-
-    boolean isDeclarationSucceeded() {
-        return declarationSucceeded;
-    }
-
-    void setDeclarationSucceeded(boolean declarationSucceeded) {
-        this.declarationSucceeded = declarationSucceeded;
     }
 
     String getDeclarationMode() {
