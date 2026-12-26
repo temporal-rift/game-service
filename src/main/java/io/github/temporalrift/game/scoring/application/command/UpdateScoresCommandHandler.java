@@ -18,7 +18,6 @@ import io.github.temporalrift.game.scoring.domain.context.PlayerFaction;
 import io.github.temporalrift.game.scoring.domain.playerscore.ExclusiveCredit;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
-import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
@@ -36,7 +35,6 @@ public class UpdateScoresCommandHandler {
     private final RevisionistExposureRepository revisionistExposureRepository;
     private final GameEraLimits eraLimits;
     private final ScoreRulesPort scoreRulesPort;
-    private final EraScoreRepository eraScoreRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     public UpdateScoresCommandHandler(
@@ -46,9 +44,7 @@ public class UpdateScoresCommandHandler {
             RevisionistExposureRepository revisionistExposureRepository,
             GameEraLimits eraLimits,
             ScoreRulesPort scoreRulesPort,
-            EraScoreRepository eraScoreRepository,
             ApplicationEventPublisher applicationEventPublisher) {
-        this.eraScoreRepository = Objects.requireNonNull(eraScoreRepository);
         this.playerScoreRepository = Objects.requireNonNull(playerScoreRepository);
         this.contextRepository = Objects.requireNonNull(contextRepository);
         this.eraScoreEvaluator = Objects.requireNonNull(eraScoreEvaluator);
@@ -117,15 +113,6 @@ public class UpdateScoresCommandHandler {
         var savedScores = playerScoreRepository.saveAll(List.copyOf(scoresByPlayer.values()));
         Map<UUID, PlayerScore> savedByPlayer =
                 savedScores.stream().collect(Collectors.toMap(PlayerScore::playerId, Function.identity()));
-
-        eraScoreRepository.recordAll(
-                command.gameId(),
-                command.eraNumber(),
-                context.players().stream()
-                        .collect(Collectors.toMap(
-                                PlayerFaction::playerId,
-                                player -> totalOf(savedByPlayer, player.playerId())
-                                        - initialTotals.getOrDefault(player.playerId(), 0))));
 
         var updates = context.players().stream()
                 .sorted(Comparator.comparing(PlayerFaction::playerId))

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,6 @@ import io.github.temporalrift.game.scoring.domain.event.MimicCopyResolved;
 import io.github.temporalrift.game.scoring.domain.playerscore.PlayerScore;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreEntry;
 import io.github.temporalrift.game.scoring.domain.playerscore.ScoreReason;
-import io.github.temporalrift.game.scoring.domain.port.out.EraScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.EraScoringContextRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.PlayerScoreRepository;
 import io.github.temporalrift.game.scoring.domain.port.out.RevisionistExposureRepository;
@@ -54,7 +52,6 @@ class UpdateScoresCommandHandlerTest {
     static final int ERA = 1;
     static final int FINAL_ERA = 5;
 
-    final RecordingEraScoreRepository eraScores = new RecordingEraScoreRepository();
     final List<Object> internalEvents = new ArrayList<>();
 
     ApplicationEventPublisher appPublisher = internalEvents::add;
@@ -80,7 +77,6 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules(),
-                eraScores,
                 appPublisher);
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
 
@@ -241,7 +237,6 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules(),
-                eraScores,
                 appPublisher);
         handler.handle(new UpdateEraScoresCommand(GAME_ID, ERA, List.of()));
 
@@ -363,8 +358,6 @@ class UpdateScoresCommandHandlerTest {
                         ScoresUpdated.ScoreUpdate::suppressedBy,
                         ScoresUpdated.ScoreUpdate::newTotal)
                 .containsExactly(tuple(5, null, 5), tuple(0, "DECLARED_OUTCOME_WON", 5));
-
-        assertThat(eraScores.byEra.get(ERA)).containsExactlyInAnyOrderEntriesOf(Map.of(activistId, 5, idleId, 0));
     }
 
     @Test
@@ -399,7 +392,6 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules(),
-                eraScores,
                 appPublisher);
         handler.handle(new UpdateEraScoresCommand(GAME_ID, scoringPassEra, List.of()));
 
@@ -549,7 +541,6 @@ class UpdateScoresCommandHandlerTest {
                 exposures,
                 eraLimits,
                 scoreRules,
-                eraScores,
                 appPublisher);
     }
 
@@ -772,21 +763,6 @@ class UpdateScoresCommandHandlerTest {
         @Override
         public void recordClearedLink(UUID envelopeId, ChainLinkInvalidated invalidation) {
             throw new UnsupportedOperationException("not used by UpdateScoresCommandHandler");
-        }
-    }
-
-    static class RecordingEraScoreRepository implements EraScoreRepository {
-
-        final Map<Integer, Map<UUID, Integer>> byEra = new HashMap<>();
-
-        @Override
-        public void recordAll(UUID gameId, int eraNumber, Map<UUID, Integer> eraScores) {
-            byEra.put(eraNumber, Map.copyOf(eraScores));
-        }
-
-        @Override
-        public Map<UUID, Integer> findEraScores(UUID gameId, int eraNumber) {
-            return byEra.getOrDefault(eraNumber, Map.of());
         }
     }
 }

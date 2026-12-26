@@ -40,7 +40,6 @@ class JpaPortContractIT
                 ActionConcurrencyPortContracts.ReactiveOfferConcurrencyPortContract,
                 ActionConcurrencyPortContracts.ActionRoundConcurrencyPortContract,
                 ActionConcurrencyPortContracts.ActionRoundSagaConcurrencyPortContract,
-                ScoringPortContracts.EraPlacementPortContract,
                 ScoringPortContracts.EraScoringContextPortContract,
                 ScoringPortContracts.PlayerScorePortContract,
                 ScoringPortContracts.RevisionistExposurePortContract,
