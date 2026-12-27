@@ -32,7 +32,7 @@ class HandSelectionRepositoryAdapterIT {
     void createIfAbsent_duplicateDoesNotAbortTheTransactionOrScheduleAnotherSelection() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
-        var selection = selection(gameId, playerId);
+        var selection = selection(gameId, playerId, 6);
         var duplicate = selection(gameId, playerId);
         var anotherPlayer = selection(gameId, UUID.randomUUID());
 
@@ -46,6 +46,10 @@ class HandSelectionRepositoryAdapterIT {
                 _ -> repository.findByGameIdAndEraNumberAndPlayerIdWithLock(gameId, 1, playerId));
 
         assertThat(loaded).contains(selection);
+        assertThat(loaded.orElseThrow()
+                        .selectRandomOnExpiry(Instant.MAX, new java.util.Random(1))
+                        .selectedCards())
+                .hasSize(6);
     }
 
     @Test
@@ -75,9 +79,14 @@ class HandSelectionRepositoryAdapterIT {
     }
 
     private static HandSelection selection(UUID gameId, UUID playerId) {
+        return selection(gameId, playerId, 5);
+    }
+
+    private static HandSelection selection(UUID gameId, UUID playerId, int count) {
         var cards = IntStream.rangeClosed(1, 7)
                 .mapToObj(slot -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.II, slot))
                 .toList();
-        return HandSelection.open(new HandDealt(gameId, 1, playerId, Instant.parse("2026-08-14T00:01:00Z"), cards));
+        return HandSelection.open(
+                new HandDealt(gameId, 1, playerId, Instant.parse("2026-08-14T00:01:00Z"), count, cards));
     }
 }

@@ -2,12 +2,12 @@ package io.github.temporalrift.game.action.domain.handselection;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import io.github.temporalrift.game.shared.domain.event.HandDealt;
 import io.github.temporalrift.game.shared.domain.event.HandSelected;
@@ -19,9 +19,16 @@ public record HandSelection(
         UUID playerId,
         HandSelectionStatus status,
         Instant selectionExpiresAt,
+        int requiredSelectionCount,
         List<HandDealt.CardInstance> dealtCards,
         List<HandDealt.CardInstance> selectedCards,
         HandSelected.SelectionOrigin selectionOrigin) {
+
+    public HandSelection {
+        if (requiredSelectionCount < 4 || requiredSelectionCount > 6 || requiredSelectionCount > dealtCards.size()) {
+            throw new IllegalArgumentException("Invalid hand size for the pending deal");
+        }
+    }
 
     public static HandSelection open(HandDealt event) {
         return new HandSelection(
@@ -32,6 +39,7 @@ public record HandSelection(
                 event.playerId(),
                 HandSelectionStatus.OPEN,
                 event.selectionExpiresAt(),
+                event.requiredSelectionCount(),
                 List.copyOf(event.cards()),
                 List.of(),
                 null);
@@ -39,7 +47,7 @@ public record HandSelection(
 
     public HandSelection select(Set<UUID> keptCardInstanceIds, Instant now) {
         assertOpen(now);
-        if (keptCardInstanceIds.size() != 5
+        if (keptCardInstanceIds.size() != requiredSelectionCount
                 || !dealtCards.stream()
                         .map(HandDealt.CardInstance::cardInstanceId)
                         .collect(Collectors.toSet())
@@ -57,18 +65,12 @@ public record HandSelection(
         if (status != HandSelectionStatus.OPEN || now.isBefore(selectionExpiresAt)) {
             return this;
         }
-        var firstDiscardIndex = random.nextInt(dealtCards.size());
-        var secondDiscardIndex = random.nextInt(dealtCards.size() - 1);
-        if (secondDiscardIndex >= firstDiscardIndex) {
-            secondDiscardIndex++;
+        // Uniform discards without replacement preserve the original order of the retained slots.
+        var kept = new ArrayList<>(dealtCards);
+        while (kept.size() > requiredSelectionCount) {
+            kept.remove(random.nextInt(kept.size()));
         }
-        var finalSecondDiscardIndex = secondDiscardIndex;
-        return resolved(
-                IntStream.range(0, dealtCards.size())
-                        .filter(index -> index != firstDiscardIndex && index != finalSecondDiscardIndex)
-                        .mapToObj(dealtCards::get)
-                        .toList(),
-                HandSelected.SelectionOrigin.TIMEOUT_RANDOM);
+        return resolved(kept, HandSelected.SelectionOrigin.TIMEOUT_RANDOM);
     }
 
     public HandSelected toEvent() {
@@ -92,6 +94,7 @@ public record HandSelection(
                 playerId,
                 HandSelectionStatus.SELECTED,
                 selectionExpiresAt,
+                requiredSelectionCount,
                 dealtCards,
                 List.copyOf(cards),
                 origin);

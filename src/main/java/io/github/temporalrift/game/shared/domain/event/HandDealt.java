@@ -13,11 +13,12 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
  * Modulith module cycle. See {@link EventsDrawn} for the rationale.
  */
 public record HandDealt(
-        UUID gameId, int eraNumber, UUID playerId, Instant selectionExpiresAt, List<CardInstance> cards) {
-
-    public HandDealt(UUID gameId, int eraNumber, UUID playerId, List<CardInstance> cards) {
-        this(gameId, eraNumber, playerId, Instant.EPOCH, cards);
-    }
+        UUID gameId,
+        int eraNumber,
+        UUID playerId,
+        Instant selectionExpiresAt,
+        int requiredSelectionCount,
+        List<CardInstance> cards) {
 
     public record CardInstance(UUID cardInstanceId, CardType cardType, CardGrade grade, int dealSlot) {
 

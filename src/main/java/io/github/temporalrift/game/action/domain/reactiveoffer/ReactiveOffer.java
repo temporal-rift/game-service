@@ -9,7 +9,7 @@ import io.github.temporalrift.game.shared.domain.model.CardType;
 
 /**
  * One participant's private phase-opening reactive offer: exactly one Stabilize and one Detonate card
- * for a game and era. Offers are never part of ordinary dealing and never enter the five-card action
+ * for a game and era. Offers are never part of ordinary dealing and never enter the action
  * hand; a single accepted resolution submission consumes the offer, and unused offers expire when the
  * paradox-resolution phase closes.
  */

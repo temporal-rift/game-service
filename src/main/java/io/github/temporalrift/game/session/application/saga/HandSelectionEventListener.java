@@ -17,7 +17,7 @@ import io.github.temporalrift.game.shared.domain.event.HandSelected;
 import io.github.temporalrift.game.shared.domain.event.HandSelectionCompleted;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
-/** Opens the declaration window only after every player has a terminal five-card hand. */
+/** Opens the declaration window only after every player has a final hand. */
 @Component
 class HandSelectionEventListener {
 

@@ -49,6 +49,7 @@ class HandSelectionRepositoryAdapterTest {
         then(jpaRepository).should().save(captor.capture());
         var entity = captor.getValue();
         assertThat(entity.id).isEqualTo(selection.id());
+        assertThat(entity.requiredSelectionCount).isEqualTo(selection.requiredSelectionCount());
         assertThat(entity.status).isEqualTo(HandSelectionStatus.OPEN.name());
         assertThat(entity.dealtCards).hasSize(7);
         assertThat(entity.dealtCards)
@@ -80,6 +81,7 @@ class HandSelectionRepositoryAdapterTest {
         entity.playerId = selection.playerId();
         entity.status = selection.status().name();
         entity.selectionExpiresAt = selection.selectionExpiresAt();
+        entity.requiredSelectionCount = selection.requiredSelectionCount();
         entity.dealtCards = selection.dealtCards().stream()
                 .map(StoredHandSelectionCard::fromDomain)
                 .toList();
@@ -108,8 +110,8 @@ class HandSelectionRepositoryAdapterTest {
                         selection.gameId(),
                         selection.eraNumber(),
                         selection.playerId(),
-                        HandSelectionStatus.OPEN.name(),
                         selection.selectionExpiresAt(),
+                        selection.requiredSelectionCount(),
                         "[]"))
                 .willReturn(1);
 
@@ -121,6 +123,6 @@ class HandSelectionRepositoryAdapterTest {
                 .mapToObj(slot -> new HandDealt.CardInstance(
                         UUID.randomUUID(), CardType.PUSH, slot == 1 ? CardGrade.III : CardGrade.I, slot))
                 .toList();
-        return HandSelection.open(new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.EPOCH, cards));
+        return HandSelection.open(new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.EPOCH, 5, cards));
     }
 }

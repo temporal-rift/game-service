@@ -32,6 +32,9 @@ class HandSelectionJpaEntity {
     @Column(name = "selection_expires_at", nullable = false)
     Instant selectionExpiresAt;
 
+    @Column(name = "required_selection_count", nullable = false)
+    int requiredSelectionCount;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "dealt_cards", columnDefinition = "jsonb", nullable = false)
     List<StoredHandSelectionCard> dealtCards;

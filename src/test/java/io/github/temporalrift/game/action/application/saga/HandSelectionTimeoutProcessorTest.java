@@ -1,6 +1,6 @@
 package io.github.temporalrift.game.action.application.saga;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
@@ -58,12 +58,14 @@ class HandSelectionTimeoutProcessorTest {
         given(entropy.generator(EntropyPurpose.HAND_TIMEOUT_SELECTION, timeoutCoordinate(selection)))
                 .willReturn(random);
         given(random.nextInt(7)).willReturn(0);
-        given(random.nextInt(6)).willReturn(0);
 
         processor.resolve(selection.id());
 
-        then(repository).should().save(any());
-        then(events).should().publishEvent(any(HandSelected.class));
+        var kept = selection.dealtCards().subList(1, 7);
+        then(repository).should().save(argThat(saved -> saved.selectedCards().equals(kept)));
+        then(events)
+                .should()
+                .publishEvent(argThat((HandSelected event) -> event.cards().equals(kept)));
     }
 
     @Test
@@ -86,6 +88,6 @@ class HandSelectionTimeoutProcessorTest {
         var cards = IntStream.rangeClosed(1, 7)
                 .mapToObj(slot -> new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.I, slot))
                 .toList();
-        return HandSelection.open(new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.EPOCH, cards));
+        return HandSelection.open(new HandDealt(UUID.randomUUID(), 1, UUID.randomUUID(), Instant.EPOCH, 6, cards));
     }
 }

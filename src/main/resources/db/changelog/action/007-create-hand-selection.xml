@@ -11,6 +11,7 @@
             <column name="player_id" type="UUID"><constraints nullable="false"/></column>
             <column name="status" type="VARCHAR(32)"><constraints nullable="false"/></column>
             <column name="selection_expires_at" type="TIMESTAMPTZ"><constraints nullable="false"/></column>
+            <column name="required_selection_count" type="INT"><constraints nullable="false"/></column>
             <column name="dealt_cards" type="JSONB"><constraints nullable="false"/></column>
             <column name="selected_cards" type="JSONB"/>
             <column name="selection_origin" type="VARCHAR(32)"/>

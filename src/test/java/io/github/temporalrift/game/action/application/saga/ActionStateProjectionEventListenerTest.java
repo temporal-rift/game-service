@@ -94,6 +94,8 @@ class ActionStateProjectionEventListenerTest {
                 existing.gameId(),
                 1,
                 existing.playerId(),
+                java.time.Instant.EPOCH,
+                5,
                 List.of(new HandDealt.CardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.III)));
         given(playerStateRepository.findOrCreateWithLock(existing.gameId(), existing.playerId()))
                 .willReturn(existing);
@@ -185,7 +187,7 @@ class ActionStateProjectionEventListenerTest {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var card = new HandDealt.CardInstance(UUID.randomUUID(), CardType.SCAN);
-        var event = new HandDealt(gameId, 1, playerId, List.of(card));
+        var event = new HandDealt(gameId, 1, playerId, java.time.Instant.EPOCH, 5, List.of(card));
         given(playerStateRepository.findOrCreateWithLock(gameId, playerId))
                 .willReturn(new PlayerState(UUID.randomUUID(), gameId, playerId));
 

@@ -130,16 +130,23 @@ The profile listens on an ephemeral port unless `server.port` is given. State li
 
 ## Era hand offers
 
-The configured `game.rules.cards-per-deal` cannot exceed nine cards, the maximum supported by
-the `HandDealt` event contract.
+The session events support five to nine cards per deal and four to six per selected hand.
+The hand cannot exceed the deal size.
 
-The pinned two-slot action mode gives every player a seven-card offer containing at least
+The default rules give every player a seven-card offer containing at least
 `game.rules.objective-marks.minimum-offered-inward-cards` Push or Swing cards (default 2).
 The weighted type distribution is conditioned on that minimum, and each card uses its normal
 enabled-grade weights. Configured forced cards count toward the minimum when they qualify;
-a profile that cannot meet the minimum is rejected. Players can keep any five offered cards.
-Timeout selection remains a uniformly random five-card subset. Re-delivery of an era start
-retains the original offer.
+a profile that cannot meet the minimum is rejected.
+
+Each pending deal records `game.rules.cards-per-hand` when issued. Player choices and automatic
+selection use that same count after retries and restarts. On timeout, the game samples uniformly
+without replacement. The default keeps five of seven. The private `HandDealt` event carries
+`requiredSelectionCount`. The selection endpoint accepts four to six distinct IDs and validates
+the exact count and membership against the original offer.
+
+Use a fresh development schema and compatible queues for this release. Complete existing games and
+simulation cases on their original build before switching. Old pending deals lack the required count.
 
 Each round sends frozen two-slot plans to Timeline after closure.
 Session waits for settlement before advancing the round.
