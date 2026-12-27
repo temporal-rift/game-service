@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -444,10 +445,11 @@ class ActionControllerIT {
         assertThat(captor.getValue().mode()).isEqualTo(ActivistDeclarationMode.RALLY);
     }
 
-    @Test
-    void selectHand_dispatchesAuthenticatedFiveCardSelection() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5, 6})
+    void selectHand_dispatchesAuthenticatedSelection(int count) throws Exception {
         var keptCards =
-                IntStream.range(0, 5).mapToObj(ignored -> UUID.randomUUID()).collect(Collectors.toSet());
+                IntStream.range(0, count).mapToObj(ignored -> UUID.randomUUID()).collect(Collectors.toSet());
         given(selectHandUseCase.handle(any())).willReturn(new SelectHandUseCase.Result(GAME_ID, ERA, PLAYER_ID));
 
         mockMvc.perform(post("/api/v1/games/{gameId}/eras/{eraNumber}/hand-selection", GAME_ID, ERA)

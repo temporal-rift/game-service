@@ -141,8 +141,9 @@ a profile that cannot meet the minimum is rejected.
 
 Each pending deal records `game.rules.cards-per-hand` when issued. Player choices and automatic
 selection use that same count after retries and restarts. On timeout, the game samples uniformly
-without replacement. The default keeps five of seven. The current HTTP contract accepts five distinct
-IDs. Keep non-default manual sizes disabled until all consumers support the new contracts.
+without replacement. The default keeps five of seven. The private `HandDealt` event carries
+`requiredSelectionCount`. The selection endpoint accepts four to six distinct IDs and validates
+the exact count and membership against the original offer.
 
 Use a fresh development schema and compatible queues for this release. Complete existing games and
 simulation cases on their original build before switching. Old pending deals lack the required count.
