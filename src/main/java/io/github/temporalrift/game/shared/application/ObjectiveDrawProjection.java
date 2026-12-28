@@ -3,8 +3,8 @@ package io.github.temporalrift.game.shared.application;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.event.EventsDrawn;
-import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveStateRepository;
 
 @Component
@@ -16,7 +16,8 @@ class ObjectiveDrawProjection {
     }
 
     @EventListener
-    void banked(ObjectiveMarksBanked event) {
+    void banked(EraScored scored) {
+        var event = scored.snapshot();
         states.lockState(event.gameId())
                 .filter(state -> state.era() == event.eraNumber())
                 .ifPresent(state -> {

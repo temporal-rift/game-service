@@ -153,6 +153,12 @@ class ObjectiveSettlementIT {
             assertThat(scored.cascadeCount()).isOne();
             var snapshot = scored.snapshot();
             assertThat(snapshot.marks()).containsExactly(new Mark(a, 0, 3), new Mark(b, 1, 3), new Mark(c, 0, 4));
+            transactions.executeWithoutResult(_ -> {
+                var state = states.lockState(gameId).orElseThrow();
+                assertThat(state.actor(b).marks()).containsExactly(5);
+                assertThat(state.actor(a).marks()).isEmpty();
+                assertThat(state.actor(c).marks()).isEmpty();
+            });
             var result = (TimelineStabilized) facts.getLast();
             assertThat(result.winners())
                     .extracting(TimelineStabilized.PlayerFactionResult::playerId)
