@@ -121,7 +121,8 @@ class EraResolutionCompletedKafkaConsumer {
         var recipients = new HashSet<>(resolution.eligiblePlayers(state, saga.playerIds()));
         var lobby = abandonmentProcessor.abandonDuePlayers(game);
         recipients.removeIf(lobby::isAbandoned);
-        game.recordCascadedParadoxesInRevealOrder(cascadedEventIds(resolution), gameRules.maxCascadedParadoxes());
+        var cascades = cascadedEventIds(resolution);
+        game.recordCascadedParadoxesInRevealOrder(cascades, gameRules.maxCascadedParadoxes());
         game.recordPendingCarryOverEvents(
                 saga.eraNumber() == game.objectiveMarkRules().maxEras()
                         ? List.of()
@@ -129,7 +130,7 @@ class EraResolutionCompletedKafkaConsumer {
         game.markResolutionApplied(saga.eraNumber());
         gameRepository.save(game);
         applicationEventPublisher.publishEvent(
-                new ObjectiveEraSettled(game.id(), saga.eraNumber(), saga.playerIds(), recipients));
+                new ObjectiveEraSettled(game.id(), saga.eraNumber(), cascades.size(), saga.playerIds(), recipients));
     }
 
     private static List<PendingCarryOverEvent> carryOverEvents(EraResolutionCompleted resolution) {

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.scoring.domain.port.out.ScoringEventPublisher;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveEraSettled;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 import io.github.temporalrift.game.shared.domain.port.out.ObjectiveLedgerRepository;
@@ -41,6 +42,7 @@ class ObjectiveSettlementListener {
                                 era.gameId(),
                                 DomainEventEnvelope.SCHEMA_VERSION_V1,
                                 snapshot,
-                                clock)));
+                                clock),
+                        new EraScored(snapshot, era.cascadeCount())));
     }
 }

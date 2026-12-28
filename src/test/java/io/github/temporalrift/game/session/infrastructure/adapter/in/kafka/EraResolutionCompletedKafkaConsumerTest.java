@@ -136,7 +136,7 @@ class EraResolutionCompletedKafkaConsumerTest {
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
         assertThat(game.pendingCarryOverEvents())
                 .containsExactly(new PendingCarryOverEvent(PLAYER_1, CarryOverState.CASCADED));
-        then(applicationEventPublisher).should().publishEvent(new ObjectiveEraSettled(GAME_ID, 1, seats, Set.of()));
+        then(applicationEventPublisher).should().publishEvent(new ObjectiveEraSettled(GAME_ID, 1, 3, seats, Set.of()));
     }
 
     private Lobby roster() {

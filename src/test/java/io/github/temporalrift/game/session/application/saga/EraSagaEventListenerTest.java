@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.game.session.domain.event.EraStarted;
 import io.github.temporalrift.game.session.domain.game.PendingCarryOverEvent;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.model.CarryOverState;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,8 +65,9 @@ class EraSagaEventListenerTest {
     @Test
     void bankedMarksDelegateToTheEraDecision() {
         var banked = new io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked(GAME_ID, 1, List.of());
-        listener.onMarksBanked(banked);
-        then(eraSagaAdvancer).should().handleMarksBanked(banked);
+        var event = new EraScored(banked, 1);
+        listener.onMarksBanked(event);
+        then(eraSagaAdvancer).should().handleMarksBanked(event);
     }
 
     @Test

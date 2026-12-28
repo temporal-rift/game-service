@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -33,6 +34,7 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import io.github.temporalrift.game.session.domain.event.EraEnded;
 import io.github.temporalrift.game.session.domain.event.EraFailed;
 import io.github.temporalrift.game.session.domain.event.EraStarted;
 import io.github.temporalrift.game.session.domain.event.GameEndedAbnormally;
@@ -54,6 +56,7 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.event.StartActionRoundRequested;
@@ -153,12 +156,34 @@ class EraSagaAdvancerTest {
         var carry = new PendingCarryOverEvent(UUID.randomUUID(), CarryOverState.STALLED);
         game.recordPendingCarryOverEvents(List.of(carry));
         advancer.handleResolutionFailed(GAME_ID, 1);
-        advancer.handleMarksBanked(banked());
-        advancer.handleMarksBanked(banked());
+        advancer.handleMarksBanked(new EraScored(banked(), 3));
+        advancer.handleMarksBanked(new EraScored(banked(), 3));
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
         then(applicationEventPublisher)
                 .should()
                 .publishEvent(new EraStarted(GAME_ID, 2, List.of(carry), List.of(PLAYER_1, PLAYER_2, PLAYER_3)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void eraEndedExcludesEarlierCascades(int count) {
+        var game = new Game(GAME_ID, LOBBY_ID, List.of());
+        game.startEra(0, 0);
+        game.recordCascadedParadoxesInRevealOrder(List.of(UUID.randomUUID()), 3);
+        game.markResolutionApplied(1);
+        game.endEra(5);
+        game.startEra(0, 0);
+        game.recordCascadedParadoxesInRevealOrder(count == 0 ? List.of() : List.of(UUID.randomUUID()), 3);
+        game.markResolutionApplied(2);
+        givenMutableState(new EraSagaState(GAME_ID, 2, EraSagaStatus.WAITING_SCORES, PLAYER_IDS));
+        given(gameRepository.findByIdWithLock(GAME_ID)).willReturn(Optional.of(game));
+        var scored = new EraScored(new ObjectiveMarksBanked(GAME_ID, 2, banked().marks()), count);
+        advancer.handleMarksBanked(scored);
+        advancer.handleMarksBanked(scored);
+        then(eventPublisher)
+                .should()
+                .publish(argThat(event -> new EraEnded(GAME_ID, 2, count, 3).equals(event.payload())));
+        assertThat(game.cascadedParadoxCounter()).isEqualTo(count + 1);
     }
 
     @Test
@@ -170,7 +195,7 @@ class EraSagaAdvancerTest {
         given(reconnectStates.findGracePeriodsDueBy(GAME_ID, clock.instant())).willReturn(List.of(expiry));
         given(reconnectStates.tryAbandon(expiry.sagaId())).willReturn(true);
         given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(banked()))));
-        advancer.handleMarksBanked(banked());
+        advancer.handleMarksBanked(new EraScored(banked(), 0));
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);
         then(applicationEventPublisher)
                 .should()
@@ -181,7 +206,7 @@ class EraSagaAdvancerTest {
     void noObjectiveContenderEndsWithoutWinner() {
         var game = objectiveGame();
         givenAbandoned(PLAYER_1, PLAYER_2, PLAYER_3);
-        advancer.handleMarksBanked(banked());
+        advancer.handleMarksBanked(new EraScored(banked(), 0));
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
         then(applicationEventPublisher)
                 .should()
@@ -386,7 +411,7 @@ class EraSagaAdvancerTest {
     @Test
     void unrelatedMarksCannotFinishTheCurrentEra() {
         givenMutableState(new EraSagaState(GAME_ID, 1, EraSagaStatus.WAITING_SCORES, PLAYER_IDS));
-        advancer.handleMarksBanked(new ObjectiveMarksBanked(GAME_ID, 2, banked().marks()));
+        advancer.handleMarksBanked(new EraScored(new ObjectiveMarksBanked(GAME_ID, 2, banked().marks()), 0));
         then(gameRepository).should(never()).save(any());
         then(applicationEventPublisher).shouldHaveNoInteractions();
     }

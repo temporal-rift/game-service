@@ -4,8 +4,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Seat order and eligible recipients at the locked era-close boundary. */
-public record ObjectiveEraSettled(UUID gameId, int eraNumber, List<UUID> seats, Set<UUID> recipients) {
+/** Settlement facts for one era, including re-cascades of events counted in previous eras. */
+public record ObjectiveEraSettled(
+        UUID gameId, int eraNumber, int cascadeCount, List<UUID> seats, Set<UUID> recipients) {
     public ObjectiveEraSettled {
         seats = List.copyOf(seats);
         recipients = Set.copyOf(recipients);

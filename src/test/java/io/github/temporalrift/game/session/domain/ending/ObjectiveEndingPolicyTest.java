@@ -56,9 +56,9 @@ class ObjectiveEndingPolicyTest {
             if (era > trailing) {
                 recipients.remove(trailer);
             }
-            ledger = ledger.bank(new ObjectiveEraSettled(game, era, seats, recipients), rules);
+            ledger = ledger.bank(new ObjectiveEraSettled(game, era, 0, seats, recipients), rules);
         }
-        var finalLedger = ledger.bank(new ObjectiveEraSettled(game, 5, seats, Set.of(trailer)), rules);
+        var finalLedger = ledger.bank(new ObjectiveEraSettled(game, 5, 0, seats, Set.of(trailer)), rules);
         var snapshot = finalLedger.history().getLast();
         assertThat(snapshot.marks())
                 .containsExactly(
@@ -71,10 +71,10 @@ class ObjectiveEndingPolicyTest {
 
     @Test
     void rejectsGapsAndRosterChanges() {
-        var first = new ObjectiveEraSettled(game, 1, seats, Set.of());
+        var first = new ObjectiveEraSettled(game, 1, 0, seats, Set.of());
         var ledger = new ObjectiveLedger(List.of()).bank(first, rules);
-        var gap = new ObjectiveEraSettled(game, 3, seats, Set.of());
-        var changed = new ObjectiveEraSettled(game, 2, seats.reversed(), Set.of());
+        var gap = new ObjectiveEraSettled(game, 3, 0, seats, Set.of());
+        var changed = new ObjectiveEraSettled(game, 2, 0, seats.reversed(), Set.of());
         assertThatThrownBy(() -> ledger.bank(gap, rules)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> ledger.bank(changed, rules)).isInstanceOf(IllegalStateException.class);
     }

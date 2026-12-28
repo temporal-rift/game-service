@@ -27,7 +27,7 @@ import io.github.temporalrift.game.session.domain.port.out.SessionEventPublisher
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.shared.application.SagaHandoffPublisher;
-import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.messaging.DomainEventEnvelope;
 
 @Component
@@ -109,7 +109,8 @@ class EraSagaAdvancer {
     }
 
     @Transactional(propagation = REQUIRES_NEW)
-    void handleMarksBanked(ObjectiveMarksBanked banked) {
+    void handleMarksBanked(EraScored scored) {
+        var banked = scored.snapshot();
         var gameId = banked.gameId();
         eraSagaRepository
                 .findByGameIdWithLock(gameId)
@@ -129,7 +130,7 @@ class EraSagaAdvancer {
                     } else if (contenders.size() == 1) {
                         endWithSurvivor(game, state, contenders.getFirst());
                     } else {
-                        finishEra(game, state, banked, lobby);
+                        finishEra(game, state, scored, lobby);
                     }
                 });
     }
@@ -191,20 +192,20 @@ class EraSagaAdvancer {
         endingPublisher.publishLastPlayerStanding(game, winner);
     }
 
-    private void finishEra(Game game, EraSagaState state, ObjectiveMarksBanked banked, Lobby lobby) {
+    private void finishEra(Game game, EraSagaState state, EraScored scored, Lobby lobby) {
         var gameId = game.id();
         game.endEra(game.objectiveMarkRules().maxEras());
         gameRepository.save(game);
         eraSagaRepository.save(state.withStatus(EraSagaStatus.COMPLETED));
 
         if (game.status() == GameStatus.ENDED_BY_STABILIZATION) {
-            var stabilized = ObjectiveEndingPolicy.stabilize(banked, lobby);
+            var stabilized = ObjectiveEndingPolicy.stabilize(scored.snapshot(), lobby);
             sagaHandoffPublisher.publish(eventPublisher::publish, envelope(gameId, stabilized));
         } else {
             var carryOverEvents = game.drainPendingCarryOverEvents();
             gameRepository.save(game);
             var nextEra = state.eraNumber() + 1;
-            publishEvent(gameId, new EraEnded(gameId, state.eraNumber(), game.cascadedParadoxCounter(), nextEra));
+            publishEvent(gameId, new EraEnded(gameId, state.eraNumber(), scored.cascadeCount(), nextEra));
             var eraStarted = new EraStarted(gameId, nextEra, carryOverEvents, state.playerIds());
             sagaHandoffPublisher.publish(eventPublisher::publish, envelope(gameId, eraStarted));
         }

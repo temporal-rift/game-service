@@ -4,7 +4,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.game.session.domain.event.EraStarted;
-import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 
 @Component
 class EraSagaEventListener {
@@ -28,7 +28,7 @@ class EraSagaEventListener {
     }
 
     @ApplicationModuleListener
-    void onMarksBanked(ObjectiveMarksBanked event) {
+    void onMarksBanked(EraScored event) {
         eraSagaAdvancer.handleMarksBanked(event);
     }
 
