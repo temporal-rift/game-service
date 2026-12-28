@@ -52,6 +52,7 @@ import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaState;
 import io.github.temporalrift.game.session.domain.saga.PlayerReconnectSagaStatus;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.model.Faction;
@@ -230,7 +231,7 @@ class PlayerAbandonmentEndingTest {
         then(internalEvents).shouldHaveNoInteractions();
         then(ledgers).shouldHaveNoInteractions();
 
-        advancer.handleMarksBanked(banked());
+        advancer.handleMarksBanked(new EraScored(banked(), 0));
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
         assertNoWinnerEnding();
         assertThat(era.get().status()).isEqualTo(EraSagaStatus.COMPLETED);
@@ -246,7 +247,7 @@ class PlayerAbandonmentEndingTest {
         assertThat(game.status()).isEqualTo(GameStatus.IN_PROGRESS);
 
         now.set(DEADLINE.plusMillis(1));
-        advancer.handleMarksBanked(banked());
+        advancer.handleMarksBanked(new EraScored(banked(), 0));
         assertAllAbandoned();
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_ABNORMALLY);
         assertNoWinnerEnding();
@@ -260,7 +261,7 @@ class PlayerAbandonmentEndingTest {
         fireTimers(false);
         var result = banked();
         given(ledgers.findLedger(GAME_ID)).willReturn(Optional.of(new ObjectiveLedger(List.of(result))));
-        advancer.handleMarksBanked(result);
+        advancer.handleMarksBanked(new EraScored(result, 0));
         var win = WinConditionMet.survivor(GAME_ID, PLAYERS.get(2), Faction.PROPHETS.name(), 1);
         then(internalEvents).should().publishEvent(win);
         assertThat(game.status()).isEqualTo(GameStatus.ENDED_BY_WIN);

@@ -46,8 +46,8 @@ import io.github.temporalrift.game.session.domain.port.out.GameRepository;
 import io.github.temporalrift.game.session.domain.port.out.LobbyRepository;
 import io.github.temporalrift.game.session.domain.saga.EraSagaState;
 import io.github.temporalrift.game.session.domain.saga.EraSagaStatus;
+import io.github.temporalrift.game.shared.domain.event.EraScored;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveEraSettled;
-import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked;
 import io.github.temporalrift.game.shared.domain.event.ObjectiveMarksBanked.Mark;
 import io.github.temporalrift.game.shared.domain.model.Faction;
 import io.github.temporalrift.game.shared.domain.model.ObjectiveMarkRules;
@@ -128,7 +128,8 @@ class ObjectiveSettlementIT {
                     && gameId.toString().equals(wire.key())) {
                 outbound.add(wire);
             }
-            if ((payload instanceof ObjectiveMarksBanked marks && gameId.equals(marks.gameId()))
+            if ((payload instanceof EraScored scored
+                            && gameId.equals(scored.snapshot().gameId()))
                     || (payload instanceof TimelineStabilized result && gameId.equals(result.gameId()))) {
                 facts.add(payload);
             }
@@ -148,8 +149,16 @@ class ObjectiveSettlementIT {
                                     games.findById(gameId).orElseThrow().status())
                             .isEqualTo(GameStatus.ENDED_BY_STABILIZATION));
             assertThat(facts).hasSize(2);
-            var snapshot = (ObjectiveMarksBanked) facts.getFirst();
+            var scored = (EraScored) facts.getFirst();
+            assertThat(scored.cascadeCount()).isOne();
+            var snapshot = scored.snapshot();
             assertThat(snapshot.marks()).containsExactly(new Mark(a, 0, 3), new Mark(b, 1, 3), new Mark(c, 0, 4));
+            transactions.executeWithoutResult(_ -> {
+                var state = states.lockState(gameId).orElseThrow();
+                assertThat(state.actor(b).marks()).containsExactly(5);
+                assertThat(state.actor(a).marks()).isEmpty();
+                assertThat(state.actor(c).marks()).isEmpty();
+            });
             var result = (TimelineStabilized) facts.getLast();
             assertThat(result.winners())
                     .extracting(TimelineStabilized.PlayerFactionResult::playerId)
@@ -176,9 +185,9 @@ class ObjectiveSettlementIT {
             assertThat(finalScores.get(0).path("objectiveMarks").asInt()).isEqualTo(3);
             assertThat(finalScores.get(2).path("objectiveMarks").asInt()).isEqualTo(4);
             transactions.executeWithoutResult(_ -> {
-                var retry = new ObjectiveEraSettled(gameId, 5, seats, Set.of(a));
+                var retry = new ObjectiveEraSettled(gameId, 5, 1, seats, Set.of(a));
                 assertThat(ledgers.append(retry)).isEmpty();
-                publisher.publishEvent(snapshot);
+                publisher.publishEvent(scored);
             });
             var current = scores.handle(new GetScoresUseCase.Query(gameId, a));
             assertThat(current.scores())
@@ -234,7 +243,7 @@ class ObjectiveSettlementIT {
                 case 3 -> Set.of(a, c);
                 default -> Set.copyOf(seats);
             };
-            ledgers.append(new ObjectiveEraSettled(gameId, i, seats, recipients));
+            ledgers.append(new ObjectiveEraSettled(gameId, i, 0, seats, recipients));
         }
     }
 

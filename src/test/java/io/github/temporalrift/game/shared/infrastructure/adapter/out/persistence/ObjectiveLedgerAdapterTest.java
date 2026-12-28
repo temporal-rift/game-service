@@ -34,11 +34,11 @@ class ObjectiveLedgerAdapterTest {
         given(editions.lockEdition(game)).willReturn(Optional.of(row));
         given(editions.findById(game)).willReturn(Optional.of(row));
         assertThat(adapter.findLedger(game).orElseThrow().history()).isEmpty();
-        var first = adapter.append(new ObjectiveEraSettled(game, 1, seats, Set.of(player)))
+        var first = adapter.append(new ObjectiveEraSettled(game, 1, 0, seats, Set.of(player)))
                 .orElseThrow();
-        var second = adapter.append(new ObjectiveEraSettled(game, 2, seats, Set.of(other)))
+        var second = adapter.append(new ObjectiveEraSettled(game, 2, 0, seats, Set.of(other)))
                 .orElseThrow();
-        assertThat(adapter.append(new ObjectiveEraSettled(game, 1, seats, Set.of(other))))
+        assertThat(adapter.append(new ObjectiveEraSettled(game, 1, 0, seats, Set.of(other))))
                 .isEmpty();
         assertThat(adapter.findLedger(game).orElseThrow().history()).containsExactly(first, second);
         assertThat(second.marks()).containsExactly(new Mark(player, 0, 1), new Mark(other, 1, 1));
@@ -48,7 +48,7 @@ class ObjectiveLedgerAdapterTest {
     @Test
     void legacyGameHasNoLedgerAndCannotBank() {
         assertThat(adapter.findLedger(game)).isEmpty();
-        var request = new ObjectiveEraSettled(game, 1, seats, Set.of());
+        var request = new ObjectiveEraSettled(game, 1, 0, seats, Set.of());
         assertThatThrownBy(() -> adapter.append(request)).isInstanceOf(java.util.NoSuchElementException.class);
     }
 }
